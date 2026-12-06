@@ -137,7 +137,7 @@ public struct SkeletonShimmerModifier: ViewModifier {
                             width: stripW + 0.5,
                             height: Double(size.height)
                         )),
-                        with: .color(.white)
+                        with: .color(DesignTokens.highlightWhite)
                     )
                 }
             }
@@ -160,7 +160,7 @@ public extension View {
 
 // MARK: - 骨条
 
-/// 骨条：圆角灰条。色走 Palette.fillSecondary（与既有
+/// 骨条：圆角灰条。色走 DesignTokens.cardSurface（与既有
 /// ListSkeletonPlaceholder 同源），副行用 opacity 0.7。
 public struct SkeletonBone: View {
     public var width: CGFloat?
@@ -182,7 +182,7 @@ public struct SkeletonBone: View {
 
     public var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Palette.fillSecondary.opacity(opacity))
+            .fill(DesignTokens.cardSurface.opacity(opacity))
             .frame(width: width, height: height)
     }
 }

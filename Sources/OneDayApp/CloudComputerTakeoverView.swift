@@ -29,37 +29,37 @@ struct CloudComputerChatPreviewCard: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Palette.tintOrange)
+                        .fill(DesignTokens.cardSurface)
                     Image(systemName: "globe")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.tintOrangeInk)
+                        .font(DesignTokens.calloutText.weight(.semibold))
+                        .foregroundStyle(DesignTokens.warning)
                 }
                 .frame(width: 36, height: 36)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("浏览器")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(needsUserAction ? "需要你完成" : statusSubtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Button(action: onTakeover) {
                     Text("接管")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, 12)
                         .frame(height: 36)
-                        .background(Palette.settingsBG, in: Capsule())
+                        .background(DesignTokens.pageBackground, in: Capsule())
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel(L10n.string("接管云电脑"))
                 Button { previewExpanded.toggle() } label: {
                     Image(systemName: previewExpanded ? "chevron.up" : "chevron.down")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
@@ -72,18 +72,18 @@ struct CloudComputerChatPreviewCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                 }
             }
         }
         .padding(12)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
         .task(id: target.id) {
             await store.refreshStatus(appState: appState)
@@ -125,11 +125,11 @@ struct CloudComputerChatPreviewCard: View {
             } else {
                 VStack(spacing: 8) {
                     if store.screenshotLoading {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(DesignTokens.onAccent)
                     } else {
                         Image(systemName: "desktopcomputer")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(Color.white.opacity(0.85))
+                            .font(DesignTokens.titleText.weight(.light))
+                            .foregroundStyle(DesignTokens.onAccent.opacity(0.85))
                     }
                     Text(
                         store.status?.isRunning == false
@@ -137,7 +137,7 @@ struct CloudComputerChatPreviewCard: View {
                             : "加载桌面预览…"
                     )
                     .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.75))
+                    .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                 }
             }
         }
@@ -204,7 +204,7 @@ struct CloudComputerTakeoverSheet: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            DesignTokens.scrimBlack.ignoresSafeArea()
             VStack(spacing: 0) {
                 topHUD
                 if mode == .liveStream {
@@ -257,19 +257,19 @@ struct CloudComputerTakeoverSheet: View {
                 .ignoresSafeArea(edges: .bottom)
             } else if store.liveStreamLoading {
                 VStack(spacing: 12) {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(DesignTokens.onAccent)
                     Text("正在获取实时桌面票据…")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(DesignTokens.onAccent.opacity(0.8))
                 }
             } else {
                 VStack(spacing: 14) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(DesignTokens.pageTitle)
+                        .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                     Text(store.liveStreamError ?? "当前未获取到实时流地址")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(DesignTokens.onAccent.opacity(0.8))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                     HStack(spacing: 12) {
@@ -282,7 +282,7 @@ struct CloudComputerTakeoverSheet: View {
                             }
                         }
                         .buttonStyle(.bordered)
-                        .tint(.white)
+                        .tint(DesignTokens.onAccent)
                         Button("切到免登直控") {
                             mode = .directControl
                         }
@@ -294,14 +294,14 @@ struct CloudComputerTakeoverSheet: View {
             if webViewLoading {
                 VStack {
                     HStack(spacing: 6) {
-                        ProgressView().tint(.white).controlSize(.small)
+                        ProgressView().tint(DesignTokens.onAccent).controlSize(.small)
                         Text("正在加载实时画面…")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.72), in: Capsule())
+                    .background(DesignTokens.scrimBlack.opacity(0.72), in: Capsule())
                     .padding(.top, 12)
                     Spacer()
                 }
@@ -312,10 +312,10 @@ struct CloudComputerTakeoverSheet: View {
                     Spacer()
                     HStack(spacing: 10) {
                         Image(systemName: "wifi.exclamationmark")
-                            .foregroundStyle(Palette.warning)
+                            .foregroundStyle(DesignTokens.warning)
                         Text(webViewError)
                             .font(.caption)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .lineLimit(2)
                         Spacer(minLength: 4)
                         Button("免登直控") {
@@ -323,10 +323,10 @@ struct CloudComputerTakeoverSheet: View {
                             mode = .directControl
                         }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Palette.primary, in: Capsule())
+                        .background(DesignTokens.accent, in: Capsule())
                     }
                     .padding(12)
                     .background(Color(white: 0.14).opacity(0.95), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -345,10 +345,10 @@ struct CloudComputerTakeoverSheet: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(DesignTokens.listRowDetail.weight(.semibold))
+                    .foregroundStyle(DesignTokens.onAccent)
                     .frame(width: 32, height: 32)
-                    .background(Color.white.opacity(0.16), in: Circle())
+                    .background(DesignTokens.highlightWhite.opacity(0.16), in: Circle())
             }
             .accessibilityLabel("关闭")
 
@@ -380,10 +380,10 @@ struct CloudComputerTakeoverSheet: View {
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(width: 32, height: 32)
-                        .background(Color.white.opacity(0.16), in: Circle())
+                        .background(DesignTokens.highlightWhite.opacity(0.16), in: Circle())
                 }
                 .accessibilityLabel("刷新实时流")
             }
@@ -392,10 +392,10 @@ struct CloudComputerTakeoverSheet: View {
                 toggleOrientation()
             } label: {
                 Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle.landscape")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(DesignTokens.listRowDetail.weight(.semibold))
+                    .foregroundStyle(DesignTokens.onAccent)
                     .frame(width: 32, height: 32)
-                    .background(Color.white.opacity(0.16), in: Circle())
+                    .background(DesignTokens.highlightWhite.opacity(0.16), in: Circle())
             }
             .accessibilityLabel(isLandscape ? "切回竖屏" : "切换横屏")
 
@@ -404,7 +404,7 @@ struct CloudComputerTakeoverSheet: View {
             } label: {
                 HStack(spacing: 4) {
                     if handingBack {
-                        ProgressView().tint(.white).controlSize(.mini)
+                        ProgressView().tint(DesignTokens.onAccent).controlSize(.mini)
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.caption.weight(.bold))
@@ -412,16 +412,16 @@ struct CloudComputerTakeoverSheet: View {
                     Text(handingBack ? "交还中" : "交还给 AI")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Palette.success, in: Capsule())
+                .background(DesignTokens.success, in: Capsule())
             }
             .disabled(handingBack)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.black.opacity(0.88))
+        .background(DesignTokens.scrimBlack.opacity(0.88))
     }
 
     // MARK: 免登直控面（支持缩放/平移精准坐标映射、单击/双击/右键模式、滚轮、剪贴板粘贴、组合快捷键）
@@ -483,14 +483,14 @@ struct CloudComputerTakeoverSheet: View {
                 } else {
                     VStack(spacing: 12) {
                         if store.screenshotLoading {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(DesignTokens.onAccent)
                             Text("正在连接云电脑画面…")
                                 .font(.footnote)
-                                .foregroundStyle(.white.opacity(0.75))
+                                .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                         } else {
                             Image(systemName: "desktopcomputer")
-                                .font(.system(size: 36))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .font(DesignTokens.pageTitle)
+                                .foregroundStyle(DesignTokens.onAccent.opacity(0.6))
                             Button("唤醒并获取画面") {
                                 Task { await store.refreshScreenshot(appState: appState) }
                             }
@@ -502,14 +502,14 @@ struct CloudComputerTakeoverSheet: View {
                 if store.acting {
                     VStack {
                         HStack(spacing: 6) {
-                            ProgressView().tint(.white).controlSize(.small)
+                            ProgressView().tint(DesignTokens.onAccent).controlSize(.small)
                             Text("执行中…")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DesignTokens.onAccent)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.7), in: Capsule())
+                        .background(DesignTokens.scrimBlack.opacity(0.7), in: Capsule())
                         .padding(.top, 10)
                         Spacer()
                     }
@@ -517,10 +517,10 @@ struct CloudComputerTakeoverSheet: View {
                     VStack {
                         Text(clipboardFeedback)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.72), in: Capsule())
+                            .background(DesignTokens.scrimBlack.opacity(0.72), in: Capsule())
                             .padding(.top, 10)
                         Spacer()
                     }
@@ -538,7 +538,7 @@ struct CloudComputerTakeoverSheet: View {
             if let note = store.actNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -653,11 +653,11 @@ struct CloudComputerTakeoverSheet: View {
                 Text(title)
                     .font(.caption.weight(.medium))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DesignTokens.onAccent)
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
-                active ? Palette.primary : Color.white.opacity(0.14),
+                active ? DesignTokens.accent : DesignTokens.highlightWhite.opacity(0.14),
                 in: Capsule()
             )
         }
@@ -784,8 +784,8 @@ private struct LiveStreamWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
+        webView.backgroundColor = DesignTokens.scrimBlack
+        webView.scrollView.backgroundColor = DesignTokens.scrimBlack
         webView.allowsBackForwardNavigationGestures = false
         context.coordinator.lastToken = reloadToken
         context.coordinator.lastURL = url

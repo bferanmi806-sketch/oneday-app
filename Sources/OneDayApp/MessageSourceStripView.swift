@@ -79,16 +79,16 @@ struct MessageSourceStripView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "globe")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(headerText)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let first = sources.first {
                     Text(first.host)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -97,7 +97,7 @@ struct MessageSourceStripView: View {
                         ? "chevron.down" : "chevron.right"
                 )
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityHidden(true)
             }
             .frame(minHeight: OneDayMetrics.minTapTarget)
@@ -120,15 +120,15 @@ struct MessageSourceStripView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "globe")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(source.title)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(source.host)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }

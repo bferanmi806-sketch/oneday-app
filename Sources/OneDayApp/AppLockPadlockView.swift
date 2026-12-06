@@ -526,10 +526,10 @@ struct PadlockFlourishLayer: View {
                 // ambient halo breathing behind the lock (perfect circle)
                 let breathe = 0.5 + 0.5 * sin(tau / PadlockClock.period * 4 * .pi)
                 let hr = side * (0.30 + 0.012 * breathe)
-                let haloTop = colorScheme == .dark ? Color.white.opacity(0.55)
+                let haloTop = colorScheme == .dark ? DesignTokens.highlightWhite.opacity(0.55)
                     : Color(red: 0.27, green: 0.60, blue: 1.00).opacity(0.30)
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2)),
-                         with: .radialGradient(Gradient(colors: [haloTop, Color.white.opacity(0)]),
+                         with: .radialGradient(Gradient(colors: [haloTop, DesignTokens.highlightWhite.opacity(0)]),
                                                center: c, startRadius: 0, endRadius: hr))
 
                 burst(&ctx, c: c, side: side, x: tau - PadlockMotion.tOpen, seed: 3, strength: 1)
@@ -554,7 +554,7 @@ struct PadlockFlourishLayer: View {
             let r = side * (0.17 + 0.24 * e)
             let op = (1 - kk) * (1 - kk) * (j == 0 ? 0.75 : 0.4) * strength
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-                       with: .color(Color.white.opacity(op)),
+                       with: .color(DesignTokens.highlightWhite.opacity(op)),
                        lineWidth: side * 0.012 * (1 - kk) + 0.6)
         }
         guard strength > 0.6 else { return }
@@ -579,7 +579,7 @@ struct PadlockFlourishLayer: View {
             star.closeSubpath()
             let tint = i % 3 == 0
                 ? (colorScheme == .dark ? Color(red: 0.65, green: 0.50, blue: 1.00) : Color(red: 0.27, green: 0.60, blue: 1.00))
-                : Color.white
+                : DesignTokens.highlightWhite
             ctx.fill(star, with: .color(tint.opacity(0.95 * life * strength)))
         }
     }
@@ -668,7 +668,7 @@ struct PadlockLockScreen: View {
                         HStack(spacing: 8 * s) {
                             if isVerifying {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(DesignTokens.onAccent)
                             } else {
                                 Image(systemName: "faceid")
                                     .font(.system(size: 17 * s, weight: .semibold))
@@ -676,7 +676,7 @@ struct PadlockLockScreen: View {
                             Text(unlockButtonTitle)
                                 .font(.system(size: 16 * s, weight: .semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(width: 216 * s, height: 50 * s)
                         .background(
                             Capsule().fill(LinearGradient(colors: [violetTop, violet],
@@ -692,7 +692,7 @@ struct PadlockLockScreen: View {
                         Text(failureText)
                             .font(.system(size: 13 * s))
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                             .padding(.top, 14 * s)
                     }
                     Text("点按旋转 · 拖动查看")

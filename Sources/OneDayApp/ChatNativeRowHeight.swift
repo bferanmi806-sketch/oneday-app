@@ -555,7 +555,7 @@ struct ChatNativeRowHeightComposer {
             },
             textColor: Self.resolved(foreground),
             dimmedColor: Self.resolved(
-                Palette.inkSecondaryOnFill
+                DesignTokens.secondaryText
             )
         )
         return ChatNativeTextMeasure.height(
@@ -1553,7 +1553,7 @@ struct ChatNativeRowHeightComposer {
                 paragraphs: MarkdownText.proseParagraphs(
                     paragraphs
                 ),
-                foreground: Palette.bodyInk,
+                foreground: DesignTokens.primaryText,
                 width: width
             )
         case .quote(let lines):
@@ -1563,7 +1563,7 @@ struct ChatNativeRowHeightComposer {
                 paragraphs: MarkdownText.quoteParagraphs(
                     lines
                 ),
-                foreground: Palette.inkSecondaryOnFill,
+                foreground: DesignTokens.secondaryText,
                 width: width - (3 + OneDayMetrics.spacingS)
             )
         case .code(let code, _):
@@ -1610,7 +1610,7 @@ struct ChatNativeRowHeightComposer {
                         * OneDayMetrics.spacingM
                 total += assembledHeight(
                     paragraphs: [.markdown(item.text)],
-                    foreground: Palette.bodyInk,
+                    foreground: DesignTokens.primaryText,
                     width: textWidth
                 )
             }
@@ -3239,11 +3239,11 @@ struct ChatNativeRowHeightComposer {
     func emptySuggestionsHeightUncached(
         suggestions: [(title: String, subtitle: String)]
     ) -> CGFloat {
-        let textWidth = max(120, contentWidth - IvoryTideSpacing.pageMargin * 2)
+        let textWidth = max(120, contentWidth - DesignTokens.pageMargin * 2)
         let titleLimit = sizeCategory.isAccessibilityCategory ? 4 : 2
         var total: CGFloat = 34
         // 块间 promptGap：卡 n 张＋闲聊行＋换一批＋胶囊
-        total += CGFloat(max(0, suggestions.count + 3 - 1)) * IvoryTideSpacing.promptGap
+        total += CGFloat(max(0, suggestions.count + 3 - 1)) * DesignTokens.promptGap
         for suggestion in suggestions {
             let titleHeight = weightedHeight(
                 L10n.string(suggestion.title), .title3, .semibold,
@@ -3269,14 +3269,14 @@ struct ChatNativeRowHeightComposer {
             width: textWidth
         )
         // 语音胶囊：顶距 18＋文案行＋间距 18＋钮行（66＋双边 5）
-        total += IvoryTideSpacing.captionToCapsule
+        total += DesignTokens.captionToCapsule
             + plainHeight(
                 L10n.string("Ready and listening"), .subheadline,
                 width: textWidth
             )
-            + IvoryTideSpacing.captionToCapsule
-            + IvoryTideSpacing.capsuleButton
-            + IvoryTideSpacing.capsuleInset * 2
+            + DesignTokens.captionToCapsule
+            + DesignTokens.capsuleButtonDiameter
+            + DesignTokens.capsuleInset * 2
         return total
     }
 
@@ -3805,7 +3805,7 @@ struct ChatNativeRowHeightComposer {
                             )
                         ),
                     ],
-                    foreground: Palette.userBubbleText,
+                    foreground: DesignTokens.userBubbleText,
                     width: textWidth
                 )
             }

@@ -212,8 +212,8 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: 0) {
             if store.loadState != .ready {
                 Text("动态")
-                    .font(.ivoryPageTitle)
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.pageTitle)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .padding(.horizontal, OneDayMetrics.pageGutter)
                     .padding(.vertical, OneDayMetrics.spacingS)
             }
@@ -234,7 +234,7 @@ struct FeedView: View {
             )
         }
         .background {
-            IvoryTideColors.paper
+            DesignTokens.pageBackground
                 .ignoresSafeArea()
         }
         // §486：页头整簇改页内自持（ContentPage-
@@ -419,7 +419,7 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("动态")
                 .font(.pageTitle)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.top, OneDayMetrics.spacingS)
             fieldSlot
@@ -483,7 +483,7 @@ struct FeedView: View {
                     isSearching = false
                 }
                 .font(.body)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .buttonStyle(.odPressable)
             }
         case .searchEntry:
@@ -499,11 +499,11 @@ struct FeedView: View {
                     Spacer(minLength: 0)
                 }
                 .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.horizontal, OneDayMetrics.spacingM)
                 .frame(height: 44)
                 .background(
-                    Palette.fieldFill,
+                    DesignTokens.fieldFill,
                     in: Capsule()
                 )
                 .contentShape(Capsule())
@@ -519,11 +519,11 @@ struct FeedView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "text.quote")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(briefPillText)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Button {
@@ -531,7 +531,7 @@ struct FeedView: View {
                 } label: {
                     Text("编辑")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("编辑简报")
@@ -680,7 +680,7 @@ struct FeedView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     feedGroupHeader(title: FeedPostKind.seed.label, count: store.seedPosts.count)
-                        .listRowBackground(Palette.pageBG)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowSeparator(.hidden)
                     ForEach(store.seedPosts) { post in
                         postRow(post)
@@ -689,7 +689,7 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.top, topMargin, for: .scrollContent)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
@@ -743,7 +743,7 @@ struct FeedView: View {
                                 } label: {
                                     Text("管理定时计划")
                                         .font(.callout.weight(.medium))
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: OneDayMetrics.minTapTarget)
                                 }
@@ -764,7 +764,7 @@ struct FeedView: View {
                                 } label: {
                                     Text("编辑我的关注主题")
                                         .font(.callout.weight(.medium))
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: OneDayMetrics.minTapTarget)
                                 }
@@ -806,7 +806,7 @@ struct FeedView: View {
                 if !snapshot.visibleSections.isEmpty {
                     ForEach(snapshot.visibleSections, id: \.title) { section in
                         feedGroupHeader(title: section.title, count: section.posts.count)
-                            .listRowBackground(Palette.pageBG)
+                            .listRowBackground(DesignTokens.rowBackground)
                             .listRowSeparator(.hidden)
                         ForEach(section.posts) { post in
                             postRow(post)
@@ -816,7 +816,7 @@ struct FeedView: View {
                 if let notice = store.staleNoticeText {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -824,7 +824,7 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.top, topMargin, for: .scrollContent)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
@@ -854,17 +854,17 @@ struct FeedView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityAddTraits(.isHeader)
             Text("\(count)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
                 .overlay {
                     Capsule()
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 1)
                 }
                 .accessibilityLabel("\(count) 条")
             Spacer(minLength: 0)
@@ -884,7 +884,7 @@ struct FeedView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
                 Text(post.title)
                     .font(.contentListTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .multilineTextAlignment(.leading)
                     .a11yLineLimit(2, ax: 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -903,7 +903,7 @@ struct FeedView: View {
                 if !FeedSeedPosts.isSeed(post.id) {
                     Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .monospacedDigit()
                 }
                 if !post.refs.isEmpty { refsRow(post) }
@@ -925,7 +925,7 @@ struct FeedView: View {
             bottom: OneDayMetrics.spacingS,
             trailing: OneDayMetrics.pageGutter
         ))
-        .listRowSeparatorTint(Palette.separator)
+        .listRowSeparatorTint(DesignTokens.separator)
         // 2026-12-06 左滑操作（E18 参考）：行左滑出删除
         // （与动作行删除钮同口径——只挂二次确认，种子帖
         // 直接删）；动态无置顶接口，不给置顶动作
@@ -941,7 +941,7 @@ struct FeedView: View {
         // 会把行内容包进侧滑容器，写在它之前的行底修饰
         // List 读不到（2026-12-06 三遍复发的病根：本体
         // 早有 pageBG，仍呈白，只因被包在容器里）。
-        .listRowBackground(Palette.pageBG)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     /// 动态行左滑删除：与动作行删除钮同口径——实帖挂
@@ -981,7 +981,7 @@ struct FeedView: View {
                         Text("讨论")
                     }
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .buttonStyle(.plain)
                 Button {
@@ -992,7 +992,7 @@ struct FeedView: View {
                         Text("删除")
                     }
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -1024,7 +1024,7 @@ struct FeedView: View {
                         .lineLimit(1)
                 }
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .fixedSize(horizontal: true, vertical: false)
                 // 第 83 条同式：命中域高外扩到 44、负内边
                 // 距抵消布局——行高仍由字形主导
@@ -1046,7 +1046,7 @@ struct FeedView: View {
                         .lineLimit(1)
                 }
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
@@ -1076,7 +1076,7 @@ struct FeedView: View {
                     .font(.footnote)
                     .foregroundStyle(
                         expandedAboutID == post.id
-                            ? Palette.ink : Palette.inkSecondary
+                            ? DesignTokens.primaryText : DesignTokens.secondaryText
                     )
                     // 第 83 条（命中域收口）：字形不变、命
                     // 中域外扩 44；负内边距按字形名义 15 抵
@@ -1109,16 +1109,16 @@ struct FeedView: View {
             if about.showsHeading {
                 Text("为何我创建这篇帖子")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if let reason = about.reason {
                     Text(reason)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Text(about.preciseTime)
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // 2026-12-04：撤掉 .transition(.opacity)。List 行的
@@ -1315,13 +1315,13 @@ struct FeedView: View {
                 .lineLimit(1)
         }
         .foregroundStyle(
-            enabled ? Palette.primary : Palette.inkSecondary
+            enabled ? DesignTokens.accent : DesignTokens.secondaryText
         )
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, 6)
         .overlay {
             Capsule()
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         }
     }
 
@@ -1454,17 +1454,17 @@ struct FeedPostDetailView: View {
                         HStack(spacing: OneDayMetrics.spacingS) {
                             Image(systemName: post.kind.symbolName)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             Text(post.kind.label)
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             // §453：方向自卡底撤出后归
                             // 此（类别原已在详情头）
                             if let direction = post.direction,
                                !direction.isEmpty {
                                 Text(direction)
                                     .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                             }
                             Spacer()
@@ -1475,7 +1475,7 @@ struct FeedPostDetailView: View {
                                     for: post.createdAt, now: Date()
                                 ))
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         // §459：有用度只作弱提示——详情
@@ -1484,14 +1484,14 @@ struct FeedPostDetailView: View {
                         if let usefulness = post.usefulness {
                             Text("有用度 \(Int(usefulness.rounded()))")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Text(post.title)
                             // 0.41.0（C14/P5）：字面量收编
                             // 内容标题定点 FontRoles
                             // .contentTitle（值不变）
                             .font(.contentTitle)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         // why 一行（FA-1，契约 rev2
                         // §1.9 冻结）：正文上方一行
                         // 「为什么选这篇 · {why}」——
@@ -1506,10 +1506,10 @@ struct FeedPostDetailView: View {
                                 // 现，不造新本地化键
                                 Text("为什么选这篇")
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 Text(" · " + why)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -1521,7 +1521,7 @@ struct FeedPostDetailView: View {
                             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                                 Text("链接")
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 ForEach(
                                     Array(post.links.enumerated()),
                                     id: \.offset
@@ -1535,7 +1535,7 @@ struct FeedPostDetailView: View {
                             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                                 Text("引用")
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 ForEach(
                                     Array(post.refs.enumerated()),
                                     id: \.offset
@@ -1555,7 +1555,7 @@ struct FeedPostDetailView: View {
                                                 Spacer()
                                             }
                                             .font(.subheadline)
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                         } else {
                                             Button {
                                                 onOpenRef(ref)
@@ -1577,7 +1577,7 @@ struct FeedPostDetailView: View {
                                                     .font(.caption2.weight(.semibold))
                                                 }
                                                 .font(.subheadline)
-                                                .foregroundStyle(Palette.primary)
+                                                .foregroundStyle(DesignTokens.accent)
                                             }
                                             .buttonStyle(.plain)
                                         }
@@ -1589,7 +1589,7 @@ struct FeedPostDetailView: View {
                     }
                     .padding(OneDayMetrics.spacingM)
                 }
-                .background(Palette.pageBG)
+                .background(DesignTokens.pageBackground)
                 .task {
                     await store.markRead(appState: appState, post: post)
                 }
@@ -1651,7 +1651,7 @@ struct ArticleBody: View {
                 if let summaryLines {
                     Text(media.text)
                         .font(summaryFont)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(summaryLines)
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
@@ -1661,7 +1661,7 @@ struct ArticleBody: View {
                     // §392：行内解析走 Core 管线（articleAttributed 整篇块拼装），App 层不再自带系统解析
                     Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
@@ -1703,9 +1703,9 @@ struct ArticleBody: View {
                             if compact && index == 2 && photos.count > visiblePhotos.count {
                                 Text("+\(photos.count - visiblePhotos.count)")
                                     .font(.title3.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(DesignTokens.onAccent)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(.black.opacity(0.46))
+                                    .background(DesignTokens.scrimBlack.opacity(0.46))
                                     .allowsHitTesting(false)
                             }
                         }
@@ -1747,7 +1747,7 @@ private struct FeedPostImagePreview: View {
 
     var body: some View {
         Button(action: onOpen) {
-            Rectangle().fill(Palette.pageBG)
+            Rectangle().fill(DesignTokens.pageBackground)
                 .aspectRatio(aspect, contentMode: .fit)
                 .overlay {
                     LazyImage(request: RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)) { state in
@@ -1837,7 +1837,7 @@ struct FeedSourceCardView: View {
                             .resizable()
                             .scaledToFill()
                     } else {
-                        Palette.selectionFill
+                        DesignTokens.cardSurface
                     }
                 }
                 .pipeline(OneDayImagePipelines.remote)
@@ -1851,12 +1851,12 @@ struct FeedSourceCardView: View {
                     // 角色——来源名走 rowSubtitle regular，
                     // 与行题单轨同理
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if !card.description.isEmpty {
                     Text(card.description)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
                 if !card.facts.isEmpty {
@@ -1867,7 +1867,7 @@ struct FeedSourceCardView: View {
                         ) { _, fact in
                             Text("\(fact.label) \(fact.value)")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
@@ -1875,12 +1875,12 @@ struct FeedSourceCardView: View {
             Spacer()
             Image(systemName: "arrow.up.forward")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard,
                 style: .continuous
@@ -1891,7 +1891,7 @@ struct FeedSourceCardView: View {
                 cornerRadius: OneDayMetrics.radiusCard,
                 style: .continuous
             )
-            .strokeBorder(Palette.hairline, lineWidth: 1)
+            .strokeBorder(DesignTokens.separator, lineWidth: 1)
         }
         if let url = URL(string: card.url) {
             Link(destination: url) { content }
@@ -1946,25 +1946,25 @@ struct FeedLinkPreviewCard: View {
                 if !host.isEmpty {
                     Text(host)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Text(link.title)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 if let domainLine {
                     Text(domainLine)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(OneDayMetrics.spacingM)
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard,
                     style: .continuous
@@ -1975,7 +1975,7 @@ struct FeedLinkPreviewCard: View {
                     cornerRadius: OneDayMetrics.radiusCard,
                     style: .continuous
                 )
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
             }
             .contentShape(Rectangle())
         }
@@ -2120,8 +2120,8 @@ struct FeedBriefEditorView: View {
             )
             TextEditor(text: $text)
                 .font(.body)
-                .foregroundStyle(.white)
-                .tint(.white)
+                .foregroundStyle(DesignTokens.onAccent)
+                .tint(DesignTokens.onAccent)
                 .scrollContentBackground(.hidden)
                 .background(Color.clear)
                 // TextEditor 内建 5pt 行首缩进补偿：
@@ -2132,8 +2132,8 @@ struct FeedBriefEditorView: View {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .black, location: 0.07),
-                            .init(color: .black, location: 0.93),
+                            .init(color: DesignTokens.scrimBlack, location: 0.07),
+                            .init(color: DesignTokens.scrimBlack, location: 0.93),
                             .init(color: .clear, location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
@@ -2173,7 +2173,7 @@ struct FeedBriefEditorView: View {
             } label: {
                 Text("取消")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: TopPanelMetrics.buttonHeight)
                     .background(
@@ -2191,14 +2191,14 @@ struct FeedBriefEditorView: View {
                         .foregroundStyle(
                             textUnchanged
                                 ? TopPanelMetrics.saveIdleLabel
-                                : .white
+                                : DesignTokens.highlightWhite
                         )
                     if store.briefSaving {
                         HStack {
                             Spacer()
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(.white)
+                                .tint(DesignTokens.onAccent)
                         }
                         .padding(
                             .trailing, OneDayMetrics.spacingM
@@ -2270,7 +2270,7 @@ struct FeedBriefPanelHeader: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("动态说明")
                 .font(.title2.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
             Text("你的动态版块由以下指示驱动。"
                  + "你对此说明做出的任何编辑，"
                  + "都将应用于今后的动态帖子。")
@@ -2385,7 +2385,7 @@ private struct FeedLikeButton: View {
         } label: {
             Image(systemName: isLiked ? "heart.fill" : "heart")
                 .font(.footnote)
-                .foregroundStyle(isLiked ? Palette.primary : Palette.inkSecondary)
+                .foregroundStyle(isLiked ? DesignTokens.accent : DesignTokens.secondaryText)
                 .modifier(HeartSprayPop(burstAt: isLiked ? bursts.last : nil))
                 // 第 83 条同式：字形不动、命中域外扩 44
                 .frame(width: 28, height: 28)

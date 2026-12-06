@@ -194,14 +194,14 @@ struct InkDropCanvas: View {
     var body: some View {
         Canvas(rendersAsynchronously: false) { ctx, size in
             if geo.full {
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(DesignTokens.highlightWhite))
                 return
             }
             guard !geo.shapes.isEmpty else { return }
-            ctx.addFilter(.alphaThreshold(min: 0.5, color: .white))
+            ctx.addFilter(.alphaThreshold(min: 0.5, color: DesignTokens.highlightWhite))
             ctx.addFilter(.blur(radius: 5))
             ctx.drawLayer { layer in
-                for s in geo.shapes { layer.fill(s, with: .color(.white)) }
+                for s in geo.shapes { layer.fill(s, with: .color(DesignTokens.highlightWhite)) }
             }
         }
     }
@@ -410,7 +410,7 @@ struct InkDropThemeFlipOverlay: View {
                         if !geo.shapes.isEmpty || geo.full {
                             // 柔和接触阴影：给墨汁一点厚度
                             InkDropCanvas(geo: geo)
-                                .colorMultiply(.black)
+                                .colorMultiply(DesignTokens.scrimBlack)
                                 .blur(radius: 9)
                                 .opacity(geo.full ? 0 : 0.30)
                                 .offset(y: 5)

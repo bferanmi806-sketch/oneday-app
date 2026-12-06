@@ -195,21 +195,21 @@ struct ChatSlashCommandPaletteView: View {
             HStack(spacing: 6) {
                 Image(systemName: "command")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 Text("Hermes 快捷指令")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
                 Text("点击填入")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 6)
 
             Divider()
-                .overlay(Palette.hairline)
+                .overlay(DesignTokens.separator)
 
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -220,12 +220,12 @@ struct ChatSlashCommandPaletteView: View {
                         } label: {
                             HStack(spacing: OneDayMetrics.spacingSM) {
                                 Image(systemName: item.symbol)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(DesignTokens.listRowDetail.weight(.semibold))
                                     .symbolRenderingMode(.hierarchical)
-                                    .foregroundStyle(Palette.tintSkyInk)
+                                    .foregroundStyle(DesignTokens.accent)
                                     .frame(width: 28, height: 28)
                                     .background(
-                                        Palette.tintSky,
+                                        DesignTokens.cardSurface,
                                         in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     )
 
@@ -233,14 +233,14 @@ struct ChatSlashCommandPaletteView: View {
                                     HStack(spacing: 6) {
                                         Text(item.command)
                                             .font(.subheadline.monospaced().weight(.semibold))
-                                            .foregroundStyle(Palette.ink)
+                                            .foregroundStyle(DesignTokens.primaryText)
                                         Text(item.title)
                                             .font(.caption.weight(.medium))
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                     }
                                     Text(item.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .lineLimit(1)
                                 }
 
@@ -248,10 +248,10 @@ struct ChatSlashCommandPaletteView: View {
 
                                 Text(item.category.rawValue)
                                     .font(.caption2.weight(.medium))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
-                                    .background(Palette.fillTertiary, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 9)
@@ -264,14 +264,14 @@ struct ChatSlashCommandPaletteView: View {
             .frame(maxHeight: 220)
         }
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         )
-        .shadow(color: Palette.shadowBase.opacity(0.08), radius: 12, y: 4)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.08), radius: 12, y: 4)
         .padding(.horizontal, OneDayMetrics.spacingSM)
     }
 }

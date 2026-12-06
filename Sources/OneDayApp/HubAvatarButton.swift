@@ -49,7 +49,7 @@ struct HubAvatarButton: View {
                 StatusDot(color: statusColor)
                     .background {
                         Circle()
-                            .fill(Palette.chatSurface)
+                            .fill(DesignTokens.chatBackground)
                             .padding(-1.5)
                     }
             }

@@ -148,7 +148,7 @@ struct ConnectorBrandBadge: View {
                     .interpolation(.high)
                     .scaledToFill()
             } else {
-                Palette.surface
+                DesignTokens.pageBackground
                 if let image = loadedImage {
                     Image(uiImage: image)
                         .resizable()
@@ -166,9 +166,9 @@ struct ConnectorBrandBadge: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5)
+                .strokeBorder(DesignTokens.shadowBase.opacity(0.07), lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
         .accessibilityHidden(true)
         .task(id: spec.domain ?? name) {
             if bundledAssetName == nil {

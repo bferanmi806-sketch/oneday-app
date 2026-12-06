@@ -80,7 +80,7 @@ struct FileSearchField: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: "magnifyingglass")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
             TextField(placeholder, text: $query)
                 .focused($focused)
@@ -95,7 +95,7 @@ struct FileSearchField: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("清空搜索")
@@ -105,7 +105,7 @@ struct FileSearchField: View {
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingS)
-        .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusThumb))
+        .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusThumb))
         .onAppear {
             if autoFocus { focused = true }
         }
@@ -463,7 +463,7 @@ struct FilesBrowserView: View {
             }
             content(snapshot)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         // 搜索挂导航栏抽屉常显（第 88 条）：位置自面
         // 包屑/排序行之下移至标题栏下方、目录未加载
         // 时也在（旧内嵌件随 listing 才出现），形态
@@ -643,10 +643,10 @@ struct FilesBrowserView: View {
                 HStack(spacing: OneDayMetrics.stackGap) {
                     Text(sortKey.label)
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .accessibilityLabel("排序方式，当前按\(sortKey.label)")
@@ -657,7 +657,7 @@ struct FilesBrowserView: View {
             } label: {
                 Image(systemName: "folder.badge.plus")
                     .font(.system(size: FrameworkIcon.fileGlyphSize))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(width: 32, height: 32)
                     // 第 83 条（命中域收口）：字形不变、命
                     // 中域外扩 44；负内边距抵消外扩、页头
@@ -679,7 +679,7 @@ struct FilesBrowserView: View {
                         ? "arrow.up" : "arrow.down"
                 )
                 .font(.system(size: FrameworkIcon.actionGlyphSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: 32, height: 32)
                 // 第 83 条（命中域收口）：字形不变、命中
                 // 域外扩 44；负内边距抵消外扩、页头行布
@@ -783,7 +783,7 @@ struct FilesBrowserView: View {
                     if let notice {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .padding(.horizontal, OneDayMetrics.pageGutter)
                             .padding(.top, OneDayMetrics.spacingM)
                     }
@@ -819,7 +819,7 @@ struct FilesBrowserView: View {
         for entry: WorkspaceFileEntry
     ) -> Color {
         highlightName == entry.name && !entry.isDirectory
-            ? Palette.selectionFill : .clear
+            ? DesignTokens.cardSurface : .clear
     }
 
     private func breadcrumbBar(listing: FilesListing) -> some View {
@@ -840,7 +840,7 @@ struct FilesBrowserView: View {
                             .font(.callout)
                             .foregroundStyle(
                                 index == crumbs.count - 1
-                                    ? Palette.ink : Palette.primary
+                                    ? DesignTokens.primaryText : DesignTokens.accent
                             )
                     }
                     .buttonStyle(.odPressable)
@@ -1062,12 +1062,12 @@ struct FileBrowserRow: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(entry.name)
                     .font(.callout)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数
                     .a11yLineLimit(1, ax: 2)
                 Text(entry.browserSubtitle)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .a11yLineLimit(1, ax: 2)
                     .tabularDigits()
             }
@@ -1075,7 +1075,7 @@ struct FileBrowserRow: View {
             if isLocked {
                 Image(systemName: "lock.fill")
                     .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .accessibilityLabel("受保护文件")
             } else {
                 DisclosureChevron(font: .system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
@@ -1106,7 +1106,7 @@ struct MediaCell: View {
         // 高等宽），内容只作 overlay 填充裁切、永不参
         // 与定尺寸——哪一格都同宽同高
         Rectangle()
-            .fill(Palette.fieldFill)
+            .fill(DesignTokens.fieldFill)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ZStack {
@@ -1121,7 +1121,7 @@ struct MediaCell: View {
                         // 原始名漏出，本版撤除
                         Image(systemName: entry.odIconName)
                             .font(.system(size: FrameworkIcon.tabGlyphSize))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if entry.mediaKind == .video {
                         Image(systemName: "play.circle.fill")
@@ -1130,7 +1130,7 @@ struct MediaCell: View {
                             // （0.6.1：onPrimary 已改深字
                             // 口径、不再借作白字）
                             .foregroundStyle(
-                                Color.white, Palette.ink.opacity(0.55)
+                                DesignTokens.highlightWhite, DesignTokens.primaryText.opacity(0.55)
                             )
                             .accessibilityHidden(true)
                     }

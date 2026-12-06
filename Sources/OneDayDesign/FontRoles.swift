@@ -38,7 +38,7 @@ public extension Font {
     /// 不是界面字阶，不进 TypeRole 角色表（与
     /// contentTitle/detailTitle 同种登记）；消费点
     /// 只许行首内容 emoji
-    static let contentEmoji: Font = .system(size: 38)
+    static let contentEmoji: Font = DesignTokens.pageTitle
     /// 详情页题（0.41.0 收口批 P6 定点登记）：对象详
     /// 情页的页题（目标详情头）——一页至多一处、是该
     /// 页唯一的第一级；Title2 semibold。行题/分区头

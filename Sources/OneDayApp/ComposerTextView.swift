@@ -104,7 +104,7 @@ struct ComposerTextView: UIViewRepresentable {
         // 改走文字级令牌 inkSecondary（对白面 4.97:
         // 1）；档位/明暗变化时在 updateUIView 随视
         // 图字体一并刷新（见彼处）
-        placeholder.textColor = UIColor(Palette.inkSecondary)
+        placeholder.textColor = UIColor(DesignTokens.secondaryText)
         placeholder.isUserInteractionEnabled = false
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         textView.addSubview(placeholder)
@@ -150,7 +150,7 @@ struct ComposerTextView: UIViewRepresentable {
             textView.typingAttributes[.font] = font
         }
         context.coordinator.placeholderLabel?.textColor =
-            UIColor(Palette.inkSecondary)
+            UIColor(DesignTokens.secondaryText)
         // 主题切换时 caret 跟随新强调色（0.3.4）
         textView.tintColor = caretColor
         // 0.2.8：updateUIView 不再碰第一响应者（焦点桥已拆，

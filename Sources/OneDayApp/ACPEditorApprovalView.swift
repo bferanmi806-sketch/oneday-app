@@ -40,7 +40,7 @@ struct ACPEditorApprovalView: View {
         List {
             SettingsHeroCard(
                 symbol: "laptopcomputer.and.iphone",
-                tint: Palette.tintSkyInk,
+                tint: DesignTokens.accent,
                 title: "编辑器",
                 subtitle: "电脑上的编辑器来改代码时，在这里批准。",
                 statusText: acpEnabled ? "远程审批已开启" : "未启用",
@@ -51,10 +51,10 @@ struct ACPEditorApprovalView: View {
                 if approvals.isEmpty {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "checkmark.seal")
-                            .foregroundStyle(Palette.success)
+                            .foregroundStyle(DesignTokens.success)
                         Text("当前没有待批复的桌面 IDE 修改请求。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, 4)
                 } else {
@@ -65,7 +65,7 @@ struct ACPEditorApprovalView: View {
             } header: {
                 SettingsSectionHeader("待审批的 IDE 修改（\(approvals.filter { $0.decision == .pending }.count)）")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -75,7 +75,7 @@ struct ACPEditorApprovalView: View {
                             .font(.rowTitleL)
                         Text("允许桌面 IDE 经网关接入同一 Hermes 实例与记忆")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .onChange(of: acpEnabled) { _, newValue in
@@ -88,7 +88,7 @@ struct ACPEditorApprovalView: View {
                             .font(.rowTitleL)
                         Text("触发写入或高危命令时同步写入通知中心并等待确认")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .disabled(!acpEnabled)
@@ -107,21 +107,21 @@ struct ACPEditorApprovalView: View {
             } header: {
                 SettingsSectionHeader("协议与推送策略")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
                 DisclosureGroup("支持的桌面编辑器") {
                     ForEach(supportedEditors, id: \.name) { editor in
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: editor.symbol, color: Palette.tintBlue)
+                            SettingsRowIcon(symbol: editor.symbol, color: DesignTokens.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(editor.name)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Text(editor.detail)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         .padding(.vertical, 4)
@@ -130,16 +130,16 @@ struct ACPEditorApprovalView: View {
             } footer: {
                 Text("在桌面端运行 `hermes acp --bridge` 即可自动将待审批修改同步到本页与通知中心。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let notice {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -157,7 +157,7 @@ struct ACPEditorApprovalView: View {
             HStack {
                 Text("\(val.editorName) · \(val.workspaceName)")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 Spacer()
                 if val.decision != .pending {
                     SettingsStatusPill(
@@ -168,20 +168,20 @@ struct ACPEditorApprovalView: View {
             }
             Text(val.filePath)
                 .font(.subheadline.monospaced().weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(val.summary)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
 
             if !val.diffLines.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(val.diffLines.prefix(10).enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(line.hasPrefix("+") ? Palette.successText : (line.hasPrefix("-") ? Palette.danger : Palette.inkSecondary))
+                            .font(DesignTokens.codeCaption2)
+                            .foregroundStyle(line.hasPrefix("+") ? DesignTokens.successText : (line.hasPrefix("-") ? DesignTokens.danger : DesignTokens.secondaryText))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 6)
-                            .background(line.hasPrefix("+") ? Palette.success.opacity(0.10) : (line.hasPrefix("-") ? Palette.danger.opacity(0.10) : Color.clear))
+                            .background(line.hasPrefix("+") ? DesignTokens.success.opacity(0.10) : (line.hasPrefix("-") ? DesignTokens.danger.opacity(0.10) : Color.clear))
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -195,10 +195,10 @@ struct ACPEditorApprovalView: View {
                         Task { await persistConfig(key: "decisions", value: .object([val.id: .string("rejected")])) }
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Palette.danger.opacity(0.12), in: Capsule())
+                    .background(DesignTokens.danger.opacity(0.12), in: Capsule())
                     .buttonStyle(.odPressable)
                     .contentShape(Rectangle())
                     .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -209,10 +209,10 @@ struct ACPEditorApprovalView: View {
                         Task { await persistConfig(key: "decisions", value: .object([val.id: .string("approved")])) }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Palette.primary, in: Capsule())
+                    .background(DesignTokens.accent, in: Capsule())
                     .buttonStyle(.odPressable)
                     .contentShape(Rectangle())
                     .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)

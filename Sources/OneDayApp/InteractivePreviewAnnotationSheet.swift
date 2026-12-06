@@ -47,10 +47,10 @@ struct InteractivePreviewAnnotationSheet: View {
             urlString: nil,
             htmlContent: """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:\(PaletteCSS.hex(Palette.ink, dark: false));background:\(PaletteCSS.hex(Palette.pageBG, dark: false))}
-            .card{background:\(PaletteCSS.hex(Palette.surface, dark: false));border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
-            h2{margin-top:0}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: false));line-height:1.6}
-            @media (prefers-color-scheme: dark){body{color:\(PaletteCSS.hex(Palette.ink, dark: true));background:\(PaletteCSS.hex(Palette.pageBG, dark: true))}.card{background:\(PaletteCSS.hex(Palette.surface, dark: true))}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: true))}}</style></head>
+            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:\(PaletteCSS.hex(DesignTokens.primaryText, dark: false));background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: false))}
+            .card{background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: false));border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+            h2{margin-top:0}p{color:\(PaletteCSS.hex(DesignTokens.secondaryText, dark: false));line-height:1.6}
+            @media (prefers-color-scheme: dark){body{color:\(PaletteCSS.hex(DesignTokens.primaryText, dark: true));background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: true))}.card{background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: true))}p{color:\(PaletteCSS.hex(DesignTokens.secondaryText, dark: true))}}</style></head>
             <body><div class="card"><h2>OneDay 交互预览与批注</h2>
             <p>可在顶部输入预览地址，或直接预览对话中生成的 HTML/页面产物。切换到「落点批注」后点击画布任意位置添加修改批注，一键发回 Hermes 迭代。</p></div></body></html>
             """
@@ -79,10 +79,10 @@ struct InteractivePreviewAnnotationSheet: View {
                                     } label: {
                                         Text("\(idx + 1). \(item.title)")
                                             .font(.caption.weight(currentIndex == idx ? .semibold : .regular))
-                                            .foregroundStyle(currentIndex == idx ? Palette.primary : Palette.inkSecondary)
+                                            .foregroundStyle(currentIndex == idx ? DesignTokens.accent : DesignTokens.secondaryText)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 5)
-                                            .background(currentIndex == idx ? Palette.primaryTint : Palette.surface, in: Capsule())
+                                            .background(currentIndex == idx ? DesignTokens.cardSurface : DesignTokens.pageBackground, in: Capsule())
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -92,7 +92,7 @@ struct InteractivePreviewAnnotationSheet: View {
                         HStack(spacing: 8) {
                             Image(systemName: "globe")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             TextField("输入要预览的 https:// 地址（可选）", text: $customURLText)
                                 .font(.caption.monospaced())
                                 .textInputAutocapitalization(.never)
@@ -100,12 +100,12 @@ struct InteractivePreviewAnnotationSheet: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Palette.settingsBG)
+                .background(DesignTokens.pageBackground)
 
                 GeometryReader { geo in
                     ZStack {
@@ -132,12 +132,12 @@ struct InteractivePreviewAnnotationSheet: View {
                         ForEach(pins) { pin in
                             ZStack {
                                 Circle()
-                                    .fill(Palette.primary)
+                                    .fill(DesignTokens.accent)
                                     .frame(width: 24, height: 24)
                                     .shadow(radius: 3)
                                 Text("\(pin.index)")
                                     .font(.caption2.bold())
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(DesignTokens.onAccent)
                             }
                             .position(
                                 x: pin.xRatio * geo.size.width,
@@ -152,23 +152,23 @@ struct InteractivePreviewAnnotationSheet: View {
                         HStack {
                             Text("已标记 \(pins.count) 处批注")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             Button("清空") {
                                 pins = []
                             }
                             .font(.caption)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(pins) { pin in
                                     Text("#\(pin.index) \(pin.note)")
                                         .font(.caption)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(Palette.fieldFill, in: Capsule())
+                                        .background(DesignTokens.fieldFill, in: Capsule())
                                 }
                             }
                         }
@@ -182,16 +182,16 @@ struct InteractivePreviewAnnotationSheet: View {
                                 Spacer()
                                 Label("将 \(pins.count) 条批注发回 Hermes 修改", systemImage: "paperplane.fill")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(DesignTokens.onAccent)
                                 Spacer()
                             }
                             .padding(.vertical, 10)
-                            .background(Palette.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(DesignTokens.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.odPressable)
                     }
                     .padding(12)
-                    .background(Palette.surface)
+                    .background(DesignTokens.pageBackground)
                 }
             }
             .navigationTitle(activeTarget.title)

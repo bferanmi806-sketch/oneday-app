@@ -43,7 +43,7 @@ struct ConnectionSelfCheckView: View {
         List {
             SettingsHeroCard(
                 symbol: "antenna.radiowaves.left.and.right",
-                tint: Palette.success,
+                tint: DesignTokens.success,
                 title: "连接自检",
                 subtitle: store.report.map {
                     "上次自检 \($0.checkedAt.formatted(date: .abbreviated, time: .shortened))"
@@ -58,7 +58,7 @@ struct ConnectionSelfCheckView: View {
                 } header: {
                     SettingsSectionHeader("当前连接")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -71,7 +71,7 @@ struct ConnectionSelfCheckView: View {
                     } header: {
                         SettingsSectionHeader(group.title)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
             } else {
@@ -79,16 +79,16 @@ struct ConnectionSelfCheckView: View {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         ProgressView()
                         Text("正在自检…")
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             Section {
                 Text("连接自检为客户端秒级只读检查；如需服务端深度审计与备份存档，请返回上一页进入「体检与存档」。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .listRowBackground(Color.clear)
         }
@@ -145,11 +145,11 @@ struct ConnectionSelfCheckView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(status.phaseWord)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let detail = status.detailText {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -165,9 +165,9 @@ struct ConnectionSelfCheckView: View {
 
     private func liveDotColor(for phase: ConnectionPhase) -> Color {
         switch phase {
-        case .online: return Palette.success
-        case .retrying, .offline: return Palette.warning
-        case .probing, .notConnected: return Palette.inkMuted
+        case .online: return DesignTokens.success
+        case .retrying, .offline: return DesignTokens.warning
+        case .probing, .notConnected: return DesignTokens.tertiaryText
         }
     }
 
@@ -189,12 +189,12 @@ struct ConnectionSelfCheckView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     if let value = row.value {
                         Text(value)
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.trailing)
                     }
                 }
@@ -223,18 +223,18 @@ struct ConnectionSelfCheckView: View {
 
     private func dotColor(for status: SelfCheckRowStatus) -> Color {
         switch status {
-        case .ok: return Palette.success
-        case .warn: return Palette.warning
-        case .off: return Palette.inkSecondary.opacity(0.55)
-        case .unprobed: return Palette.inkSecondary.opacity(0.3)
+        case .ok: return DesignTokens.success
+        case .warn: return DesignTokens.warning
+        case .off: return DesignTokens.secondaryText.opacity(0.55)
+        case .unprobed: return DesignTokens.secondaryText.opacity(0.3)
         }
     }
 
     private func detailColor(for status: SelfCheckRowStatus) -> Color {
         switch status {
-        case .ok: return Palette.successText
-        case .warn: return Palette.warningText
-        case .off, .unprobed: return Palette.inkSecondary
+        case .ok: return DesignTokens.successText
+        case .warn: return DesignTokens.warningText
+        case .off, .unprobed: return DesignTokens.secondaryText
         }
     }
 }

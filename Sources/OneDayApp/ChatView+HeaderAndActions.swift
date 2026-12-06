@@ -44,11 +44,11 @@ extension ChatView {
                             : "\(findController.session.currentIndex + 1)/\(findController.session.matches.count)"
                     )
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .monospacedDigit()
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Palette.fieldFill, in: Capsule())
+                    .background(DesignTokens.fieldFill, in: Capsule())
                 }
 
                 if !findController.query.isEmpty {
@@ -57,8 +57,8 @@ extension ChatView {
                         findController.clearMatches()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.calloutText)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清除搜索词")
@@ -75,9 +75,9 @@ extension ChatView {
                     navigateToPreviousMatch()
                 } label: {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
                         .foregroundStyle(
-                            findController.session.matches.isEmpty ? Palette.inkMuted : Palette.ink
+                            findController.session.matches.isEmpty ? DesignTokens.tertiaryText : DesignTokens.primaryText
                         )
                         .frame(width: 34, height: 34)
                         .glassEffect(.regular, in: Circle())
@@ -92,9 +92,9 @@ extension ChatView {
                     navigateToNextMatch()
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
                         .foregroundStyle(
-                            findController.session.matches.isEmpty ? Palette.inkMuted : Palette.ink
+                            findController.session.matches.isEmpty ? DesignTokens.tertiaryText : DesignTokens.primaryText
                         )
                         .frame(width: 34, height: 34)
                         .glassEffect(.regular, in: Circle())
@@ -109,8 +109,8 @@ extension ChatView {
                     closeFind()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(width: 34, height: 34)
                         .glassEffect(.regular, in: Circle())
                 }
@@ -205,7 +205,7 @@ extension ChatView {
                         size: HeaderButtonSpec.glyphPointSize,
                         weight: .regular
                     ))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(
                         width: HeaderButtonSpec.diameter,
                         height: HeaderButtonSpec.diameter
@@ -213,11 +213,11 @@ extension ChatView {
                     .glassEffect(.regular, in: Circle())
                 if appState.hasUnreadSideChats {
                     Circle()
-                        .fill(Palette.primary)
+                        .fill(DesignTokens.accent)
                         .frame(width: 8, height: 8)
                         .overlay {
                             Circle()
-                                .stroke(Palette.surface, lineWidth: 1.5)
+                                .stroke(DesignTokens.pageBackground, lineWidth: 1.5)
                         }
                         .offset(x: -1, y: 1)
                         .accessibilityHidden(true)
@@ -255,7 +255,7 @@ extension ChatView {
                     size: HeaderButtonSpec.glyphPointSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: HeaderButtonSpec.diameter,
                     height: HeaderButtonSpec.diameter
@@ -263,10 +263,10 @@ extension ChatView {
             if overviewBadgeCount > 0 {
                 Text("\(overviewBadgeCount)")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .padding(.horizontal, OneDayMetrics.spacingXS)
                     .frame(minWidth: 18, minHeight: 18)
-                    .background(Palette.dangerFill, in: Capsule())
+                    .background(DesignTokens.dangerFill, in: Capsule())
                     .offset(x: 4, y: -4)
                     .accessibilityHidden(true)
             }
@@ -295,7 +295,7 @@ extension ChatView {
         } label: {
             Image(systemName: inkFlipController.isDarkNow ? "moon.fill" : "sun.max.fill")
                 .font(.system(size: HeaderButtonSpec.glyphPointSize, weight: .regular))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: HeaderButtonSpec.diameter, height: HeaderButtonSpec.diameter)
                 .contentShape(Circle())
                 .onGeometryChange(for: CGPoint.self) { proxy in

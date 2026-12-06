@@ -24,16 +24,16 @@ struct RingMark: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(Palette.primary)
+                .fill(DesignTokens.accent)
             Circle()
                 .trim(from: 0.08, to: 0.92)
-                .stroke(.white, style: StrokeStyle(
+                .stroke(DesignTokens.highlightWhite, style: StrokeStyle(
                     lineWidth: size * 0.14, lineCap: .round
                 ))
                 .rotationEffect(.degrees(-38))
                 .frame(width: size * 0.58, height: size * 0.58)
             Circle()
-                .fill(.white)
+                .fill(DesignTokens.highlightWhite)
                 .frame(width: size * 0.16, height: size * 0.16)
                 .offset(x: size * 0.24, y: -size * 0.24)
         }
@@ -53,9 +53,9 @@ struct RunLiveActivityWidget: Widget {
                     RingMark(size: 36)
                     if context.state.phase == .approval {
                         Circle()
-                            .fill(Palette.warning)
+                            .fill(DesignTokens.warning)
                             .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                            .overlay(Circle().stroke(DesignTokens.highlightWhite, lineWidth: 1.5))
                             .offset(x: 3, y: -3)
                     }
                 }
@@ -68,7 +68,7 @@ struct RunLiveActivityWidget: Widget {
                         .font(.caption)
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Palette.danger : Color.secondary
+                                ? DesignTokens.danger : Color.secondary
                         )
                         .lineLimit(1)
                 }
@@ -79,7 +79,7 @@ struct RunLiveActivityWidget: Widget {
                         : "checkmark.circle.fill")
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Palette.danger : Palette.primary
+                                ? DesignTokens.danger : DesignTokens.accent
                         )
                 } else {
                     Text(context.state.startedAt, style: .timer)
@@ -88,9 +88,9 @@ struct RunLiveActivityWidget: Widget {
                 }
             }
             .padding()
-            .activityBackgroundTint(Color.white.opacity(0.92))
+            .activityBackgroundTint(DesignTokens.highlightWhite.opacity(0.92))
             .activitySystemActionForegroundColor(
-                Palette.primary
+                DesignTokens.accent
             )
             .widgetURL(URL(string: context.state.phase == .approval
                 ? "oneday://approvals" : "oneday://chat"))
@@ -101,7 +101,7 @@ struct RunLiveActivityWidget: Widget {
                         RingMark(size: 30)
                         if context.state.phase == .approval {
                             Circle()
-                                .fill(Palette.warning)
+                                .fill(DesignTokens.warning)
                                 .frame(width: 9, height: 9)
                                 .offset(x: 2, y: -2)
                         }
@@ -114,8 +114,8 @@ struct RunLiveActivityWidget: Widget {
                             : "checkmark.circle.fill")
                             .foregroundStyle(
                                 context.state.phase == .failed
-                                    ? Palette.danger
-                                    : Palette.tintBlue
+                                    ? DesignTokens.danger
+                                    : DesignTokens.accent
                             )
                     } else {
                         Text(context.state.startedAt, style: .timer)
@@ -146,8 +146,8 @@ struct RunLiveActivityWidget: Widget {
                         ? "xmark.circle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Palette.danger
-                                : Palette.tintBlue
+                                ? DesignTokens.danger
+                                : DesignTokens.accent
                         )
                 } else {
                     Text(context.state.startedAt, style: .timer)
@@ -159,7 +159,7 @@ struct RunLiveActivityWidget: Widget {
             }
             .widgetURL(URL(string: context.state.phase == .approval
                 ? "oneday://approvals" : "oneday://chat"))
-            .keylineTint(Palette.tintBlue)
+            .keylineTint(DesignTokens.accent)
         }
     }
 }

@@ -682,7 +682,7 @@ struct ProactiveSettingsView: View {
                 Section {
                     InlineError(error)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -719,10 +719,10 @@ struct ProactiveSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("告诉天天调整节奏与主题")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("对话定制推送时间与关注领域")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer(minLength: OneDayMetrics.spacingS)
                     }
@@ -736,7 +736,7 @@ struct ProactiveSettingsView: View {
                 Text("更细规则（仅工作日、增删关注领域）可直接发消息给天天。")
                     .font(.footnote)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -809,14 +809,14 @@ struct ProactiveSettingsView: View {
                         HStack(spacing: 6) {
                             Text(kind.title)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if generating {
                                 Text("生成中")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
-                                    .background(Palette.primaryTint, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                             }
                         }
                         Text(
@@ -825,7 +825,7 @@ struct ProactiveSettingsView: View {
                                 : (enabled ? L10n.string("后台按计划自动执行") : L10n.string("开启后自动配置定时任务"))
                         )
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
@@ -838,7 +838,7 @@ struct ProactiveSettingsView: View {
                     SettingsRowIcon(symbol: "clock")
                     Text("每日执行时间")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     DatePicker(
                         "",
@@ -863,12 +863,12 @@ struct ProactiveSettingsView: View {
                         SettingsRowIcon(symbol: generating ? "hourglass" : "bolt")
                         Text(generating ? L10n.string("正在后台生成本轮内容…") : L10n.string("立即生成一轮"))
                             .font(.rowTitleL)
-                            .foregroundStyle(generating ? Palette.inkSecondary : Palette.primary)
+                            .foregroundStyle(generating ? DesignTokens.secondaryText : DesignTokens.accent)
                         Spacer()
                         if generating {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(Palette.primary)
+                                .tint(DesignTokens.accent)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -883,7 +883,7 @@ struct ProactiveSettingsView: View {
             Text(enabled ? "\(store.scheduleSummary(for: kind)) · \(subtitle)" : subtitle)
                 .font(.footnote)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -921,20 +921,20 @@ struct ProactiveConsentSheet: View {
                     VStack(spacing: 10) {
                         Image(systemName: kind.heroSymbol)
                             .font(.title2)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(width: 56, height: 56)
-                            .background(Palette.fillQuaternary, in: RoundedRectangle(cornerRadius: 16))
+                            .background(DesignTokens.tertiaryBackground, in: RoundedRectangle(cornerRadius: 16))
                         .padding(.top, 26)
                         .accessibilityHidden(true)
 
                         Text(kind.title)
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.center)
 
                         Text(kind.shortSubtitle)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 12)
                     }
@@ -956,17 +956,17 @@ struct ProactiveConsentSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("开启后立即在后台生成第一轮")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("后台异步执行，约 1 分钟完成，不影响开关状态与正常使用")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
-                    .tint(Palette.primary)
+                    .tint(DesignTokens.accent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 14)
                     .background(
-                        Palette.settingsBG,
+                        DesignTokens.pageBackground,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
 
@@ -975,7 +975,7 @@ struct ProactiveConsentSheet: View {
                         Divider()
                         Text("开启后，有天 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 2)
@@ -993,19 +993,19 @@ struct ProactiveConsentSheet: View {
                     HStack(spacing: 8) {
                         if isWorking {
                             ProgressView()
-                                .tint(.white)
+                                .tint(DesignTokens.onAccent)
                                 .controlSize(.small)
                         }
                         Text(isWorking ? L10n.string("正在开启…") : L10n.string("同意并开启"))
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .disabled(isWorking)
 
                 Button {
@@ -1014,7 +1014,7 @@ struct ProactiveConsentSheet: View {
                 } label: {
                     Text("暂不开启")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
@@ -1025,7 +1025,7 @@ struct ProactiveConsentSheet: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .background(Palette.surface.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .presentationDetents([.fraction(0.84), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
@@ -1034,17 +1034,17 @@ struct ProactiveConsentSheet: View {
     private func consentFeatureRow(symbol: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.listRowTitle.weight(.medium))
+                .foregroundStyle(DesignTokens.accent)
                 .frame(width: 24, height: 24)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1066,23 +1066,23 @@ struct ProactiveGeneratingEmptyCard: View {
                 HStack(spacing: 10) {
                     ZStack {
                         Circle()
-                            .fill(Palette.primaryTint)
+                            .fill(DesignTokens.cardSurface)
                             .frame(width: 40, height: 40)
                         ProgressView()
-                            .tint(Palette.primary)
+                            .tint(DesignTokens.accent)
                             .controlSize(.regular)
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind == .feed ? L10n.string("正在后台生成今日动态…") : L10n.string("正在后台提炼今日点子…"))
                             .font(.headline)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(
                             kind == .feed
                                 ? L10n.string("天天正在按你的关注主题联网调研并整理，约 1 分钟完成。")
                                 : L10n.string("天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。")
                         )
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -1110,10 +1110,10 @@ struct ProactiveGeneratingEmptyCard: View {
                             Text(isRefreshing ? L10n.string("刷新中…") : L10n.string("刷新查看"))
                                 .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 36)
-                        .background(Palette.primaryTint, in: Capsule())
+                        .background(DesignTokens.cardSurface, in: Capsule())
                     }
                     .buttonStyle(.odPressable)
                     .disabled(isRefreshing)
@@ -1121,7 +1121,7 @@ struct ProactiveGeneratingEmptyCard: View {
                     Button(action: onManage) {
                         Text("定时设置")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(minHeight: 36)
                             .padding(.horizontal, 12)
                     }
@@ -1130,12 +1130,12 @@ struct ProactiveGeneratingEmptyCard: View {
             }
             .padding(OneDayMetrics.spacingSM)
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
         }
@@ -1144,17 +1144,17 @@ struct ProactiveGeneratingEmptyCard: View {
     private func skeletonRow(widthFraction: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 12) {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Palette.fillTertiary)
+                .fill(DesignTokens.cardSurface)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 6) {
                 GeometryReader { geo in
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Palette.fillTertiary)
+                        .fill(DesignTokens.cardSurface)
                         .frame(width: geo.size.width * widthFraction, height: 12)
                 }
                 .frame(height: 12)
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Palette.fillQuaternary)
+                    .fill(DesignTokens.tertiaryBackground)
                     .frame(height: 10)
             }
         }
@@ -1170,15 +1170,15 @@ struct ProactiveGeneratingBanner: View {
         HStack(spacing: 10) {
             ProgressView()
                 .controlSize(.small)
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
             Text(kind == .feed ? L10n.string("正在后台生成最新动态，完成后下拉即可更新") : L10n.string("正在后台提炼新一轮点子，完成后下拉即可更新"))
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(2)
             Spacer(minLength: 4)
             Button(L10n.string("刷新"), action: onRefresh)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .buttonStyle(.plain)
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -1186,7 +1186,7 @@ struct ProactiveGeneratingBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(
-            Palette.primaryTint,
+            DesignTokens.cardSurface,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .padding(.horizontal, OneDayMetrics.pageGutter)
@@ -1312,7 +1312,7 @@ struct ContentRefreshNotice: View {
                 }
             }
             .font(.subheadline)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .frame(minHeight: 44)
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .background(.bar)

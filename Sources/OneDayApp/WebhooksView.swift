@@ -53,17 +53,17 @@ struct WebhooksView: View {
                         .font(.caption)
                         .foregroundStyle(
                             store.noteIsProblem
-                                ? Palette.danger : Palette.inkSecondary
+                                ? DesignTokens.danger : DesignTokens.secondaryText
                         )
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if let oneTime = store.oneTimeSecret {
                 Section {
                     Text("订阅「\(oneTime.name)」的密钥只显示这一次，关掉就再也看不到（服务端之后只说有没有）。发事件时用它签名：")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Text(oneTime.secret)
                         .font(.metaMonospaced)
                         .textSelection(.enabled)
@@ -71,7 +71,7 @@ struct WebhooksView: View {
                 } header: {
                     Text("新订阅的密钥")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             content
@@ -115,23 +115,23 @@ struct WebhooksView: View {
                     ProgressView()
                     Text("正在读取外部事件…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .notLoggedIn:
             Section {
                 Text("登录已失效，重新连接服务器后这里会显示外部事件订阅。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .failed(let message):
             Section {
                 InlineError(message)
                 Button("重试") { Task { await store.load(ops: ops) } }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .ready(let page):
             platformSection(page)
             subscriptionsSection(page)
@@ -142,12 +142,12 @@ struct WebhooksView: View {
         Section {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Text("接收外部事件")
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 if page.platformEnabled {
                     Text("已开启")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else if store.isEnablingPlatform {
                     ProgressView()
                 } else {
@@ -160,10 +160,10 @@ struct WebhooksView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text("事件入口")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Text(page.baseURL)
                         .font(.metaMonospaced)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .textSelection(.enabled)
                 }
             }
@@ -181,18 +181,18 @@ struct WebhooksView: View {
             if page.subscriptions.isEmpty {
                 Text("还没有订阅。建一个：给它起名、选它接收什么事件、写清 Hermes 收到后做什么。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(page.subscriptions) { route in
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Text(route.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if !route.enabled {
                             Text("已停用")
                                 .font(.caption)
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                         }
                         Spacer()
                         Toggle("", isOn: Binding(
@@ -212,27 +212,27 @@ struct WebhooksView: View {
                     if !route.routeDescription.isEmpty {
                         Text(route.routeDescription)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Text(route.events.isEmpty
                         ? "全部事件"
                         : "事件：" + route.events.joined(separator: "、"))
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     if !route.prompt.isEmpty {
                         Text(route.prompt)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                     Text(route.url)
                         .font(.caption.monospaced())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .textSelection(.enabled)
                     HStack(spacing: OneDayMetrics.spacingM) {
                         Text(route.secretSet ? "密钥已设" : "未设密钥")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         Button("删除", role: .destructive) {
                             pendingDelete = route
@@ -274,7 +274,7 @@ struct WebhookCreateForm: View {
                     Section {
                         Text(problem)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
                 Section("订阅") {

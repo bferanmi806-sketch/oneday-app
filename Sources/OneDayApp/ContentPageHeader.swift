@@ -59,7 +59,7 @@ struct PageHeaderCircleGlyph: View {
                     size: HeaderButtonSpec.glyphPointSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: HeaderButtonSpec.diameter,
                     height: HeaderButtonSpec.diameter
@@ -67,11 +67,11 @@ struct PageHeaderCircleGlyph: View {
                 .glassEffect(.regular, in: Circle())
             if showUnreadDot {
                 Circle()
-                    .fill(Palette.primary)
+                    .fill(DesignTokens.accent)
                     .frame(width: 8, height: 8)
                     .overlay {
                         Circle()
-                            .stroke(Palette.surface, lineWidth: 1.5)
+                            .stroke(DesignTokens.pageBackground, lineWidth: 1.5)
                     }
                     .offset(x: -1, y: 1)
                     .accessibilityHidden(true)

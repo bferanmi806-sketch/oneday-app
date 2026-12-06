@@ -112,7 +112,7 @@ struct SkillsView: View {
                 }
             }
         }
-        .background(Palette.settingsBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .appToast($toast)
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
@@ -183,11 +183,11 @@ struct SkillsView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.calloutText)
+                .foregroundStyle(DesignTokens.tertiaryText)
             TextField(activeTab == .discover ? "搜索 SkillHub 热门技能" : "搜索已安装技能", text: $query)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             if isSearchingRemote && activeTab == .discover {
@@ -195,7 +195,7 @@ struct SkillsView: View {
             } else if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
@@ -203,7 +203,7 @@ struct SkillsView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 
     private var tabSwitcher: some View {
@@ -224,13 +224,13 @@ struct SkillsView: View {
                 } label: {
                     Text(label)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(Palette.fillTertiary)
+                                    .fill(DesignTokens.cardSurface)
                                     .matchedGeometryEffect(id: "skillsTabPill", in: tabNamespace)
                             }
                         }
@@ -239,7 +239,7 @@ struct SkillsView: View {
             }
         }
         .padding(4)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 
     // MARK: - 「可安装」Tab
@@ -273,33 +273,33 @@ struct SkillsView: View {
                 ProgressView()
                 Text("正在从 SkillHub 检索「\(trimmedQuery)」…")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
             }
             .padding(16)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else if searchResults.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(Palette.inkMuted)
+                    .font(DesignTokens.titleText.weight(.light))
+                    .foregroundStyle(DesignTokens.tertiaryText)
                 Text("未找到与「\(trimmedQuery)」相关的技能")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("可尝试更简短的关键词，或直接点右上角 + 自定义技能。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 32)
             .padding(.horizontal, 20)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("SkillHub 搜索结果（\(searchResults.count)）")
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .padding(.horizontal, 4)
 
                 VStack(spacing: 0) {
@@ -310,7 +310,7 @@ struct SkillsView: View {
                         }
                     }
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
     }
@@ -320,10 +320,10 @@ struct SkillsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("为你推荐")
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(rec.reason)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, 4)
 
@@ -335,7 +335,7 @@ struct SkillsView: View {
                     }
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -345,11 +345,11 @@ struct SkillsView: View {
             HStack {
                 Text("精选")
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Text("SkillHub 热门")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, 4)
 
@@ -380,7 +380,7 @@ struct SkillsView: View {
                     }
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -389,19 +389,19 @@ struct SkillsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(skill.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if !skill.description.isEmpty {
                     Text(skill.description)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
                 if let downloads = skill.formattedDownloads {
                     Text("\(skill.author) · \(downloads)")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -420,7 +420,7 @@ struct SkillsView: View {
             HStack {
                 Text(category.name)
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 NavigationLink {
                     SkillCategoryDetailView(
@@ -438,7 +438,7 @@ struct SkillsView: View {
                             .font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .buttonStyle(.plain)
             }
@@ -452,7 +452,7 @@ struct SkillsView: View {
                     }
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -484,19 +484,19 @@ struct SkillsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(skill.name)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if !skill.description.isEmpty {
                     Text(skill.description)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             Text(isInstalled ? "查看" : "安装")
                 .font(.body)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 58)
@@ -507,7 +507,7 @@ struct SkillsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("更多扩展")
                 .font(.headline.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
@@ -516,21 +516,21 @@ struct SkillsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "bag")
-                            .font(.system(size: 17, weight: .regular))
-                            .foregroundStyle(Palette.ink)
+                            .font(DesignTokens.bodyText)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Hermes 服务端技能商店")
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("检索 GitHub 与 Hermes Hub 8 大来源")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -547,21 +547,21 @@ struct SkillsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "square.and.pencil")
-                            .font(.system(size: 17, weight: .regular))
-                            .foregroundStyle(Palette.ink)
+                            .font(DesignTokens.bodyText)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("自定义技能")
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("编写专属 SKILL.md 流程与规范")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -570,7 +570,7 @@ struct SkillsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -582,49 +582,49 @@ struct SkillsView: View {
                 Section {
                     ListSkeletonPlaceholder(rows: 4, showsAvatar: true)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if let installedLoadError, installedSkills.isEmpty {
                 Section {
                     VStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 26, weight: .light))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.titleText.weight(.light))
+                            .foregroundStyle(DesignTokens.tertiaryText)
                         Text("已安装技能读取失败")
                             .font(.body.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(installedLoadError)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.center)
                         Button("重新加载") {
                             Task { await loadInstalled() }
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if filteredInstalledSkills.isEmpty {
                 Section {
                     VStack(spacing: 8) {
                         Image(systemName: "puzzlepiece.extension")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.titleText.weight(.light))
+                            .foregroundStyle(DesignTokens.tertiaryText)
                         Text(trimmedQuery.isEmpty ? "暂无已安装的技能" : "没有找到匹配的技能")
                             .font(.body.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("切到「可安装」挑选 SkillHub 热门技能，一键让 AI 自动安装并配置。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else {
                 let groups = ServerLabels.grouped(filteredInstalledSkills) { $0.category }
                 ForEach(groups, id: \.label) { group in
@@ -641,22 +641,22 @@ struct SkillsView: View {
                                         HStack(spacing: 6) {
                                             Text(skill.name)
                                                 .font(.body)
-                                                .foregroundStyle(Palette.ink)
+                                                .foregroundStyle(DesignTokens.primaryText)
                                                 .lineLimit(1)
                                             if skill.locked == true {
                                                 Image(systemName: "lock.fill")
                                                     .font(.caption2)
-                                                    .foregroundStyle(Palette.inkMuted)
+                                                    .foregroundStyle(DesignTokens.tertiaryText)
                                             }
                                         }
                                         if !skill.isEnabled {
                                             Text("已停用")
                                                 .font(.caption)
-                                                .foregroundStyle(Palette.inkSecondary)
+                                                .foregroundStyle(DesignTokens.secondaryText)
                                         } else if let desc = skill.description, !desc.isEmpty {
                                             Text(desc)
                                                 .font(.caption)
-                                                .foregroundStyle(Palette.inkSecondary)
+                                                .foregroundStyle(DesignTokens.secondaryText)
                                                 .lineLimit(1)
                                         }
                                     }
@@ -672,7 +672,7 @@ struct SkillsView: View {
                                     SpringSwipeAction(
                                         skill.isEnabled ? "停用" : "启用",
                                         systemImage: skill.isEnabled ? "pause.circle.fill" : "play.circle.fill",
-                                        tint: skill.isEnabled ? Palette.warning : Palette.primary,
+                                        tint: skill.isEnabled ? DesignTokens.warning : DesignTokens.accent,
                                         doneTitle: skill.isEnabled ? "已停用" : "已启用"
                                     ) {
                                         Haptics.selection()
@@ -689,10 +689,10 @@ struct SkillsView: View {
                     } header: {
                         Text("\(group.label)（\(group.items.count)）")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textCase(nil)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
             }
 
@@ -854,11 +854,11 @@ private struct SkillCategoryDetailView: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Palette.inkMuted)
+                        .font(DesignTokens.calloutText)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     TextField("在「\(category.name)」中搜索", text: $query)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     if isLoading {
@@ -866,7 +866,7 @@ private struct SkillCategoryDetailView: View {
                     } else if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
@@ -874,7 +874,7 @@ private struct SkillCategoryDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 44)
-                .background(Palette.surface, in: Capsule())
+                .background(DesignTokens.pageBackground, in: Capsule())
 
                 VStack(spacing: 0) {
                     ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, skill in
@@ -903,13 +903,13 @@ private struct SkillCategoryDetailView: View {
                         }
                     }
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 32)
         }
-        .background(Palette.settingsBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -940,19 +940,19 @@ private struct SkillCategoryDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(skill.name)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if !skill.description.isEmpty {
                     Text(skill.description)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             Text(isInstalled ? "查看" : "安装")
                 .font(.body)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 58)
@@ -981,13 +981,13 @@ private struct SkillInstallConsentSheet: View {
 
                         Text(skill.name)
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.center)
 
                         if !skill.description.isEmpty {
                             Text(skill.description)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 12)
                         }
@@ -995,7 +995,7 @@ private struct SkillInstallConsentSheet: View {
                         if let downloads = skill.formattedDownloads {
                             Text("\(skill.author) · \(downloads)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
 
@@ -1022,7 +1022,7 @@ private struct SkillInstallConsentSheet: View {
                         Divider()
                         Text("来源：SkillHub（\(skill.detailPageURL)）")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .padding(.horizontal, 24)
@@ -1036,7 +1036,7 @@ private struct SkillInstallConsentSheet: View {
                 } label: {
                     Text("让 AI 安装技能")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                         .background(
@@ -1056,7 +1056,7 @@ private struct SkillInstallConsentSheet: View {
                 } label: {
                     Text("取消")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
@@ -1066,7 +1066,7 @@ private struct SkillInstallConsentSheet: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .background(Palette.surface.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .presentationDetents([.fraction(0.76), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
@@ -1075,17 +1075,17 @@ private struct SkillInstallConsentSheet: View {
     private func featureRow(symbol: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Palette.ink)
+                .font(DesignTokens.listRowTitle.weight(.medium))
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: 24, height: 24)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1164,15 +1164,15 @@ struct SkillCategoryBadge: View {
             )
             Image(systemName: style.symbol)
                 .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+                .strokeBorder(DesignTokens.shadowBase.opacity(0.06), lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
         .accessibilityHidden(true)
     }
 }
@@ -1209,7 +1209,7 @@ struct SkillDetailView: View {
                 Section {
                     Text(desc)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
@@ -1231,14 +1231,14 @@ struct SkillDetailView: View {
                     }
                     .disabled(isDeleting)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .appToast($notice)
         .navigationTitle(skill.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -1275,9 +1275,9 @@ struct SkillDetailView: View {
         } footer: {
             Text("锁定后将防止误修改技能指令或意外停用。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -1314,7 +1314,7 @@ struct SkillDetailView: View {
                             .scrollContentBackground(.hidden)
                     } else if let content {
                         MarkdownText(content)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else if let errorMessage {
@@ -1324,16 +1324,16 @@ struct SkillDetailView: View {
                             ProgressView()
                             Text("正在读取指令…")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
                 .padding(.vertical, OneDayMetrics.spacingXS)
             }
             .font(.rowTitleL)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 

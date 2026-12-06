@@ -472,16 +472,16 @@ private struct LocalStoreFallbackBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(
                         width: OneDayMetrics.minTapTarget,
                         height: OneDayMetrics.minTapTarget
@@ -492,7 +492,7 @@ private struct LocalStoreFallbackBanner: View {
         }
         .padding(OneDayMetrics.spacingM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner
             )
@@ -501,7 +501,7 @@ private struct LocalStoreFallbackBanner: View {
             RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner
             )
-            .strokeBorder(Palette.hairline, lineWidth: 1)
+            .strokeBorder(DesignTokens.separator, lineWidth: 1)
         }
     }
 }
@@ -520,7 +520,7 @@ private struct LocalStoreUnavailableView: View {
         } description: {
             Text(message)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 }
 
@@ -584,8 +584,6 @@ struct RootView: View {
     /// 整棵树，Palette 主题角色与各页档位在重渲中重
     /// 新求值，是主题/形象切换即时全 App 生效的机制
     /// 本体（值本身由 Palette/各组件各自消费）
-    @AppStorage(AppearanceStorageKeys.chatTheme)
-    private var chatThemeRaw = ChatThemes.defaultID
     @AppStorage(AppearanceStorageKeys.avatarSize)
     private var avatarSizeRaw = AvatarSizeTier.medium.rawValue
     // 强调色/背景/圆角/文字大小（§503）：根层同样只
@@ -594,10 +592,6 @@ struct RootView: View {
     // 身，主页/聊天要等下一次导航才迟到读到新值（用
     // 户 2026-11-25 报「切换主页半天反应不过来」）。
     // 补齐后任一外观键变更即重渲整棵树，即时全 App 生效。
-    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
-    private var accentOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatBackground)
-    private var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
     @AppStorage(AppearanceStorageKeys.chatBubbleStyle)
     private var bubbleStyleRaw = ChatBubbleStyle.standard.rawValue
     @AppStorage(AppearanceStorageKeys.chatTextSize)
@@ -609,10 +603,7 @@ struct RootView: View {
 
     var body: some View {
         _ = appearanceModeRaw
-        _ = chatThemeRaw
         _ = avatarSizeRaw
-        _ = accentOverrideRaw
-        _ = chatBackgroundRaw
         _ = bubbleStyleRaw
         _ = chatTextSizeRaw
         return ZStack {
@@ -643,8 +634,8 @@ struct RootView: View {
         .onChange(of: appearanceModeRaw, initial: true) { _, raw in
             AppearanceWindowStyle.apply(raw)
         }
-        .tint(Palette.primary)
-        .background(Palette.pageBG)
+        .tint(DesignTokens.accent)
+        .background(DesignTokens.pageBackground)
         // 身份跟随：回前台／连通／冷启拉 SOUL 名＋头像仓
         // （有 identity-bridge 则跟 Hermes；无桥静默保本地）
         .onChange(of: scenePhase) { _, newPhase in
@@ -750,17 +741,17 @@ private struct StartupPreparationView: View {
                 .accessibilityHidden(true)
             Text(L10n.string("有天"))
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
             ProgressView()
                 .controlSize(.small)
-                .tint(Palette.inkSecondary)
+                .tint(DesignTokens.secondaryText)
                 .padding(.top, 2)
             Text("正在准备你的工作区…")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.pageBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("startup.preparingWorkspace")
     }
@@ -774,21 +765,21 @@ private struct InteractiveDemoBanner: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: "sparkles")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .accessibilityHidden(true)
             Text("体验模式 · 模拟数据不会写入本机")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: OneDayMetrics.spacingXS)
             Button(action: onConnectServer) {
                 Text("连接服务器")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Palette.primary, in: Capsule(style: .continuous))
+                    .background(DesignTokens.accent, in: Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("demo.exitToConnect")
@@ -798,7 +789,7 @@ private struct InteractiveDemoBanner: View {
         .background(.ultraThinMaterial)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Palette.hairline)
+                .fill(DesignTokens.separator)
                 .frame(height: 0.5)
         }
     }

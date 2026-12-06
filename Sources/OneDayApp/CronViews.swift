@@ -55,9 +55,9 @@ struct CronJobsView: View {
                     InlineError(errorMessage)
                     Button("重新加载") { Task { await store.refresh() } }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if !store.hasLoaded {
                 Section {
                     ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
@@ -77,15 +77,15 @@ struct CronJobsView: View {
                             showCreate = true
                         }
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else if filteredJobs.isEmpty {
                     Section {
                         Text(trimmedQuery.isEmpty ? "此分组暂无任务。" : "没有匹配的定时任务。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 } else {
                     Section {
@@ -97,7 +97,7 @@ struct CronJobsView: View {
                             activeTab == .all ? "任务" : activeTab.rawValue
                         )
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
             }
@@ -189,7 +189,7 @@ struct CronJobsView: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(job.title).font(.body).foregroundStyle(Palette.ink)
+                Text(job.title).font(.body).foregroundStyle(DesignTokens.primaryText)
                 if job.enabled, let next = AdminFormat.iso(job.nextRunAt) {
                     Text("下次 \(AdminFormat.short(next))").font(.subheadline).foregroundStyle(.secondary)
                 } else {
@@ -207,7 +207,7 @@ struct CronJobsView: View {
             SpringSwipeAction(
                 job.enabled ? "暂停" : "恢复",
                 systemImage: job.enabled ? "pause.fill" : "play.fill",
-                tint: Palette.warningText,
+                tint: DesignTokens.warningText,
                 doneTitle: job.enabled ? "已暂停" : "已恢复"
             ) {
                 Task { await swipeTogglePause(job) }
@@ -385,7 +385,7 @@ struct CronJobDetailView: View {
         } header: {
             SettingsSectionHeader("任务")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -443,7 +443,7 @@ struct CronJobDetailView: View {
         } header: {
             SettingsSectionHeader("详情")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -456,10 +456,10 @@ struct CronJobDetailView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                 Text("指令")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(prompt)
                     .font(.callout)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             .padding(.vertical, OneDayMetrics.spacingSM)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -477,11 +477,11 @@ struct CronJobDetailView: View {
                 ) {
                     Image(systemName: "exclamationmark.circle")
                         .font(.system(size: FrameworkIcon.composerGlyphSize))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .accessibilityHidden(true)
                     Text(CronPresentation.errorSummary(error))
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 Button {
                     showErrorRaw.toggle()
@@ -491,13 +491,13 @@ struct CronJobDetailView: View {
                     ) {
                         Text("原始信息（排障用）")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Image(
                             systemName: showErrorRaw
                                 ? "chevron.up" : "chevron.down"
                         )
                         .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .contentShape(Rectangle())
                 }
@@ -506,7 +506,7 @@ struct CronJobDetailView: View {
                     Text(error)
                         .font(.footnote)
                         .monospaced()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .textSelection(.enabled)
                 }
             }
@@ -539,7 +539,7 @@ struct CronJobDetailView: View {
         } header: {
             SettingsSectionHeader("动作")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -550,10 +550,10 @@ struct CronJobDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Webhook 触发地址（POST）")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(webhookURL)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textSelection(.enabled)
             }
             .padding(.vertical, 4)
@@ -564,10 +564,10 @@ struct CronJobDetailView: View {
                 toast = .info("已复制 Webhook 触发 curl 命令到剪贴板。")
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "link.badge.plus", color: Palette.tintBlue)
+                    SettingsRowIcon(symbol: "link.badge.plus", color: DesignTokens.accent)
                     Text("复制 Webhook 触发命令（curl）")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -578,9 +578,9 @@ struct CronJobDetailView: View {
         } footer: {
             Text("支持从 GitHub Actions、飞书机器人或监控告警通过 HTTP POST 远程触发本任务。")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -589,7 +589,7 @@ struct CronJobDetailView: View {
             if runs.isEmpty {
                 Text(runsError ?? "还没有运行记录")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
             ForEach(Array(runs.enumerated()), id: \.element.id) { _, run in
@@ -598,7 +598,7 @@ struct CronJobDetailView: View {
         } header: {
             SettingsSectionHeader("运行记录")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -612,10 +612,10 @@ struct CronJobDetailView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(AdminFormat.short(run.startedDate))
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(runSubtitle(run))
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
@@ -657,7 +657,7 @@ struct CronJobDetailView: View {
                 HStack {
                     Text("删除任务")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -667,7 +667,7 @@ struct CronJobDetailView: View {
         } header: {
             SettingsSectionHeader("危险操作")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -681,13 +681,13 @@ struct CronJobDetailView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(label)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(value)
                 .font(.metaMonospaced)
                 .tabularDigits()
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -702,12 +702,12 @@ struct CronJobDetailView: View {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: icon)
                     .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: OneDayMetrics.iconSlot, alignment: .leading)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -933,7 +933,7 @@ struct CronJobFormView: View {
                                 .font(.rowTitleL)
                             Text("直接执行 Shell/Python 脚本，零模型 Token 消耗")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     fieldRow("名称（可选）") {
@@ -980,12 +980,12 @@ struct CronJobFormView: View {
                             }
                         }
                         Text(schedule)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(DesignTokens.codeCaption)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } else {
                         fieldRow("计划（cron 表达式）") {
                             TextField("0 9 * * *", text: $schedule)
-                                .font(.system(.body, design: .monospaced))
+                                .font(DesignTokens.codeBody)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
@@ -993,7 +993,7 @@ struct CronJobFormView: View {
                 } header: {
                     SettingsSectionHeader("任务")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -1011,7 +1011,7 @@ struct CronJobFormView: View {
                 } header: {
                     SettingsSectionHeader("投递")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if let errorMessage {
@@ -1077,10 +1077,10 @@ struct CronJobFormView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
             Text(label)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             content()
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
         .padding(.vertical, OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -182,7 +182,7 @@ struct SendPaperPlaneGlyph: View {
     private var restingPlane: some View {
         Image(systemName: "paperplane.fill")
             .font(.system(size: glyphSize, weight: .semibold))
-            .foregroundStyle(Palette.onPrimary)
+            .foregroundStyle(DesignTokens.onAccent)
             .rotationEffect(.degrees(isReady ? Double(-4 * charge) : -18))
             .scaleEffect(isReady ? 1 - 0.1 * charge : 0.4)
             .offset(
@@ -195,8 +195,8 @@ struct SendPaperPlaneGlyph: View {
     private var flyingPlane: some View {
         Image(systemName: "paperplane.fill")
             .font(.system(size: glyphSize, weight: .semibold))
-            .foregroundStyle(Palette.onPrimary)
-            .shadow(color: Palette.primary.opacity(0.9), radius: 6, x: 0, y: 0)
+            .foregroundStyle(DesignTokens.onAccent)
+            .shadow(color: DesignTokens.accent.opacity(0.9), radius: 6, x: 0, y: 0)
             .offset(x: -1 * s, y: 1 * s)
             .modifier(SendPlaneFlight(progress: flight))
             .allowsHitTesting(false)
@@ -265,7 +265,7 @@ struct SendFlightTrail: View, Animatable {
         return SendTrailShape()
             .trim(from: tail, to: head)
             .stroke(
-                Palette.primary.opacity(0.75),
+                DesignTokens.accent.opacity(0.75),
                 style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1.5, 5])
             )
             .opacity(Double(alpha))
@@ -284,7 +284,7 @@ struct SendLaunchRipple: View, Animatable {
         let p = min(max(progress, 0), 1)
         let alpha: CGFloat = p <= 0.001 ? 0 : (1 - p) * 0.55
         return Circle()
-            .stroke(Palette.primary, lineWidth: 1.2)
+            .stroke(DesignTokens.accent, lineWidth: 1.2)
             .scaleEffect(1 + 0.85 * p)
             .opacity(Double(alpha))
             .allowsHitTesting(false)

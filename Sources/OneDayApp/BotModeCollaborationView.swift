@@ -39,7 +39,7 @@ struct BotModeCollaborationView: View {
         List {
             SettingsHeroCard(
                 symbol: "person.3.sequence.fill",
-                tint: Palette.tintLavenderInk,
+                tint: DesignTokens.systemPurple,
                 title: "多体协作",
                 subtitle: "跨实例协作的房间授权。",
                 statusText: activeGrantToken.isEmpty ? "待签发" : "已持有票据",
@@ -53,9 +53,9 @@ struct BotModeCollaborationView: View {
                         systemImage: isFeedbackError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
                     )
                     .font(.footnote)
-                    .foregroundStyle(isFeedbackError ? Palette.danger : Palette.successText)
+                    .foregroundStyle(isFeedbackError ? DesignTokens.danger : DesignTokens.successText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             groupOrchestrationSection
@@ -105,7 +105,7 @@ struct BotModeCollaborationView: View {
             } header: {
                 SettingsSectionHeader("签发新房间邀请")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             Section {
                 TextField("粘贴或使用上方签发的 HermesRoom Grant 票据", text: $activeGrantToken, axis: .vertical)
@@ -150,20 +150,20 @@ struct BotModeCollaborationView: View {
                     LabeledContent("派发授权到期") {
                         Text(Date(timeIntervalSince1970: expiresAt), style: .relative)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 if !activeProfile.isEmpty {
                     LabeledContent("目标分身档案") {
                         Text(activeProfile)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             } header: {
                 SettingsSectionHeader("授权票据生命周期")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             if let cap = capabilities {
                 Section {
@@ -176,7 +176,7 @@ struct BotModeCollaborationView: View {
                 } header: {
                     SettingsSectionHeader("实时成员能力核验")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .settingsListLayout()
@@ -193,7 +193,7 @@ struct BotModeCollaborationView: View {
             if rosterProfiles.isEmpty {
                 Text("正在读取常驻分身花名册…可在「配置档案与分身」中创建多个专家分身。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -212,11 +212,11 @@ struct BotModeCollaborationView: View {
                                     Text(profile.name)
                                 }
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(picked ? .white : Palette.ink)
+                                .foregroundStyle(picked ? DesignTokens.highlightWhite : DesignTokens.primaryText)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
                                 .background(
-                                    picked ? Palette.tintLavenderInk : Palette.fillTertiary,
+                                    picked ? DesignTokens.systemPurple : DesignTokens.cardSurface,
                                     in: Capsule()
                                 )
                             }
@@ -232,7 +232,7 @@ struct BotModeCollaborationView: View {
                 if !mentionsPrefix.isEmpty {
                     Text("将生成接力指令：\(mentionsPrefix) \(groupTopic)")
                         .font(.caption.monospaced())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
 
                 Button {
@@ -247,7 +247,7 @@ struct BotModeCollaborationView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Palette.tintLavenderInk)
+                .tint(DesignTokens.systemPurple)
                 .disabled(selectedBotNames.count < 2 || groupTopic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         } header: {
@@ -255,9 +255,9 @@ struct BotModeCollaborationView: View {
         } footer: {
             Text("选择 2 位及以上常驻专家分身，一键组装 @mention 接力指令并跳转会话协作。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func loadRosterProfiles() async {

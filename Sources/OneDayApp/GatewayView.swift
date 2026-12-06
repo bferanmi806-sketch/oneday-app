@@ -25,7 +25,7 @@ struct GatewayView: View {
 
                 SettingsHeroCard(
                     symbol: "network",
-                    tint: running ? Palette.success : Palette.warning,
+                    tint: running ? DesignTokens.success : DesignTokens.warning,
                     title: "网关",
                     subtitle: status.version.map { "服务端 v\($0) · \(status.platforms.count) 个接入平台" } ?? "管理宿主机网关生命周期与系统资源。",
                     statusText: stateWord(status),
@@ -40,7 +40,7 @@ struct GatewayView: View {
                             .init(title: "CPU", value: systemStats.cpuPercent.map { "\(AdminFormat.count($0))%" } ?? "—"),
                         ])
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -49,7 +49,7 @@ struct GatewayView: View {
                         SettingsRowIcon(symbol: "network")
                         Text("运行状态")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         SettingsStatusPill(
                             text: stateWord(status),
@@ -59,7 +59,7 @@ struct GatewayView: View {
                     .frame(minHeight: 54)
                     SettingsValueRow(
                         symbol: "tag",
-                        tint: Palette.tintBlue,
+                        tint: DesignTokens.accent,
                         title: "服务端版本",
                         value: status.version.map { "v\($0)" } ?? "—",
                         monospaced: true
@@ -67,7 +67,7 @@ struct GatewayView: View {
                     if let date = status.releaseDate {
                         SettingsValueRow(
                             symbol: "calendar",
-                            tint: Palette.tintIndigo,
+                            tint: DesignTokens.systemIndigo,
                             title: "发布日期",
                             value: date
                         )
@@ -75,7 +75,7 @@ struct GatewayView: View {
                 } header: {
                     SettingsSectionHeader("运行概览")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -89,14 +89,14 @@ struct GatewayView: View {
                         ForEach(status.platforms.keys.sorted(), id: \.self) { name in
                             if let platform = status.platforms[name] {
                                 HStack(spacing: OneDayMetrics.spacingSM) {
-                                    StatusDot(color: Palette.stateColor(platform.state))
+                                    StatusDot(color: DesignTokens.stateColor(platform.state))
                                     Text(ServerLabels.platformName(name))
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Spacer()
                                     Text(ServerLabels.platformState(platform.state))
                                         .font(.footnote.weight(.medium))
-                                        .foregroundStyle(Palette.stateTextColor(platform.state))
+                                        .foregroundStyle(DesignTokens.stateTextColor(platform.state))
                                 }
                                 .frame(minHeight: 50)
                             }
@@ -105,7 +105,7 @@ struct GatewayView: View {
                 } header: {
                     SettingsSectionHeader("平台连接")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -117,7 +117,7 @@ struct GatewayView: View {
                             SettingsRowIcon(symbol: "arrow.clockwise")
                             Text("重启网关")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             if isActing { ProgressView().controlSize(.small) }
                         }
@@ -136,11 +136,11 @@ struct GatewayView: View {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(
                                 symbol: running ? "stop.circle" : "play.circle",
-                                color: running ? Palette.danger : nil
+                                color: running ? DesignTokens.danger : nil
                             )
                             Text(running ? "停止网关" : "启动网关")
                                 .font(.rowTitleL)
-                                .foregroundStyle(running ? Palette.danger : Palette.ink)
+                                .foregroundStyle(running ? DesignTokens.danger : DesignTokens.primaryText)
                             Spacer()
                             if isActing { ProgressView().controlSize(.small) }
                         }
@@ -156,7 +156,7 @@ struct GatewayView: View {
                             SettingsRowIcon(symbol: "hourglass")
                             Text("优雅排空任务 (Drain)")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             if isActing { ProgressView().controlSize(.small) }
                         }
@@ -172,7 +172,7 @@ struct GatewayView: View {
                             SettingsRowIcon(symbol: "arrow.triangle.2.circlepath")
                             Text("检查网关配置迁移计划")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             if checkingMigrate { ProgressView().controlSize(.small) }
                         }
@@ -184,13 +184,13 @@ struct GatewayView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(plan.summary)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             if plan.needed {
                                 Button("立即执行网关迁移") {
                                     Task { await runGatewayMigrate() }
                                 }
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .disabled(isActing)
                             }
                         }
@@ -202,30 +202,30 @@ struct GatewayView: View {
                     if let notice {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 NavigationLink {
                     List { systemSection }.settingsListLayout().navigationTitle("系统资源")
                 } label: {
-                    Label("系统资源", systemImage: "cpu").foregroundStyle(Palette.ink)
+                    Label("系统资源", systemImage: "cpu").foregroundStyle(DesignTokens.primaryText)
                 }
             } else if let errorMessage {
                 Section {
                     InlineError(errorMessage)
                     Button("重新加载") { Task { await load() } }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else {
                 Section {
                     SettingsInlineLoadingRow(message: "正在读取网关状态…")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .settingsListLayout()
@@ -262,7 +262,7 @@ struct GatewayView: View {
                 percentRow("磁盘", percent: systemStats.disk?.percent, detail: diskDetail(systemStats))
                 SettingsValueRow(
                     symbol: "cpu",
-                    tint: Palette.tintTeal,
+                    tint: DesignTokens.systemTeal,
                     title: "CPU",
                     value: systemStats.cpuPercent.map {
                         "\(AdminFormat.count($0))% · \(systemStats.cpuCount ?? 0) 核"
@@ -270,7 +270,7 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "gauge.medium",
-                    tint: Palette.tintOrangeIcon,
+                    tint: DesignTokens.warning,
                     title: "负载",
                     value: systemStats.loadAvg.map {
                         $0.map { AdminFormat.count($0) }.joined(separator: " / ")
@@ -279,19 +279,19 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "clock",
-                    tint: Palette.tintBlue,
+                    tint: DesignTokens.accent,
                     title: "运行时间",
                     value: systemStats.uptimeSeconds.map(uptimeText) ?? "—"
                 )
                 SettingsValueRow(
                     symbol: "memorychip",
-                    tint: Palette.tintPurple,
+                    tint: DesignTokens.systemPurple,
                     title: "进程内存",
                     value: systemStats.process?.rss.map(byteText) ?? "—"
                 )
                 SettingsValueRow(
                     symbol: "desktopcomputer",
-                    tint: Palette.inkMuted,
+                    tint: DesignTokens.tertiaryText,
                     title: "主机",
                     value: systemStats.hostname ?? "—"
                 )
@@ -304,12 +304,12 @@ struct GatewayView: View {
             } else {
                 Text(systemStatsAttempted ? "系统状态没读到，下拉刷新再试。" : "正在读取系统状态…")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } header: {
             SettingsSectionHeader("系统资源")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         Section {
@@ -326,11 +326,11 @@ struct GatewayView: View {
             HStack {
                 Text(label)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Text(detail)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCallout)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             DataBar(fraction: (percent ?? 0) / 100, height: 6)
         }

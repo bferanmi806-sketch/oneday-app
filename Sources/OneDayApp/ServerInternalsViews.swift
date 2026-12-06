@@ -61,7 +61,7 @@ private struct InternalsBlock<Content: View>: View {
             .odSettingsGroup()
             Text(footer)
                 .font(.sectionLabel)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, OneDayMetrics.spacingS)
                 .padding(.horizontal, OneDayMetrics.spacingM)
         }
@@ -88,7 +88,7 @@ struct CuratorBlock: View {
                     .font(.caption)
                     .foregroundStyle(
                         store.noteIsProblem
-                            ? Palette.danger : Palette.inkSecondary
+                            ? DesignTokens.danger : DesignTokens.secondaryText
                     )
                     .padding(.horizontal, OneDayMetrics.spacingM)
                     .padding(.vertical, OneDayMetrics.spacingS)
@@ -96,21 +96,21 @@ struct CuratorBlock: View {
             if store.curatorNotLoggedIn {
                 Text("登录已失效，重新连接服务器后这里会显示技能整理状态。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(OneDayMetrics.spacingM)
             } else if let curator = store.curator {
                 curatorRows(curator)
             } else if store.curatorFailed {
                 Text("技能整理状态没读到，下拉刷新再试。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(OneDayMetrics.spacingM)
             } else {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     ProgressView()
                     Text("正在读取技能整理状态…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(OneDayMetrics.spacingM)
             }
@@ -183,14 +183,14 @@ struct SessionStatsBlock: View {
             } else if store.statsFailed {
                 Text("会话统计没读到，下拉刷新再试。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(OneDayMetrics.spacingM)
             } else {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     ProgressView()
                     Text("正在读取会话统计…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(OneDayMetrics.spacingM)
             }
@@ -214,7 +214,7 @@ struct OpsHooksView: View {
         List {
             SettingsHeroCard(
                 symbol: "bolt.horizontal.circle.fill",
-                tint: Palette.tintOrangeInk,
+                tint: DesignTokens.warning,
                 title: "运维事件钩子",
                 subtitle: "在固定时机自动跑命令。",
                 statusText: store.hooks.map { "\($0.hooks.count) 条钩子" },
@@ -225,9 +225,9 @@ struct OpsHooksView: View {
                 Section {
                     Label(mutationError, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if let page = store.hooks {
@@ -235,14 +235,14 @@ struct OpsHooksView: View {
                     if page.hooks.isEmpty {
                         Text("服务器上还没有配置事件钩子，点击右上角 + 添加。")
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     ForEach(page.hooks) { hook in
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             HStack(spacing: OneDayMetrics.spacingS) {
                                 Text(hook.event)
                                     .font(.body.weight(.medium))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if !hook.allowed {
                                     SettingsStatusPill(text: "未获准", tone: .error)
                                 } else if !hook.executable {
@@ -252,11 +252,11 @@ struct OpsHooksView: View {
                             if !hook.matcher.isEmpty {
                                 Text("匹配：\(hook.matcher)")
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Text(hook.command)
                                 .font(.footnote.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .springSwipeActions(trailing: [
                             .destructive(doneTitle: "已删除") {
@@ -267,38 +267,38 @@ struct OpsHooksView: View {
                 } header: {
                     SettingsSectionHeader("已配的钩子（左滑删除）")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 if !page.validEvents.isEmpty {
                     Section {
                         Text(page.validEvents.joined(separator: "、"))
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } header: {
                         SettingsSectionHeader("可用的事件点")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
             } else if store.hooksFailed {
                 Section {
                     InlineError("钩子名单没读到，下拉刷新再试。")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else {
                 Section {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         ProgressView()
                         Text("正在读取钩子…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("运维钩子")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -403,7 +403,7 @@ private struct AddOpsHookSheet: View {
 
                 if let errorText {
                     Section {
-                        Text(errorText).font(.footnote).foregroundStyle(Palette.danger)
+                        Text(errorText).font(.footnote).foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

@@ -145,33 +145,33 @@ struct MCPBudgetPolicySection: View {
                 }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "dollarsign.circle.fill", color: Palette.tintOrangeInk)
+                    SettingsRowIcon(symbol: "dollarsign.circle.fill", color: DesignTokens.warning)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("付费 MCP 预算门")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("启用单次标价提示与月度 spend_limit 硬上限")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
-            .tint(Palette.tintOrangeInk)
+            .tint(DesignTokens.warning)
 
             if current.isPaidService {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("本月估算消耗")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         Text(String(format: "$%.2f / $%.2f", current.spentThisMonthUSD, current.monthlySpendLimitUSD))
                             .font(.footnote.monospaced().weight(.semibold))
-                            .foregroundStyle(progressRatio >= 0.85 ? Palette.danger : Palette.ink)
+                            .foregroundStyle(progressRatio >= 0.85 ? DesignTokens.danger : DesignTokens.primaryText)
                     }
                     ProgressView(value: progressRatio)
-                        .tint(progressRatio >= 0.85 ? Palette.danger : Palette.tintOrangeInk)
+                        .tint(progressRatio >= 0.85 ? DesignTokens.danger : DesignTokens.warning)
                 }
                 .padding(.vertical, 4)
 
@@ -190,7 +190,7 @@ struct MCPBudgetPolicySection: View {
                     LabeledContent("单次调用标价") {
                         Text(String(format: "$%.2f / 次", current.estimatedPricePerCallUSD))
                             .font(.rowSubtitle.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
 
@@ -209,7 +209,7 @@ struct MCPBudgetPolicySection: View {
                     LabeledContent("单次上限 (spend_limit)") {
                         Text(String(format: "$%.2f", current.perCallSpendLimitUSD))
                             .font(.rowSubtitle.monospaced())
-                            .foregroundStyle(Palette.tintOrangeInk)
+                            .foregroundStyle(DesignTokens.warning)
                     }
                 }
 
@@ -228,7 +228,7 @@ struct MCPBudgetPolicySection: View {
                     LabeledContent("月度预算上限") {
                         Text(String(format: "$%.0f / 月", current.monthlySpendLimitUSD))
                             .font(.rowSubtitle.monospaced())
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
 
@@ -243,13 +243,13 @@ struct MCPBudgetPolicySection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("豁免 YOLO 自动放行")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("即使开启全自动模式，超额付费调用仍强制弹窗确认")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
 
                 HStack(spacing: OneDayMetrics.spacingM) {
                     Button {
@@ -285,10 +285,10 @@ struct MCPBudgetPolicySection: View {
             if let msg = store.lastSyncMessage {
                 Text(msg)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }

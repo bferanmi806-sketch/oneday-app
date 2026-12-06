@@ -419,7 +419,7 @@ struct FileTypeFace: View {
     var body: some View {
         let palette = FileTypeIconView.palette(for: slug)
         ZStack {
-            Palette.surface
+            DesignTokens.pageBackground
             palette.base.opacity(0.08)
             FileTypeIconView(
                 fileName: entry.name,
@@ -432,7 +432,7 @@ struct FileTypeFace: View {
                     HStack {
                         Spacer(minLength: 0)
                         Text(badgeText)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(DesignTokens.captionSmall.weight(.bold))
                             .foregroundStyle(palette.base)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -489,16 +489,16 @@ struct FileThumbnailView: View {
                 if let image {
                     if isPageDocument && !compact {
                         ZStack {
-                            Palette.fieldFill
+                            DesignTokens.fieldFill
                             Image(uiImage: image)
                                 .resizable()
                                 .scaledToFit()
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 4)
-                                        .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                        .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                                 }
-                                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                                .shadow(color: DesignTokens.shadowBase.opacity(0.08), radius: 4, y: 2)
                                 .padding(OneDayMetrics.spacingS)
                         }
                     } else {
@@ -520,7 +520,7 @@ struct FileThumbnailView: View {
                             .frame(width: compact ? 18 : 30, height: compact ? 18 : 30)
                         Image(systemName: "play.fill")
                             .font(.system(size: compact ? 8 : 12, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .offset(x: compact ? 0.5 : 1)
                     }
                 }

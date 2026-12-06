@@ -211,7 +211,7 @@ private struct MultiDetentSheetHost<Content: View>: View {
             let liftProgress = MultiDetentProgress.lift(height: height, halfHeight: h.mid, fullHeight: h.hi)
             ZStack(alignment: .bottom) {
                 // 遮罩：不透明度跟抽屉高度 1:1（参考 Stage 遮罩公式逐值照抄）。
-                Color.black
+                DesignTokens.scrimBlack
                     .opacity(
                         MultiDetentMotion.scrimRiseOpacity * Double(riseProgress)
                             + MultiDetentMotion.scrimLiftOpacity * Double(liftProgress)
@@ -233,10 +233,10 @@ private struct MultiDetentSheetHost<Content: View>: View {
                     }
                 }
                 .frame(width: geo.size.width, height: max(0, height), alignment: .top)
-                .background(sheetShape.fill(Palette.surface))
-                .overlay(sheetShape.strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5))
-                .shadow(color: Color.black.opacity(0.12), radius: 20, x: 0, y: -6)
-                .shadow(color: Color.black.opacity(0.05), radius: 1.5, x: 0, y: -0.5)
+                .background(sheetShape.fill(DesignTokens.pageBackground))
+                .overlay(sheetShape.strokeBorder(DesignTokens.shadowBase.opacity(0.06), lineWidth: 0.5))
+                .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 20, x: 0, y: -6)
+                .shadow(color: DesignTokens.shadowBase.opacity(0.05), radius: 1.5, x: 0, y: -0.5)
                 .offset(y: geo.size.height - keyboardHeight - height)
                 .gesture(drag(availableHeight: available))
             }
@@ -300,7 +300,7 @@ private struct MultiDetentSheetHost<Content: View>: View {
     private func grabber(liftProgress: CGFloat, availableHeight: CGFloat) -> some View {
         MultiDetentGrabber(bend: MultiDetentMotion.grabberBend * detentUnit(liftProgress))
             .stroke(
-                grabbing ? Palette.inkSecondary : Palette.inkQuaternary,
+                grabbing ? DesignTokens.secondaryText : DesignTokens.quaternaryText,
                 style: StrokeStyle(lineWidth: MultiDetentMotion.grabberLineWidth, lineCap: .round, lineJoin: .round)
             )
             .frame(width: MultiDetentMotion.grabberWidth, height: MultiDetentMotion.grabberHeight)

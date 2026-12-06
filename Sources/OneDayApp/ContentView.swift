@@ -569,7 +569,7 @@ struct ContentView: View {
                 tabLabel(TabBarSymbols.files)
             }
         }
-        // 0.4.0（审计 §1.1）：根 .tint(Palette.ink) 与暗色
+        // 0.4.0（审计 §1.1）：根 .tint(DesignTokens.primaryText) 与暗色
         // 字重降档 hack 一并删除——tint 回系统默认（强调
         // 色由系统/用户系统设置决定），字重不再做环境级
         // 覆写（正文字重回归语义样式自带，批次 4 收口）
@@ -597,9 +597,9 @@ struct ContentView: View {
         .background {
             Group {
                 if selection == .chat {
-                    ChatBackgroundSurface()
+                    DesignTokens.chatBackground
                 } else {
-                    Palette.pageBG
+                    DesignTokens.pageBackground
                 }
             }
             .ignoresSafeArea()

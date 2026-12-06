@@ -102,11 +102,11 @@ struct FilePartCardView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(part.fileName)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -119,13 +119,13 @@ struct FilePartCardView: View {
                         value: expected > 0
                             ? Double(received) / Double(expected) : nil
                     )
-                    .tint(Palette.primary)
+                    .tint(DesignTokens.accent)
                     .padding(.horizontal, OneDayMetrics.spacingSM)
                     .padding(.bottom, OneDayMetrics.spacingXS)
                 }
             }
             .background(
-                Palette.bubbleFill,
+                DesignTokens.cardSurface,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
             )
         }
@@ -161,20 +161,20 @@ struct FilePartCardView: View {
         switch phase {
         case .idle:
             Image(systemName: "arrow.down.circle")
-                .font(.system(size: 22))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.sectionTitle)
+                .foregroundStyle(DesignTokens.accent)
         case .downloading:
             Image(systemName: "pause.circle")
-                .font(.system(size: 22))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.sectionTitle)
+                .foregroundStyle(DesignTokens.accent)
         case .downloaded:
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.sectionTitle)
+                .foregroundStyle(DesignTokens.accent)
         case .failed:
             Image(systemName: "arrow.clockwise")
-                .font(.system(size: 22))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.sectionTitle)
+                .foregroundStyle(DesignTokens.accent)
         }
     }
 
@@ -233,25 +233,25 @@ struct FilePartCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(part.fileName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(
                     part.humanSize
                         ?? DeliverableFileType.label(forFileName: part.fileName)
                 )
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
             Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 20))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.cardTitle)
+                .foregroundStyle(DesignTokens.accent)
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .frame(maxWidth: 280, minHeight: 64, alignment: .leading)
         .background(
-            Palette.bubbleFill,
+            DesignTokens.cardSurface,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
         )
     }

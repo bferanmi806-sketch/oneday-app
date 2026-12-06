@@ -56,7 +56,7 @@ struct FileTypeIconView: View {
         if let symbol = Self.symbol(for: slug) {
             Image(systemName: symbol)
                 .font(.system(size: height * 0.30, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
         } else {
             Text(Self.labelText(for: slug, fileName: fileName))
                 .font(.system(
@@ -64,7 +64,7 @@ struct FileTypeIconView: View {
                         ? height * 0.185 : height * 0.30,
                     weight: .bold, design: .rounded
                 ))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, width * 0.08)
@@ -85,41 +85,36 @@ struct FileTypeIconView: View {
 
     // MARK: 家族色与短标（§452.4 定版表）
 
-    struct Palette {
-        let base: Color
-        let fold: Color
-    }
-
-    static func palette(for slug: String) -> Palette {
+    static func palette(for slug: String) -> DesignTokens.FileTypePalette {
         switch slug {
         case "pdf":
-            return Palette(base: Color(hex: 0xD93A3A), fold: Color(hex: 0xB92C2C))
+            return DesignTokens.FileTypeColors.pdf
         case "word":
-            return Palette(base: Color(hex: 0x4A7DC9), fold: Color(hex: 0x3A67AB))
+            return DesignTokens.FileTypeColors.word
         case "sheet":
-            return Palette(base: Color(hex: 0x35A05A), fold: Color(hex: 0x2A8549))
+            return DesignTokens.FileTypeColors.sheet
         case "slides":
-            return Palette(base: Color(hex: 0xE2703A), fold: Color(hex: 0xC75B2C))
+            return DesignTokens.FileTypeColors.slides
         case "archive":
-            return Palette(base: Color(hex: 0xA97B2F), fold: Color(hex: 0x8F6624))
+            return DesignTokens.FileTypeColors.archive
         case "image":
-            return Palette(base: Color(hex: 0x7D6BC4), fold: Color(hex: 0x6655AC))
+            return DesignTokens.FileTypeColors.image
         case "video":
-            return Palette(base: Color(hex: 0x5856D6), fold: Color(hex: 0x4644B8))
+            return DesignTokens.FileTypeColors.video
         case "audio":
-            return Palette(base: Color(hex: 0xC94F6D), fold: Color(hex: 0xAB3E58))
+            return DesignTokens.FileTypeColors.audio
         case "text":
-            return Palette(base: Color(hex: 0x64748B), fold: Color(hex: 0x52627A))
+            return DesignTokens.FileTypeColors.text
         case "code":
-            return Palette(base: Color(hex: 0x2A9D8F), fold: Color(hex: 0x218276))
+            return DesignTokens.FileTypeColors.code
         case "app":
-            return Palette(base: Color(hex: 0x5A5A5E), fold: Color(hex: 0x48484B))
+            return DesignTokens.FileTypeColors.app
         case "folder", "folder-open":
-            return Palette(base: Color(hex: 0xEFC65C), fold: Color(hex: 0xE3B341))
+            return DesignTokens.FileTypeColors.folder
         case "document":
-            return Palette(base: Color(hex: 0x8A8D93), fold: Color(hex: 0x74777D))
+            return DesignTokens.FileTypeColors.document
         default:
-            return Palette(base: Color(hex: 0x9A9AA0), fold: Color(hex: 0x838388))
+            return DesignTokens.FileTypeColors.generic
         }
     }
 

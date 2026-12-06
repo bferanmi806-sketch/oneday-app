@@ -26,7 +26,7 @@ struct LogsView: View {
         List {
             SettingsHeroCard(
                 symbol: "doc.text.fill",
-                tint: Palette.inkSecondary,
+                tint: DesignTokens.secondaryText,
                 title: "日志",
                 subtitle: "服务端运行日志。",
                 statusText: lines.isEmpty ? nil : "共 \(lines.count) 条",
@@ -53,15 +53,15 @@ struct LogsView: View {
                     InlineError(errorMessage)
                     Button("重新加载") { Task { await load() } }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else if isLoading && lines.isEmpty {
                 Section {
                     SettingsInlineLoadingRow(message: "正在读取系统日志…")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if lines.isEmpty {
                 Section {
                     SettingsEmptyStateCard(
@@ -75,7 +75,7 @@ struct LogsView: View {
                         Task { await load() }
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else {
                 Section {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -85,26 +85,26 @@ struct LogsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .top, spacing: 8) {
                                 Circle()
-                                    .fill(isErr ? Palette.danger : (isWarn ? Palette.warning : Palette.inkMuted))
+                                    .fill(isErr ? DesignTokens.danger : (isWarn ? DesignTokens.warning : DesignTokens.tertiaryText))
                                     .frame(width: 7, height: 7)
                                     .padding(.top, 6)
                                     .accessibilityHidden(true)
                                 Text(entry.headline)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(isErr ? Palette.danger : Palette.ink)
+                                    .foregroundStyle(isErr ? DesignTokens.danger : DesignTokens.primaryText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             if let detail = entry.detail {
                                 Text(detail)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(3)
                                     .padding(.leading, 15)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             Text(entry.meta)
                                 .font(.caption2.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .padding(.leading, 15)
                         }
                         .padding(.vertical, 6)
@@ -112,7 +112,7 @@ struct LogsView: View {
                 } header: {
                     SettingsSectionHeader("最新日志（最近 \(lines.count) 条）")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }

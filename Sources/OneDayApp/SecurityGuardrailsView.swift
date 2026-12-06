@@ -34,7 +34,7 @@ struct SecurityGuardrailsView: View {
         List {
             SettingsHeroCard(
                 symbol: "shield.checkered",
-                tint: Palette.tintGreenInk,
+                tint: DesignTokens.success,
                 title: "护栏",
                 subtitle: "风险审批和访问边界。",
                 statusText: modeLabel(for: approvalMode),
@@ -60,22 +60,22 @@ struct SecurityGuardrailsView: View {
 
                 Text(AppLockStore.shared.biometryStatusText)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
 
                 if let failure = AppLockStore.shared.lastFailureText,
                    !AppLockStore.shared.isEnabled {
                     Text(failure)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
 
                 Text("启动或回到 App 时，先用面容验证，确认是你本人才能进入。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } header: {
                 SettingsSectionHeader("应用锁")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -89,11 +89,11 @@ struct SecurityGuardrailsView: View {
 
                 Text(modeDescription)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } header: {
                 SettingsSectionHeader("Smart 风险审批模式")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -107,7 +107,7 @@ struct SecurityGuardrailsView: View {
 
                     Button("添加") { addDenyPattern() }
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .disabled(newDenyPattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -130,10 +130,10 @@ struct SecurityGuardrailsView: View {
                                     Text(preset)
                                         .font(.metaMonospaced)
                                 }
-                                .foregroundStyle(exists ? Palette.inkMuted : Palette.primary)
+                                .foregroundStyle(exists ? DesignTokens.tertiaryText : DesignTokens.accent)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(exists ? Palette.fillPrimary : Palette.primaryTint, in: Capsule())
+                                .background(exists ? DesignTokens.cardSurface : DesignTokens.cardSurface, in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .disabled(exists)
@@ -145,16 +145,16 @@ struct SecurityGuardrailsView: View {
                 if denyPatterns.isEmpty {
                     Text("暂无自定义命令黑名单，高危操作将按审批模式弹窗确认。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ForEach(denyPatterns, id: \.self) { pattern in
                         HStack {
                             Image(systemName: "hand.raised.fill")
                                 .font(.caption)
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                             Text(pattern)
                                 .font(.metaMonospaced)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             Button {
                                 withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
@@ -163,7 +163,7 @@ struct SecurityGuardrailsView: View {
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                             }
                             .accessibilityLabel(L10n.string("删除"))
                             .buttonStyle(.plain)
@@ -174,7 +174,7 @@ struct SecurityGuardrailsView: View {
             } header: {
                 SettingsSectionHeader("命令黑名单（Deny Glob）")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -184,10 +184,10 @@ struct SecurityGuardrailsView: View {
                     Text("拦截黑名单域名").tag("blocklist")
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "globe.badge.chevron.backward", color: Palette.tintSkyInk)
+                        SettingsRowIcon(symbol: "globe.badge.chevron.backward", color: DesignTokens.accent)
                         Text("网站访问策略")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -196,7 +196,7 @@ struct SecurityGuardrailsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(websitePolicy == "allowlist" ? "允许访问的域名（逗号分隔）" : "禁止访问的域名（逗号分隔）")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         TextField("例如：github.com,docs.python.org", text: $websiteDomainsText)
                             .font(.metaMonospaced)
                             .textInputAutocapitalization(.never)
@@ -208,36 +208,36 @@ struct SecurityGuardrailsView: View {
             } header: {
                 SettingsSectionHeader("网站访问策略")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
                 Toggle(isOn: $osvScanEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "shippingbox.and.arrow.backward.fill", color: Palette.tintOrangeInk)
+                        SettingsRowIcon(symbol: "shippingbox.and.arrow.backward.fill", color: DesignTokens.warning)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("OSV 供应链安全扫描")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("安装技能包、MCP 服务或依赖前自动比对已知 CVE 漏洞")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
                 SettingsSectionHeader("依赖安全")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let statusMessage {
                 Section {
                     Text(statusMessage)
                         .font(.footnote)
-                        .foregroundStyle(isError ? Palette.danger : Palette.successText)
+                        .foregroundStyle(isError ? DesignTokens.danger : DesignTokens.successText)
                 }
             }
         }

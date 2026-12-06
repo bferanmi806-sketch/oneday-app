@@ -57,7 +57,7 @@ struct DeviceAppIconView: View {
         .frame(width: size, height: size)
         .clipShape(iconShape)
         .overlay {
-            iconShape.strokeBorder(Palette.separator, lineWidth: 0.5)
+            iconShape.strokeBorder(DesignTokens.separator, lineWidth: 0.5)
         }
         .accessibilityHidden(true)
     }
@@ -71,7 +71,7 @@ struct DeviceAppIconView: View {
     private var baseColor: Color {
         // 三件皆白底（图标是固定 artwork、深浅模式
         // 同值，与真实应用图标同理）
-        return .white
+        return DesignTokens.highlightWhite
     }
 
     @ViewBuilder
@@ -94,7 +94,7 @@ struct DeviceAppIconView: View {
     // 自绘语汇——彩色圆角底＋白色 SF 字形
     private var locationArtwork: some View {
         glyphArtwork(
-            colorHex: 0x0A84FF, symbol: "location.fill",
+            colorHex: DesignTokens.tileLocationHex, symbol: "location.fill",
             scale: 0.42
         )
     }
@@ -116,7 +116,7 @@ struct DeviceAppIconView: View {
             .frame(width: size * 0.78, height: size * 0.78)
             Image(systemName: symbol)
                 .font(.system(size: size * scale))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
         }
         .frame(width: size, height: size)
     }
@@ -137,11 +137,11 @@ struct DeviceAppIconView: View {
             VStack(spacing: 0) {
                 Text(weekdayText(context.date))
                     .font(.system(size: size * 0.19, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0xFF3B30))
+                    .foregroundStyle(DesignTokens.danger)
                     .padding(.top, size * 0.08)
                 Text(dayText(context.date))
                     .font(.system(size: size * 0.5, weight: .light))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(DesignTokens.scrimBlack)
             }
             .frame(width: size, height: size, alignment: .top)
         }
@@ -167,9 +167,9 @@ struct DeviceAppIconView: View {
     // 横线（圆点取实心，官方图的玻璃环光泽省）
     private var remindersArtwork: some View {
         let rows: [(y: CGFloat, color: Color)] = [
-            (0.28, Color(hex: 0x0195FF)),
-            (0.50, Color(hex: 0xFF3B30)),
-            (0.72, Color(hex: 0xFF9500)),
+            (0.28, DesignTokens.accent),
+            (0.50, DesignTokens.danger),
+            (0.72, DesignTokens.warning),
         ]
         return ZStack {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -178,7 +178,7 @@ struct DeviceAppIconView: View {
                     .frame(width: size * 0.16, height: size * 0.16)
                     .position(x: size * 0.24, y: size * row.y)
                 RoundedRectangle(cornerRadius: size * 0.04)
-                    .fill(Color(hex: 0xD8D8DC))
+                    .fill(DesignTokens.separator)
                     .frame(width: size * 0.40, height: size * 0.075)
                     .position(x: size * 0.61, y: size * row.y)
             }
@@ -285,7 +285,7 @@ struct DeviceStatusHeader: View {
                     DeviceAppIconView(source: source, size: 64)
                     Text(descriptor.name)
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .multilineTextAlignment(.center)
                     Text(
                         syncDataset != nil
@@ -293,7 +293,7 @@ struct DeviceStatusHeader: View {
                             : descriptor.blurb
                     )
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 }
@@ -316,13 +316,13 @@ struct DeviceStatusHeader: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text("允许智能体调用")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             // 0.36.3：副文压到一行短文案
                             // （capabilityLine），长说明
                             // agentNote 不再成段塞卡
                             Text(descriptor.capabilityLine)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -330,12 +330,12 @@ struct DeviceStatusHeader: View {
                     if permission == .notApplicable {
                         Text("这一件没有系统权限可开可关：这个开关就是唯一的门，关掉后智能体就读不到、也写不了。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 } header: {
                     headerText("授权与调用")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section {
                     detailRow(
@@ -359,7 +359,7 @@ struct DeviceStatusHeader: View {
                     if let error = controller.sessionError {
                         Text(error)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 } header: {
                     headerText("通道状态")
@@ -371,7 +371,7 @@ struct DeviceStatusHeader: View {
                     // 了、不许写
                     Text(channelNote)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             // 记录型五件：本组件到领头段为止——权限
             // 开关、状态字与日志由 DeviceSyncSection
@@ -403,7 +403,7 @@ struct DeviceStatusHeader: View {
                 permissionTitle
                 Text(permission.label)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -438,7 +438,7 @@ struct DeviceStatusHeader: View {
     private var permissionTitle: some View {
         Text("系统权限")
             .font(.rowTitleL)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
     }
 
     private func openSystemSettings() {
@@ -458,11 +458,11 @@ struct DeviceStatusHeader: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(title)
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(value)
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.trailing)
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -489,7 +489,7 @@ private func permissionCardPhaseLine(
 private func headerText(_ title: String) -> some View {
     Text(title)
         .font(.sectionLabel)
-        .foregroundStyle(Palette.inkSecondary)
+        .foregroundStyle(DesignTokens.secondaryText)
         .textCase(nil)
 }
 
@@ -505,19 +505,19 @@ struct DevicePermissionGate: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 Text(gateTitle)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(gateMessage)
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if source == .calendar, permission == .writeOnly {
                     Text("在系统设置里改成「完全访问」后，这里就能看到安排。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.vertical, OneDayMetrics.spacingS)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(deviceRowInsets)
     }
 
@@ -642,7 +642,7 @@ struct CalendarDetailView: View {
                     Label("接下来 14 天没有安排。", systemImage: "calendar")
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(deviceRowInsets)
         }
         ForEach(days) { group in
@@ -650,7 +650,7 @@ struct CalendarDetailView: View {
                 if group.events.isEmpty {
                     Text("这一天没有安排")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 ForEach(group.events) { event in
                     HStack(spacing: OneDayMetrics.spacingSM) {
@@ -661,10 +661,10 @@ struct CalendarDetailView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text(event.title)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(eventSubline(event))
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer(minLength: 0)
                     }
@@ -673,7 +673,7 @@ struct CalendarDetailView: View {
             } header: {
                 headerText(dayTitle(group.day))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(deviceRowInsets)
         }
     }
@@ -811,7 +811,7 @@ struct RemindersDetailView: View {
                 Section {
                     Text(actionError)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(deviceRowInsets)
@@ -851,7 +851,7 @@ struct RemindersDetailView: View {
                     Label("没有未完成的提醒。", systemImage: "checklist")
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(deviceRowInsets)
         }
         ForEach(listNames, id: \.self) { listName in
@@ -863,7 +863,7 @@ struct RemindersDetailView: View {
             } header: {
                 headerText("\(listName) · \(group.count) 项未完成")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(deviceRowInsets)
         }
     }
@@ -875,20 +875,20 @@ struct RemindersDetailView: View {
             } label: {
                 Image(systemName: "circle")
                     .font(.system(size: FrameworkIcon.tabGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("勾完成：\(item.title)")
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(item.title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let subline = reminderSubline(item) {
                     Text(subline)
                         .font(.footnote)
                         .foregroundStyle(
-                            item.isOverdue ? Palette.danger
-                                : Palette.inkSecondary
+                            item.isOverdue ? DesignTokens.danger
+                                : DesignTokens.secondaryText
                         )
                 }
             }
@@ -961,7 +961,7 @@ private struct AddReminderView: View {
                 if let errorLine {
                     Text(errorLine)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
             .settingsFormLayout()
@@ -1030,21 +1030,21 @@ struct DevicePermissionsView: View {
                                 systemName: DeviceSourceDirectory
                                     .descriptor(card.source).tileSymbol
                             )
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             Text(DeviceSourceDirectory.descriptor(card.source).name)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer(minLength: OneDayMetrics.spacingS)
                             Text(permissionCardPhaseLine(card.phase))
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
                 } header: {
                     headerText("等你确认")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(deviceRowInsets)
             }
             // 纯原生单一权限真源总览（替代已退役的旧设备桥副本同步区）
@@ -1059,11 +1059,11 @@ struct DevicePermissionsView: View {
                             SettingsRowIcon(symbol: DeviceSourceDirectory.descriptor(source).tileSymbol)
                             Text(DeviceSourceDirectory.descriptor(source).name)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             Text(allowed ? "已就绪" : (perm.isUsable ? "开关已关" : perm.label))
                                 .font(.footnote)
-                                .foregroundStyle(allowed ? Palette.successText : Palette.inkSecondary)
+                                .foregroundStyle(allowed ? DesignTokens.successText : DesignTokens.secondaryText)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
@@ -1073,7 +1073,7 @@ struct DevicePermissionsView: View {
             } footer: {
                 Text("选择一项以管理系统权限和智能体访问。")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(deviceRowInsets)
         }
         .settingsListLayout()
@@ -1136,9 +1136,9 @@ struct DevicePermissionsView: View {
 
     private func healthDot(_ dataset: DeviceSyncDataset) -> some View {
         let color: Color = switch healthLevel(dataset) {
-        case .green: Palette.success
-        case .yellow: Palette.warning
-        case .red: Palette.dangerFill
+        case .green: DesignTokens.success
+        case .yellow: DesignTokens.warning
+        case .red: DesignTokens.dangerFill
         }
         return Circle()
             .fill(color)
@@ -1161,7 +1161,7 @@ struct DevicePermissionsView: View {
         _ dataset: DeviceSyncDataset
     ) -> Color {
         appState.deviceSync.lastErrors[dataset] != nil
-            ? Palette.danger : Palette.inkSecondary
+            ? DesignTokens.danger : DesignTokens.secondaryText
     }
 
     /// 行内「立即同步」（规格 A-4）：只推这一件；
@@ -1216,14 +1216,14 @@ struct LocationDetailView: View {
                     if let note {
                         Text(note)
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 } header: {
                     headerText("在这台手机上试一次")
                 } footer: {
                     Text("只现读这一次，不做后台定位、不存位置副本。")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(deviceRowInsets)
             } else {
                 DevicePermissionGate(

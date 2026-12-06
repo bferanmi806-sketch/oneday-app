@@ -43,7 +43,7 @@ struct SpringSwipeAction: Identifiable {
     init(
         _ title: String,
         systemImage: String,
-        tint: Color = Palette.primary,
+        tint: Color = DesignTokens.accent,
         doneTitle: String? = nil,
         isEnabled: Bool = true,
         action: @escaping () -> Void
@@ -57,7 +57,7 @@ struct SpringSwipeAction: Identifiable {
         self.action = action
     }
 
-    /// 破坏性动作（参考 ember 红橙 → 项目 Palette.danger）
+    /// 破坏性动作（参考 ember 红橙 → 项目 DesignTokens.danger）
     static func destructive(
         _ title: String = "删除",
         systemImage: String = "trash.fill",
@@ -464,7 +464,7 @@ private struct SpringSwipePill: View {
             .overlay(
                 Capsule(style: .continuous)
                     .strokeBorder(LinearGradient(
-                        colors: [Color.white.opacity(0.34), Color.white.opacity(0.04)],
+                        colors: [DesignTokens.highlightWhite.opacity(0.34), DesignTokens.highlightWhite.opacity(0.04)],
                         startPoint: .top, endPoint: .bottom
                     ), lineWidth: 0.5)
             )
@@ -494,7 +494,7 @@ private struct SpringSwipePill: View {
                     .opacity(dn)
                     .scaleEffect(0.94 + 0.06 * dn)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .blur(radius: 1.5 * CGFloat(dn * (1 - dn) * 4))
                 .scaleEffect(min(1, side / full) * 0.2 + 0.8)
                 .opacity(iconIn)

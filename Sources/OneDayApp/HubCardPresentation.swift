@@ -166,7 +166,7 @@ struct HubCardHost<Content: View>: View {
             cardShape
                 .fill(Color.clear)
                 .shadow(
-                    color: .black.opacity(0.16),
+                    color: DesignTokens.scrimBlack.opacity(0.16),
                     radius: 20, x: 0, y: 8
                 )
         }

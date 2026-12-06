@@ -33,12 +33,12 @@ public extension View {
     func odGroup() -> some View {
         self
             .background(
-                IvoryTideColors.paper,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
             )
             // Ivory Tide 卡柔影：黑 7%、半径 18、纵向 8
             .shadow(
-                color: Color.black.opacity(0.07)
+                color: DesignTokens.scrimBlack.opacity(0.07)
                     .opacity(0.07),
                 radius: 18,
                 y: 8
@@ -46,7 +46,7 @@ public extension View {
             // 0.41.0（收口批 C3）：0.5pt 发丝描边整段退
             // 役——定版 §3.4 原文即「surface 底、零描边
             // 零阴影」，描边是 0.2.3 纯白页底时代的成面
-            // 补丁；现行页面底为 Palette.pageBG（浅
+            // 补丁；现行页面底为 DesignTokens.pageBackground（浅
             // #FCFCFC／暗 systemBackground），与 surface
             // 的底色差单机制已足成面。78 处消费点同帧
             // 生效：浅档下组边界改由底色差＋间距呈现、
@@ -66,11 +66,11 @@ public extension View {
     func odSettingsGroup() -> some View {
         self
             .background(
-                IvoryTideColors.paper,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner)
             )
             .shadow(
-                color: Color.black.opacity(0.07)
+                color: DesignTokens.scrimBlack.opacity(0.07)
                     .opacity(0.07),
                 radius: 18,
                 y: 8
@@ -97,14 +97,14 @@ public struct GroupDivider: View {
     /// 名单行同宽），由消费点显式传双侧同值，不改全
     /// App 贯通几何
     /// color（2026-11-21 抽屉样板对齐包）：线色默认
-    /// Palette.separator 单源不变；抽屉消费点显式传
-    /// Palette.drawerHairline（样板实测发丝色、理由
+    /// DesignTokens.separator 单源不变；抽屉消费点显式传
+    /// DesignTokens.separator（样板实测发丝色、理由
     /// 见该令牌注）——全 App 仍只此一处传色，不许
     /// 其他消费点跟进私改线色
     public init(
         inset: CGFloat = OneDayMetrics.dividerInset,
         trailingInset: CGFloat = 0,
-        color: Color = Palette.separator
+        color: Color = DesignTokens.separator
     ) {
         self.inset = inset
         self.trailingInset = trailingInset
@@ -137,11 +137,11 @@ public struct AppSymbolTile: View {
             RoundedRectangle(
                 cornerRadius: size * 0.26, style: .continuous
             )
-            .fill(Palette.surface)
+            .fill(DesignTokens.pageBackground)
             RoundedRectangle(
                 cornerRadius: size * 0.26, style: .continuous
             )
-            .strokeBorder(Palette.hairline, lineWidth: 1)
+            .strokeBorder(DesignTokens.separator, lineWidth: 1)
             Image(systemName: symbol)
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundStyle(glyphColor)
@@ -158,7 +158,7 @@ public struct IconTile: View {
     private let size: CGFloat
 
     public init(
-        symbol: String, color: Color = Palette.primary,
+        symbol: String, color: Color = DesignTokens.accent,
         size: CGFloat = 30
     ) {
         self.symbol = symbol
@@ -174,7 +174,7 @@ public struct IconTile: View {
             .fill(color)
             Image(systemName: symbol)
                 .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -197,7 +197,7 @@ public struct SectionLabel: View {
     public var body: some View {
         Text(title)
             .font(.sectionLabel)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 }
 
@@ -217,7 +217,7 @@ public struct SettingsSectionHeader: View {
     public var body: some View {
         Text(title)
             .font(.sectionLabel)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .textCase(nil)
     }
 }
@@ -302,7 +302,7 @@ public struct ContentRow: View {
                     // 行图标走 rowIcon 角色（0.3.7 改版：
                     // regular 线条体，§22.5 图标变体令牌）
                     .font(.system(size: OneDayMetrics.rowIconGlyph))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: OneDayMetrics.iconSlot, alignment: .leading)
                     // 条 5（§14）：图标相对文字下移 0.125em
                     .accessibilityHidden(true)
@@ -314,7 +314,7 @@ public struct ContentRow: View {
                     // 粗位」与本行旧 .body regular 的实
                     // 际落值自此对齐（审计 G2 角色表）
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let subtitle {
                     Text(subtitle)
                         // 0.23.0：副题升角色 rowSubtitle
@@ -322,7 +322,7 @@ public struct ContentRow: View {
                         // I1）＋inkSecondary（旧 inkMuted
                         // 2.75:1 退出文字位，审计 G1）
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -333,7 +333,7 @@ public struct ContentRow: View {
                     .font(.metaMonospaced)
                     // 条 6（§14）：读数位等宽数字防抖
                     .tabularDigits()
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
@@ -364,13 +364,13 @@ public struct KeyValueRow<Value: View>: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(label)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             Spacer(minLength: OneDayMetrics.spacingS)
             value
                 .font(.metaMonospaced)
                 .tabularDigits()
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -410,10 +410,10 @@ public struct FieldRow<Content: View>: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
             Text(label)
                 .font(.footnote)
-                .foregroundStyle(isActive ? Palette.ink : Palette.inkSecondary)
+                .foregroundStyle(isActive ? DesignTokens.primaryText : DesignTokens.secondaryText)
             content
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingSM)
@@ -429,16 +429,16 @@ public struct PrimaryButtonStyle: ButtonStyle {
     /// Ivory CTA 渐变：强调蓝 → 强调蓝 82%（自上而下）。
     fileprivate static let ivoryCTAGradient = LinearGradient(
         colors: [
-            IvoryTideColors.accent,
-            IvoryTideColors.accent.opacity(0.82),
+            DesignTokens.accent,
+            DesignTokens.accent.opacity(0.82),
         ],
         startPoint: .top, endPoint: .bottom
     )
     /// 禁用态 CTA：同一渐变降至 35% 不透明。
     fileprivate static let ivoryCTAGradientDisabled = LinearGradient(
         colors: [
-            IvoryTideColors.accent.opacity(0.35),
-            IvoryTideColors.accent.opacity(0.35 * 0.82),
+            DesignTokens.accent.opacity(0.35),
+            DesignTokens.accent.opacity(0.35 * 0.82),
         ],
         startPoint: .top, endPoint: .bottom
     )
@@ -456,19 +456,19 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .font(DesignTokens.bodyText.weight(.semibold))
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.primaryButtonHeight)
                 .background(
                     // Ivory Tide 2026-12-06：主操作改强调蓝实色（无渐变胶囊）＋同色光晕
                     isEnabled
-                        ? AnyShapeStyle(IvoryTideColors.accent)
-                        : AnyShapeStyle(IvoryTideColors.accent.opacity(0.35)),
+                        ? AnyShapeStyle(DesignTokens.accent)
+                        : AnyShapeStyle(DesignTokens.accent.opacity(0.35)),
                     in: Capsule(style: .continuous)
                 )
                 .shadow(
-                    color: IvoryTideColors.accent.opacity(
+                    color: DesignTokens.accent.opacity(
                         isEnabled ? 0.42 : 0
                     ),
                     radius: 18,
@@ -508,11 +508,11 @@ public struct SecondaryButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, OneDayMetrics.spacingM)
                 .frame(minHeight: OneDayMetrics.minTapTarget)
                 .background(
-                    Palette.surface,
+                    DesignTokens.pageBackground,
                     in: RoundedRectangle(cornerRadius: OneDayMetrics.buttonCorner)
                 )
                 .opacity(configuration.isPressed ? 0.7 : 1)
@@ -616,15 +616,15 @@ public struct EmptyState: View {
         VStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: icon)
                 .font(.system(size: FrameworkIcon.emptyStateGlyphSize, weight: .light))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.headline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             if let message {
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
             }
         }
@@ -645,11 +645,11 @@ public struct InlineError: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "exclamationmark.circle")
                 .font(.system(size: FrameworkIcon.actionGlyphSize))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
     }
 }
@@ -672,9 +672,9 @@ public struct DataBar: View {
     public var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Palette.fieldFill)
+                Capsule().fill(DesignTokens.fieldFill)
                 Capsule()
-                    .fill(fraction >= 0.9 ? Palette.danger : Palette.ink)
+                    .fill(fraction >= 0.9 ? DesignTokens.danger : DesignTokens.primaryText)
                     .frame(
                         width: proxy.size.width
                             * min(max(fraction, 0.02), 1)
@@ -772,7 +772,7 @@ public struct CopyButton: View {
                 // 0.3.7 §22.5/§22.6：字形 regular，medium 退出
                 .font(.system(size: iconSize, weight: .regular))
                 .foregroundStyle(
-                    copied ? Palette.success : Palette.inkSecondary
+                    copied ? DesignTokens.success : DesignTokens.secondaryText
                 )
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 28, height: 28)
@@ -802,9 +802,9 @@ public extension View {
     /// 役；浮件玻璃化与系统阴影归二期材质批（§6）
     func odFloatPaper(in shape: some Shape) -> some View {
         self
-            .background(Palette.floatFill, in: shape)
+            .background(DesignTokens.cardSurface, in: shape)
             .overlay {
-                shape.stroke(Palette.hairline, lineWidth: 0.5)
+                shape.stroke(DesignTokens.separator, lineWidth: 0.5)
             }
     }
 }
@@ -898,18 +898,18 @@ public struct IdentityAnchor: View {
                     .accessibilityHidden(true)
             } else {
                 ZStack {
-                    Circle().fill(Palette.chatSurface)
-                    Circle().stroke(Palette.hairline, lineWidth: 0.5)
+                    Circle().fill(DesignTokens.chatBackground)
+                    Circle().stroke(DesignTokens.separator, lineWidth: 0.5)
                     Image(systemName: "sparkles")
                         .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .accessibilityHidden(true)
                 }
                 .frame(width: avatarPointSize, height: avatarPointSize)
             }
             Text(name)
                 .font(.headline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(2)
@@ -921,19 +921,19 @@ public struct IdentityAnchor: View {
                     StatusDot(color: statusColor)
                     Text(statusWord)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
             // A 案模型段（0.4.0，§3.3）：仅聊天页传入时出现
             if let model {
                 Rectangle()
-                    .fill(Palette.hairline)
+                    .fill(DesignTokens.separator)
                     .frame(width: 0.5, height: 18)
                 HStack(spacing: OneDayMetrics.stackGap) {
                     Text(model)
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "chevron.down")
@@ -941,7 +941,7 @@ public struct IdentityAnchor: View {
                         // caption2 角色（默认 11 视觉当量、
                         // 随 Dynamic Type 缩放）
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -988,7 +988,7 @@ public struct UnifiedRow: View {
             if let icon {
                 Image(systemName: icon)
                     .font(.system(size: OneDayMetrics.rowIconGlyph))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(
                         width: ListRowSpec.iconSlotWidth,
                         alignment: .leading
@@ -1000,7 +1000,7 @@ public struct UnifiedRow: View {
                     // 0.23.0：走字阶角色 rowTitle（与
                     // ContentRow 同步，审计 G2/I1）
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数
                     // ——共享行一处收口多面同享
                     .a11yLineLimit(1, ax: 2)
@@ -1009,7 +1009,7 @@ public struct UnifiedRow: View {
                         // 0.23.0：副题升角色 rowSubtitle
                         // （15）＋inkSecondary（审计 G1/I1）
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .a11yLineLimit(1, ax: 2)
                 }
             }
@@ -1019,7 +1019,7 @@ public struct UnifiedRow: View {
                     // 0.23.0：元信息走角色 metaMonospaced（15）
                     .font(.metaMonospaced)
                     .tabularDigits()
-                    .foregroundStyle(trailingColor ?? Palette.inkSecondary)
+                    .foregroundStyle(trailingColor ?? DesignTokens.secondaryText)
             }
             if let statusColor {
                 StatusDot(color: statusColor)

@@ -50,7 +50,7 @@ struct DelegationRoutingView: View {
         List {
             SettingsHeroCard(
                 symbol: "arrow.triangle.branch",
-                tint: Palette.accent,
+                tint: DesignTokens.accent,
                 title: "委派路由",
                 subtitle: "子任务怎么分流。",
                 statusText: store.routing.flatMap { $0.configured.isEmpty ? nil : $0.configured },
@@ -63,10 +63,10 @@ struct DelegationRoutingView: View {
                         .font(.caption)
                         .foregroundStyle(
                             store.noteIsProblem
-                                ? Palette.danger : Palette.inkSecondary
+                                ? DesignTokens.danger : DesignTokens.secondaryText
                         )
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -116,7 +116,7 @@ struct DelegationRoutingView: View {
             Section {
                 SettingsInlineLoadingRow(message: "正在读取委派路由…")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .notLoggedIn:
             Section {
                 SettingsEmptyStateCard(
@@ -125,15 +125,15 @@ struct DelegationRoutingView: View {
                     message: "重新连接服务器后这里会显示委派路由配置。"
                 )
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .failed(let message):
             Section {
                 InlineError(message)
                 Button("重新加载") { Task { await store.load(ops: ops) } }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .ready(let routing):
             backendSection(routing)
             modelRoutesSection(routing)
@@ -146,7 +146,7 @@ struct DelegationRoutingView: View {
             if let blocked = routing.blockedReason, !blocked.isEmpty {
                 Text("现行后端在这台机器上跑不了：\(blocked)子任务会被拒绝，先换一个能用的后端。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
             ForEach(routing.backends) { backend in
                 Button {
@@ -158,22 +158,22 @@ struct DelegationRoutingView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text(backend.displayLabel)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if !backend.description.isEmpty {
                                 Text(backend.description)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             if !backend.available, !backend.reason.isEmpty {
                                 Text(backend.reason)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                             }
                         }
                         Spacer()
                         if routing.configured == backend.name {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                     }
                     .contentShape(Rectangle())
@@ -193,28 +193,28 @@ struct DelegationRoutingView: View {
             if routing.modelRoutes.isEmpty {
                 Text("还没有模型路线——所有子任务都走默认模型。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(routing.modelRoutes) { route in
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Text(route.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if routing.modelRouteDefault == route.name {
                             Text("默认")
                                 .font(.caption)
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                     }
                     if !route.routeDescription.isEmpty {
                         Text(route.routeDescription)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Text(route.model.isEmpty ? "未选模型" : route.model)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Button("编辑模型路线") { showModelEditor = true }
@@ -229,23 +229,23 @@ struct DelegationRoutingView: View {
             if routing.profileRoutes.isEmpty {
                 Text("还没有档案路线——子智能体只以当前档案身份跑。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(routing.profileRoutes) { route in
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Text(route.name)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if routing.profileRouteDefault == route.name {
                         Text("默认")
                             .font(.caption)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     Spacer()
                     if !route.routeDescription.isEmpty {
                         Text(route.routeDescription)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -295,7 +295,7 @@ struct DelegationModelRoutesEditor: View {
                     Section {
                         Text(problem)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
                 ForEach($drafts) { $draft in
@@ -407,7 +407,7 @@ struct DelegationProfileRoutesEditor: View {
                     Section {
                         Text(problem)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
                 ForEach($drafts) { $draft in

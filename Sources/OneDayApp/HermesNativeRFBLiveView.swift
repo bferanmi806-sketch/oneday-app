@@ -38,8 +38,8 @@ struct HermesNativeRFBLiveView: UIViewRepresentable {
             .replacingOccurrences(of: "\"", with: "\\\"")
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-        <style>html,body{margin:0;padding:0;width:100%;height:100%;background:\(PaletteCSS.hex(IvoryTideColors.paper, dark: false));overflow:hidden;
-        @media (prefers-color-scheme: dark){html,body{background:\(PaletteCSS.hex(IvoryTideColors.paper, dark: true))}}display:flex;align-items:center;justify-content:center;font-family:-apple-system,sans-serif;}
+        <style>html,body{margin:0;padding:0;width:100%;height:100%;background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: false));overflow:hidden;
+        @media (prefers-color-scheme: dark){html,body{background:\(PaletteCSS.hex(DesignTokens.pageBackground, dark: true))}}display:flex;align-items:center;justify-content:center;font-family:-apple-system,sans-serif;}
         canvas{max-width:100%;max-height:100%;object-fit:contain;display:block;}
         #st{position:fixed;top:8px;left:8px;background:rgba(0,0,0,.62);color:#e5e5ea;font-size:11px;padding:4px 8px;border-radius:99px;backdrop-filter:blur(6px);}</style>
         </head><body><div id="st">连接原生桌面流…</div><canvas id="c"></canvas><script>

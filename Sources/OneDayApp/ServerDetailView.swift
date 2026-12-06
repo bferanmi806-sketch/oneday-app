@@ -65,7 +65,7 @@ struct ServerDetailView: View {
         List {
             SettingsHeroCard(
                 symbol: "server.rack",
-                tint: Palette.inkSecondary,
+                tint: DesignTokens.secondaryText,
                 title: "服务器",
                 subtitle: appState.gatewayAuthIssueMessage
                     ?? (appState.config?.baseString ?? "尚未配置"),
@@ -84,7 +84,7 @@ struct ServerDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sessionAccountLabel)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(
                             PasswordAuthority.connectedSubtitle(
                                 hasSavedPassword: appState.hasSavedPassword,
@@ -92,7 +92,7 @@ struct ServerDetailView: View {
                             )
                         )
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: 0)
                 }
@@ -106,7 +106,7 @@ struct ServerDetailView: View {
                         SettingsRowIcon(symbol: "bolt.horizontal.circle")
                         Text(isRetesting ? "正在测试并自动同步…" : "测试连接")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         if isRetesting {
                             ProgressView().controlSize(.small)
@@ -121,10 +121,10 @@ struct ServerDetailView: View {
                 if let retestResult {
                     Text(retestResult)
                         .font(.footnote)
-                        .foregroundStyle(retestFailed ? Palette.danger : Palette.successText)
+                        .foregroundStyle(retestFailed ? DesignTokens.danger : DesignTokens.successText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             MultiGatewaySection { newAddress, newKey in
@@ -147,7 +147,7 @@ struct ServerDetailView: View {
                             HStack {
                                 Text("用已存密码自动修复")
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                 Spacer()
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -164,11 +164,11 @@ struct ServerDetailView: View {
                             HStack {
                                 Text("密码已变更？重新输入")
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .font(DesignTokens.captionText.weight(.semibold))
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
                             .contentShape(Rectangle())
@@ -202,10 +202,10 @@ struct ServerDetailView: View {
                     if let saveResult {
                         Text(saveResult)
                             .font(.footnote)
-                            .foregroundStyle(saveFailed ? Palette.danger : Palette.successText)
+                            .foregroundStyle(saveFailed ? DesignTokens.danger : DesignTokens.successText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
@@ -219,18 +219,18 @@ struct ServerDetailView: View {
                             SettingsRowIcon(symbol: "key.fill")
                             Text("更换密码")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Palette.inkMuted)
+                                .font(DesignTokens.captionText.weight(.semibold))
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.settingsRow)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -250,7 +250,7 @@ struct ServerDetailView: View {
                             HStack {
                                 Text(isSavingKey ? "正在验证…" : "仅使用此密钥保存")
                                     .font(.callout.weight(.medium))
-                                    .foregroundStyle(canSaveDirectKey ? Palette.primary : Palette.inkMuted)
+                                    .foregroundStyle(canSaveDirectKey ? DesignTokens.accent : DesignTokens.tertiaryText)
                                 Spacer()
                                 if isSavingKey { ProgressView().controlSize(.small) }
                             }
@@ -262,7 +262,7 @@ struct ServerDetailView: View {
                             SettingsRowIcon(symbol: "key.horizontal")
                             Text("高级：开发者直连")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
@@ -270,14 +270,14 @@ struct ServerDetailView: View {
                     if let keySaveResult {
                         Text(keySaveResult)
                             .font(.footnote)
-                            .foregroundStyle(keySaveFailed ? Palette.danger : Palette.successText)
+                            .foregroundStyle(keySaveFailed ? DesignTokens.danger : DesignTokens.successText)
                     } else {
                         Text("日常请用上方「验证并同步」输入面板密码；此处仅供无面板账号的自动化场景。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -290,15 +290,15 @@ struct ServerDetailView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(DesignTokens.calloutText.weight(.semibold))
                         Text("断开连接")
                             .font(.rowTitleL.weight(.semibold))
                     }
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .frame(maxWidth: .infinity, minHeight: 50, alignment: .center)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()

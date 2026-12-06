@@ -42,7 +42,7 @@ struct GoalsPageTitle: View {
     var body: some View {
         Text("目标")
             .font(.largeTitle.weight(.bold))
-            .foregroundStyle(Palette.bodyInk)
+            .foregroundStyle(DesignTokens.primaryText)
     }
 }
 
@@ -51,7 +51,7 @@ struct GoalFoldHandleGlyph: View {
     var body: some View {
         Image(systemName: "ellipsis")
             .font(.system(size: FrameworkIcon.inlineGlyphSize, weight: .medium))
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(DesignTokens.tertiaryText)
     }
 }
 
@@ -88,7 +88,7 @@ struct GoalsView: View {
                 if store.loadState != .ready {
                     Text("目标")
                         .font(.pageTitle)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
                 }
@@ -150,7 +150,7 @@ struct GoalsView: View {
             .onChange(of: store.activeBoardSlug) { lastCompletedID = nil }
             .onChange(of: appState.accountGeneration) { lastCompletedID = nil }
             .background {
-                Palette.pageBG
+                DesignTokens.pageBackground
                     .ignoresSafeArea()
             }
             // §485：自带导航栏隐藏（页头簇自理，资源
@@ -293,19 +293,19 @@ struct GoalsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "rectangle.3.group")
-                            .font(.system(size: 13, weight: .regular))
+                            .font(DesignTokens.meta)
                         Text(store.activeBoardSlug)
                             .font(.footnote.weight(.medium))
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(DesignTokens.captionSmall.weight(.medium))
                     }
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 34)
-                    .background(Palette.surface, in: Capsule())
+                    .background(DesignTokens.pageBackground, in: Capsule())
                     .overlay {
-                        Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5)
+                        Capsule().strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                     }
                     .frame(minHeight: OneDayMetrics.minTapTarget)
                     .contentShape(Rectangle())
@@ -369,7 +369,7 @@ struct GoalsView: View {
                         } label: {
                             Image(systemName: "plus").frame(width: 44, height: 44)
                         }
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .accessibilityLabel("创建目标")
 
                     }
@@ -396,7 +396,7 @@ struct GoalsView: View {
                     if let notice = store.staleNoticeText {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .padding(.horizontal, OneDayMetrics.pageGutter)
@@ -435,10 +435,10 @@ struct GoalsView: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
-                .background(selected ? Palette.fillQuaternary : Palette.surface,
+                .background(selected ? DesignTokens.tertiaryBackground : DesignTokens.pageBackground,
                             in: Capsule())
         }
         .buttonStyle(.odPressable)
@@ -472,10 +472,10 @@ struct GoalsView: View {
                 ) {
                     Text("创建目标")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("选择类别，在对话中设定目标。")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Button("添加待办", systemImage: "plus") { createSheet = .quickAdd }
                     .buttonStyle(.bordered)
@@ -524,7 +524,7 @@ struct GoalsView: View {
                 if let note = store.notes[goal.id] {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -540,7 +540,7 @@ struct GoalsView: View {
                         GoalFoldHandleGlyph()
                     }
                     .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .buttonStyle(.odPressable)
             }
@@ -563,12 +563,12 @@ struct GoalsView: View {
                     )
                     Text("\(goals.count)")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Spacer()
                     Image(systemName: showCompletedGroup
                           ? "chevron.up" : "chevron.down")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .contentShape(Rectangle())
             }
@@ -593,7 +593,7 @@ struct GoalsView: View {
                     if let note = store.notes[goal.id] {
                         Text(note)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                             .frame(
                                 maxWidth: .infinity, alignment: .leading
                             )
@@ -609,7 +609,7 @@ struct GoalsView: View {
                             GoalFoldHandleGlyph()
                         }
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .buttonStyle(.odPressable)
                 }
@@ -630,15 +630,15 @@ struct GoalsView: View {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: "checklist")
                     .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: 24)
                 Text("未归类任务")
                     .font(.body)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if !store.ungroupedTasks.isEmpty {
                     Text("\(store.ungroupedTasks.count)")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer()
                 DisclosureChevron(

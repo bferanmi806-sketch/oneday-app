@@ -272,11 +272,11 @@ struct ResidentSubagentBarView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(Palette.successText)
+                        .fill(DesignTokens.successText)
                         .frame(width: 6, height: 6)
                     Text("常驻分身")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.leading, 4)
 
@@ -288,11 +288,11 @@ struct ResidentSubagentBarView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "sparkles")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Palette.tintLavenderInk)
+                                    .font(DesignTokens.captionSmall.weight(.semibold))
+                                    .foregroundStyle(DesignTokens.systemPurple)
                                 Text("@\(agent.name)")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                             }
                         }
@@ -305,8 +305,8 @@ struct ResidentSubagentBarView: View {
                             }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Palette.inkMuted)
+                                .font(DesignTokens.meta)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("关闭分身 \(agent.name)")
@@ -314,10 +314,10 @@ struct ResidentSubagentBarView: View {
                     .padding(.leading, 9)
                     .padding(.trailing, 6)
                     .padding(.vertical, 5)
-                    .background(Palette.surface, in: Capsule())
+                    .background(DesignTokens.pageBackground, in: Capsule())
                     .overlay(
                         Capsule()
-                            .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                            .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                     )
                 }
 

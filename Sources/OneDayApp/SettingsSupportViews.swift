@@ -262,10 +262,10 @@ struct HelpView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(change.newStatus == .fixed ? L10n.string("反馈已修复") : L10n.string("反馈已关闭"))
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("\(change.ticketID) · \(change.newStatus.changeMessage)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer(minLength: 0)
                     }
@@ -280,7 +280,7 @@ struct HelpView: View {
             } header: {
                 supportHeader(L10n.string("反馈状态更新"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -308,9 +308,9 @@ struct HelpView: View {
         _ status: FeedbackTicketStatus
     ) -> Color {
         switch status {
-        case .received: return Palette.inkSecondary
-        case .fixed: return Palette.successText
-        case .closed: return Palette.inkMuted
+        case .received: return DesignTokens.secondaryText
+        case .fixed: return DesignTokens.successText
+        case .closed: return DesignTokens.tertiaryText
         }
     }
 
@@ -321,7 +321,7 @@ struct HelpView: View {
                     SettingsRowIcon(symbol: "paperplane")
                     Text("提交反馈")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -333,7 +333,7 @@ struct HelpView: View {
                     SettingsRowIcon(symbol: "lightbulb")
                     Text("功能建议")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -342,7 +342,7 @@ struct HelpView: View {
         } header: {
             supportHeader(L10n.string("反馈"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -366,20 +366,20 @@ struct HelpView: View {
                         HStack(spacing: 6) {
                             Text(item.category.title)
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(item.ticketID)
                                 .font(.caption2.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Palette.fillTertiary, in: Capsule())
+                                .background(DesignTokens.cardSurface, in: Capsule())
                             if item.deliveryState == .confirmed {
                                 Text(item.lastStatus.displayName)
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(statusBadgeColor(item.lastStatus))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Palette.fillTertiary, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                             } else {
                                 // 未确认送达/确认中：送达状态
                                 // 优先于工单状态（工单号还是
@@ -388,21 +388,21 @@ struct HelpView: View {
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(
                                         item.deliveryState == .unconfirmed
-                                            ? Palette.danger
-                                            : Palette.inkSecondary
+                                            ? DesignTokens.danger
+                                            : DesignTokens.secondaryText
                                     )
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Palette.fillTertiary, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                             }
                             Spacer(minLength: 0)
                             Text(item.submittedAt, style: .relative)
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Text(item.excerpt)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                         if item.canResend {
                             HStack(spacing: 8) {
@@ -422,7 +422,7 @@ struct HelpView: View {
                                 .disabled(resendingEntryIDs.contains(item.id))
                                 Text("用原提交编号重发，不会重复建单")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             .padding(.top, 2)
                         }
@@ -435,17 +435,17 @@ struct HelpView: View {
                 supportHeader(L10n.string("最近提交记录"))
                 if !unseenStatusChanges.isEmpty {
                     Circle()
-                        .fill(Palette.danger)
+                        .fill(DesignTokens.danger)
                         .frame(width: 7, height: 7)
                     Text("\(unseenStatusChanges.count) 条状态更新")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .textCase(nil)
                 }
                 Spacer(minLength: 0)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -454,7 +454,7 @@ struct HelpView: View {
             if filteredFAQItems.isEmpty {
                 Text("没有匹配的问题，试试别的关键词，或直接提交反馈。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
             } else {
@@ -467,14 +467,14 @@ struct HelpView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
                         }.navigationTitle("使用指南").navigationBarTitleDisplayMode(.inline)
                     } label: {
-                        Label(item.question, systemImage: item.icon).foregroundStyle(Palette.ink)
+                        Label(item.question, systemImage: item.icon).foregroundStyle(DesignTokens.primaryText)
                     }
                 }
             }
         } header: {
             supportHeader(L10n.string("常见问题"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -485,7 +485,7 @@ struct HelpView: View {
                     SettingsRowIcon(symbol: "antenna.radiowaves.left.and.right")
                     Text("连接自检")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -496,7 +496,7 @@ struct HelpView: View {
                     SettingsRowIcon(symbol: "stethoscope")
                     Text("体检")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -505,21 +505,21 @@ struct HelpView: View {
         } header: {
             supportHeader(L10n.string("排查"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private var communitySection: some View {
         Section {
-            linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "envelope", color: DesignTokens.primaryText, title: L10n.string("邮件"), subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
             brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
             brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
-            linkRow(icon: "text.bubble", color: Palette.ink, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
-            linkRow(icon: "book.closed", color: Palette.ink, title: L10n.string("文档"), subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
+            linkRow(icon: "text.bubble", color: DesignTokens.primaryText, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
+            linkRow(icon: "book.closed", color: DesignTokens.primaryText, title: L10n.string("文档"), subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
         } header: {
             supportHeader(L10n.string("联系"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -532,10 +532,10 @@ struct HelpView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.string(title))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(L10n.string(text))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -552,11 +552,11 @@ struct HelpView: View {
                 SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
                 Image(systemName: "arrow.up.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .accessibilityHidden(true)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -646,7 +646,7 @@ private struct BrandMarkIcon: View {
             case .telegram: TelegramBrandShape().frame(width: 20, height: 20)
             }
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(DesignTokens.primaryText)
         .frame(width: 28, height: 28)
         .accessibilityHidden(true)
     }
@@ -659,11 +659,11 @@ private func brandLinkRow(mark: BrandMark, title: String, url: String) -> some V
             BrandMarkIcon(mark: mark)
             Text(L10n.string(title))
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer()
             Image(systemName: "arrow.up.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -689,27 +689,27 @@ struct AboutView: View {
             heroSection
             Section {
                 Button { releaseCardPresented = true } label: {
-                    Label(L10n.string("最新发布"), systemImage: "doc.text").foregroundStyle(Palette.ink)
+                    Label(L10n.string("最新发布"), systemImage: "doc.text").foregroundStyle(DesignTokens.primaryText)
                 }
                 ShareLink(item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!) {
-                    Label(L10n.string("分享 Hodie"), systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
+                    Label(L10n.string("分享 Hodie"), systemImage: "square.and.arrow.up").foregroundStyle(DesignTokens.primaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             legalSection
             openSourceSection
             Section {
                 NavigationLink(value: SettingsRoute.help) { Label(L10n.string("帮助"), systemImage: "questionmark.circle") }
                 NavigationLink(value: SettingsRoute.feedback(.other)) { Label(L10n.string("意见反馈"), systemImage: "paperplane") }
-            }.foregroundStyle(Palette.ink)
-            .listRowBackground(Palette.surface)
+            }.foregroundStyle(DesignTokens.primaryText)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             creditsFooter
         }
         .settingsListLayout()
-        .listRowSeparatorTint(Palette.separator)
-        .toolbarBackground(Palette.pageBG, for: .navigationBar)
+        .listRowSeparatorTint(DesignTokens.separator)
+        .toolbarBackground(DesignTokens.pageBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("关于")
         .modifier(SettingsDetailTitle())
@@ -723,7 +723,7 @@ struct AboutView: View {
             VStack(alignment: .center, spacing: 10) {
                 AppIconView(size: 68, cornerRadius: 17)
                 Text(OneDayVersionLabel.productName).font(.title.weight(.bold))
-                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(DesignTokens.secondaryText)
                 Button {
                     UIPasteboard.general.string = copyableVersionSummary
                     Haptics.success()
@@ -736,15 +736,15 @@ struct AboutView: View {
                     HStack(spacing: 5) {
                         Text(versionCopied ? L10n.string("已复制") : OneDayVersionLabel.hero)
                             .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(versionCopied ? Palette.successText : Palette.inkSecondary)
+                            .foregroundStyle(versionCopied ? DesignTokens.successText : DesignTokens.secondaryText)
                         Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(versionCopied ? Palette.successText : Palette.inkMuted)
+                            .foregroundStyle(versionCopied ? DesignTokens.successText : DesignTokens.tertiaryText)
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 28)
-                    .background(Palette.fillTertiary, in: Capsule())
+                    .background(DesignTokens.cardSurface, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .animation(.snappy(duration: 0.2), value: versionCopied)
@@ -753,18 +753,18 @@ struct AboutView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private var legalSection: some View {
         Section {
-            legalRow(icon: "lock.shield", color: Palette.ink, title: L10n.string("隐私政策"), route: .privacy)
-            legalRow(icon: "doc.text", color: Palette.ink, title: L10n.string("用户协议"), route: .terms)
+            legalRow(icon: "lock.shield", color: DesignTokens.primaryText, title: L10n.string("隐私政策"), route: .privacy)
+            legalRow(icon: "doc.text", color: DesignTokens.primaryText, title: L10n.string("用户协议"), route: .terms)
         } header: {
             supportHeader(L10n.string("条款"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -776,7 +776,7 @@ struct AboutView: View {
                 SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -786,15 +786,15 @@ struct AboutView: View {
 
     private var openSourceSection: some View {
         Section {
-            linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "envelope", color: DesignTokens.primaryText, title: L10n.string("邮件"), url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
             brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
             brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
-            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: Palette.ink, title: L10n.string("OneDay 开源"), url: "https://github.com/yyyyymmmmm/oneday-app")
-            linkRow(icon: "cpu", color: Palette.ink, title: L10n.string("Hermes 开源"), url: "https://github.com/NousResearch/hermes-agent")
+            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: DesignTokens.primaryText, title: L10n.string("OneDay 开源"), url: "https://github.com/yyyyymmmmm/oneday-app")
+            linkRow(icon: "cpu", color: DesignTokens.primaryText, title: L10n.string("Hermes 开源"), url: "https://github.com/NousResearch/hermes-agent")
         } header: {
             supportHeader(L10n.string("联系与开源"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -802,7 +802,7 @@ struct AboutView: View {
         Section {
             Text("© 2026 Hodie")
                 .font(.caption2)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear)
@@ -815,11 +815,11 @@ struct AboutView: View {
                 SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Image(systemName: "arrow.up.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .accessibilityHidden(true)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -853,15 +853,15 @@ private struct ReleaseEvidenceCardView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("发布卡")
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("把每次出包的版本、校验、签名与归档证据收在一起，发布前后一眼核验。")
                             .font(.body)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, 8)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section(L10n.string("验收")) {
                     evidenceRow(L10n.string("版本与构建"), value: "v\(ReleaseEvidence.version) (\(ReleaseEvidence.build))")
@@ -869,26 +869,26 @@ private struct ReleaseEvidenceCardView: View {
                     evidenceRow(L10n.string("签名"), value: "未签名 · 已核验")
                     evidenceRow("SHA-256", value: ReleaseEvidence.sha256, monospaced: true)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section(L10n.string("归档")) {
                     evidenceRow(L10n.string("主线基线"), value: ReleaseEvidence.sourceRevision, monospaced: true)
                     evidenceRow(L10n.string("NAS 发布目录"), value: ReleaseEvidence.archivePath)
                     evidenceRow(L10n.string("latest 入口"), value: ReleaseEvidence.latestPath + L10n.string(" · 校验一致"))
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section(L10n.string("说明")) {
                     Label(L10n.string("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与读取结果。"), systemImage: "info.circle")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("最新发布")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -904,16 +904,16 @@ private struct ReleaseEvidenceCardView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(value)
                     .font(monospaced ? .footnote.monospaced() : .footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .accessibilityLabel("已核验")
         }
         .padding(.vertical, 5)
@@ -1038,7 +1038,7 @@ struct LegalDocumentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("生效日期：2026 年 11 月 30 日")
-                    .font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                    .font(.subheadline).foregroundStyle(DesignTokens.secondaryText)
                 ForEach(Array(kind.sections.enumerated()), id: \.offset) { _, section in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(L10n.string(section.heading)).font(.headline).accessibilityAddTraits(.isHeader)
@@ -1049,7 +1049,7 @@ struct LegalDocumentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
         }
-        .background(Palette.surface)
+        .background(DesignTokens.pageBackground)
         .navigationTitle(kind.title)
         .modifier(SettingsDetailTitle())
     }

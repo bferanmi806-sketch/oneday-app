@@ -52,13 +52,13 @@ struct FileFallbackView: View {
                 )
                 Text(target.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .multilineTextAlignment(.center)
                     .textSelection(.enabled)
                 if let sizeText {
                     Text(sizeText)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Text(
                     isLocked
@@ -66,7 +66,7 @@ struct FileFallbackView: View {
                         : "暂时无法打开此类文件，你可以使用其他应用打开并预览。"
                 )
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, OneDayMetrics.spacingL)
                 if !isLocked {
@@ -98,7 +98,7 @@ struct FileFallbackView: View {
                 if case .downloading(let received, let expected)
                     = fileState {
                     ProgressView()
-                        .tint(.white)
+                        .tint(DesignTokens.onAccent)
                     Text(
                         expected > 0
                             ? "下载中 \(FileSizeText.compact(received)) / \(FileSizeText.compact(expected))"
@@ -111,10 +111,10 @@ struct FileFallbackView: View {
                 }
             }
             .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(DesignTokens.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 47)
-            .background(Palette.primaryFill, in: Capsule())
+            .background(DesignTokens.accent, in: Capsule())
         }
         .buttonStyle(.odPressable)
         .disabled(

@@ -50,24 +50,24 @@ struct ModelListRow: View {
                             ? .system(.callout, design: .monospaced)
                             : .body
                     )
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(titleLineLimit)
                 if let subline {
                     Text(subline)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             if let currentTag {
                 Text(currentTag)
                     .font(.footnote)
-                    .foregroundStyle(Palette.successText)
+                    .foregroundStyle(DesignTokens.successText)
             }
             if isCurrent {
                 Image(systemName: "checkmark")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
             }
         }
         .contentShape(Rectangle())

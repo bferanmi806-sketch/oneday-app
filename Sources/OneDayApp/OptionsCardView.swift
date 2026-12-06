@@ -26,12 +26,12 @@ struct OptionsCardView: View {
                         HStack(spacing: OneDayMetrics.spacingS) {
                             Text(option.label)
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Palette.primary.opacity(0.85))
+                                .font(DesignTokens.captionText.weight(.semibold))
+                                .foregroundStyle(DesignTokens.accent.opacity(0.85))
                         }
                         .frame(minHeight: OneDayMetrics.minTapTarget)
                         .padding(.horizontal, OneDayMetrics.spacingSM)
@@ -40,14 +40,14 @@ struct OptionsCardView: View {
                                 cornerRadius: OneDayMetrics.radiusCard,
                                 style: .continuous
                             )
-                            .fill(Palette.surface)
+                            .fill(DesignTokens.pageBackground)
                         )
                         .overlay {
                             RoundedRectangle(
                                 cornerRadius: OneDayMetrics.radiusCard,
                                 style: .continuous
                             )
-                            .strokeBorder(Palette.separator.opacity(0.6), lineWidth: 0.5)
+                            .strokeBorder(DesignTokens.separator.opacity(0.6), lineWidth: 0.5)
                         }
                     }
                     .buttonStyle(.plain)
@@ -57,17 +57,17 @@ struct OptionsCardView: View {
             HStack(spacing: OneDayMetrics.spacingXS) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.footnote)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 Text("已选：\(label)")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             .frame(minHeight: OneDayMetrics.minTapTarget, alignment: .leading)
         case .expired:
             Text(options.map(\.label).joined(separator: " · "))
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .opacity(0.55)
                 .lineLimit(1)
                 .frame(minHeight: OneDayMetrics.minTapTarget, alignment: .leading)

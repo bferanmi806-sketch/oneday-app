@@ -29,7 +29,7 @@ struct LocalModelsManagerView: View {
         List {
             SettingsHeroCard(
                 symbol: "cpu.fill",
-                tint: Palette.tintLavenderInk,
+                tint: DesignTokens.systemPurple,
                 title: "本地模型",
                 subtitle: "本机模型、GGUF 搜索与显存管理。",
                 statusText: status.map { $0.serverRunning == true ? "推理运行中" : "已停止" },
@@ -40,18 +40,18 @@ struct LocalModelsManagerView: View {
                 Section {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if let feedbackText {
                 Section {
                     Label(feedbackText, systemImage: "checkmark.circle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             NavigationLink {
@@ -60,7 +60,7 @@ struct LocalModelsManagerView: View {
                     .navigationTitle("推理服务")
                     .navigationBarTitleDisplayMode(.inline)
             } label: {
-                Label("推理服务", systemImage: "cpu").foregroundStyle(Palette.ink)
+                Label("推理服务", systemImage: "cpu").foregroundStyle(DesignTokens.primaryText)
             }
             if !jobs.isEmpty {
                 jobsSection
@@ -74,7 +74,7 @@ struct LocalModelsManagerView: View {
                 .settingsListLayout()
                 .navigationTitle("模型目录")
             } label: {
-                Label("查找模型", systemImage: "magnifyingglass").foregroundStyle(Palette.ink)
+                Label("查找模型", systemImage: "magnifyingglass").foregroundStyle(DesignTokens.primaryText)
             }
         }
         .settingsListLayout()
@@ -90,20 +90,20 @@ struct LocalModelsManagerView: View {
                     } else if repoFiles.isEmpty {
                         Text("未找到可下载的 GGUF 文件。")
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } else {
                         ForEach(repoFiles) { file in
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(file.filename)
                                         .font(.footnote.monospaced())
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     HStack(spacing: 8) {
                                         if let q = file.quantization, !q.isEmpty {
-                                            Text(q).font(.caption2.monospaced()).foregroundStyle(Palette.primary)
+                                            Text(q).font(.caption2.monospaced()).foregroundStyle(DesignTokens.accent)
                                         }
                                         if let sz = file.sizeBytes {
-                                            Text(formatBytes(sz)).font(.caption2.monospaced()).foregroundStyle(Palette.inkSecondary)
+                                            Text(formatBytes(sz)).font(.caption2.monospaced()).foregroundStyle(DesignTokens.secondaryText)
                                         }
                                     }
                                 }
@@ -202,7 +202,7 @@ struct LocalModelsManagerView: View {
         } header: {
             SettingsSectionHeader("宿主机硬件与推理引擎")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private var installedModelsSection: some View {
@@ -213,31 +213,31 @@ struct LocalModelsManagerView: View {
                     ProgressView()
                     Text("正在扫描本地模型…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if models.isEmpty {
                 Text("宿主机暂未下载本地 GGUF 模型，可从下方推荐目录一键拉取。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(models) { item in
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(
                             symbol: item.isActive ? "bolt.circle.fill" : "cube.box.fill",
-                            color: item.isActive ? Palette.tintGreenInk : Palette.tintSkyInk
+                            color: item.isActive ? DesignTokens.success : DesignTokens.accent
                         )
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(item.name)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if item.isActive {
                                     SettingsStatusPill(text: "运行中", tone: .healthy)
                                 }
                             }
                             Text("\(formatBytes(item.sizeBytes))\(item.quant.map { " · \($0)" } ?? "")")
                                 .font(.caption.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         if !item.isActive {
@@ -259,7 +259,7 @@ struct LocalModelsManagerView: View {
         } header: {
             SettingsSectionHeader("已下载本地模型（左滑删除）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private var catalogSection: some View {
@@ -267,19 +267,19 @@ struct LocalModelsManagerView: View {
             if catalog.isEmpty {
                 Text("暂无可下载目录项。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(catalog) { entry in
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(
                             symbol: "arrow.down.circle.fill",
-                            color: entry.fits ? Palette.tintGreenInk : Palette.tintOrangeInk
+                            color: entry.fits ? DesignTokens.success : DesignTokens.warning
                         )
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(entry.name)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if !entry.fits {
                                     SettingsStatusPill(text: "显存偏紧", tone: .warning)
                                 }
@@ -287,13 +287,13 @@ struct LocalModelsManagerView: View {
                             if !entry.summary.isEmpty {
                                 Text(entry.summary)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(2)
                             }
                             if let size = entry.sizeLabel, !size.isEmpty {
                                 Text(size)
                                     .font(.caption2.monospaced())
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         Spacer()
@@ -313,7 +313,7 @@ struct LocalModelsManagerView: View {
         } header: {
             SettingsSectionHeader("推荐模型目录")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private var jobsSection: some View {
@@ -323,16 +323,16 @@ struct LocalModelsManagerView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(job.label ?? job.id)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         HStack(spacing: 8) {
                             Text(job.status)
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             if let p = job.progress {
                                 Text("\(Int(p * 100))%")
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                         }
                         if let p = job.progress {
@@ -354,7 +354,7 @@ struct LocalModelsManagerView: View {
         } header: {
             SettingsSectionHeader("后台下载与安装任务")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private var searchSection: some View {
@@ -380,24 +380,24 @@ struct LocalModelsManagerView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(hit.repo)
                                 .font(.callout.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if let dl = hit.downloads {
                                 Text("下载量 \(dl)")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                 }
             }
         } header: {
             SettingsSectionHeader("在线检索 GGUF 模型")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func loadAll() async {

@@ -18,8 +18,8 @@ struct LinkPreviewCardView: View {
 
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Palette.inkMuted)
+                    .font(DesignTokens.listRowDetail.weight(.medium))
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }

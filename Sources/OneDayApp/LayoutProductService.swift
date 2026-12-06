@@ -302,7 +302,7 @@ final class LayoutProductService: @unchecked Sendable {
                 // 串的根由。量测不读色、零影响
                 textColor: Self.dynamicColor(foreground),
                 dimmedColor: Self.dynamicColor(
-                    Palette.inkSecondaryOnFill
+                    DesignTokens.secondaryText
                 )
             )
         }
@@ -318,7 +318,7 @@ final class LayoutProductService: @unchecked Sendable {
                         InlineRunBuilder.plainRuns(renderedText)
                     )
                 )],
-                foreground: Palette.userBubbleText
+                foreground: DesignTokens.userBubbleText
             )
             works.append(SegmentWork(
                 index: 0, kind: .plain,
@@ -336,7 +336,7 @@ final class LayoutProductService: @unchecked Sendable {
                         index: index, kind: .prose,
                         attributed: assemble(
                             MarkdownText.proseParagraphs(paragraphs),
-                            foreground: Palette.bodyInk
+                            foreground: DesignTokens.primaryText
                         ),
                         measureWidth: width
                     ))
@@ -350,8 +350,8 @@ final class LayoutProductService: @unchecked Sendable {
                         index: index, kind: .quote,
                         attributed: assemble(
                             MarkdownText.quoteParagraphs(lines),
-                            foreground: Palette
-                                .inkSecondaryOnFill
+                            foreground: DesignTokens
+                                .secondaryText
                         ),
                         measureWidth: quoteWidth
                     ))

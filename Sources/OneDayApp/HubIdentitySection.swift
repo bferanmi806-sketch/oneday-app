@@ -37,13 +37,13 @@ struct HubIdentitySection: View {
                                 Text(fields["name"] ?? store.displayName).font(.title2.bold())
                                 if let intro = fields["vibe"] ?? fields["character"] ?? presentation.introParagraphs.first {
                                     Text(MemoryEntryPresentation.cleanedPlainText(intro))
-                                        .font(.footnote).foregroundStyle(Palette.inkSecondary).lineLimit(3)
+                                        .font(.footnote).foregroundStyle(DesignTokens.secondaryText).lineLimit(3)
                                 }
                             }
                             Spacer()
                             if let emoji = fields["emoji"] {
                                 Text(emoji).font(.title3).frame(width: 44, height: 44)
-                                    .background(Palette.bubbleFill, in: Circle())
+                                    .background(DesignTokens.cardSurface, in: Circle())
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
@@ -53,9 +53,9 @@ struct HubIdentitySection: View {
                     .padding(.top, OneDayMetrics.spacingS)
                     if let style = fields["vibe"] ?? presentation.styleParagraphs.first {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("风格").font(.caption).foregroundStyle(Palette.inkSecondary)
+                            Text("风格").font(.caption).foregroundStyle(DesignTokens.secondaryText)
                             Text(MemoryEntryPresentation.cleanedPlainText(style))
-                                .font(.body).foregroundStyle(Palette.ink).lineLimit(4)
+                                .font(.body).foregroundStyle(DesignTokens.primaryText).lineLimit(4)
                         }.padding(.horizontal, OneDayMetrics.hubGutter).padding(.top, 10)
                     }
                     editRow
@@ -91,10 +91,10 @@ struct HubIdentitySection: View {
             // §500：编辑钮字 17 semibold → 15 semi-
             // bold（量测实测参照 ≈15 semibold）
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .frame(maxWidth: .infinity)
             .frame(height: 36)
-            .background(Palette.fillSecondary, in: Capsule())
+            .background(DesignTokens.cardSurface, in: Capsule())
         }
         .buttonStyle(.odPressable)
         .padding(.horizontal, OneDayMetrics.hubGutter)
@@ -145,21 +145,21 @@ struct HubIdentitySection: View {
             Text(title)
                 .font(.title)
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
             Text(subtitle)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(DesignTokens.onAccent.opacity(0.85))
             Spacer()
             HStack(alignment: .bottom) {
                 if let date {
                     Text(Self.cardDate(date))
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                 }
                 Spacer()
                 Image(systemName: glyph)
                     .font(.system(size: FrameworkIcon.identityGlyphSize, weight: .regular))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(DesignTokens.onAccent.opacity(0.5))
                     .accessibilityHidden(true)
             }
         }
@@ -190,7 +190,7 @@ struct HubIdentitySection: View {
                     cornerRadius: OneDayMetrics.containerCorner,
                     style: .continuous
                 )
-                .fill(Color.black.opacity(0.40))
+                .fill(DesignTokens.scrimBlack.opacity(0.40))
             }
         )
     }
@@ -255,12 +255,12 @@ struct HubSoulDetailView: View {
         ScrollView {
             MarkdownText(store.soulDocument?.content ?? "")
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(OneDayMetrics.pageGutter)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .toolbar(.visible, for: .navigationBar)
         .navigationTitle("SOUL.md")
         .navigationBarTitleDisplayMode(.inline)

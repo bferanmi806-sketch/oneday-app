@@ -62,13 +62,13 @@ struct GoalEditView: View {
                     if let error = saveError ?? store.notes[goalID] {
                         Text(error)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("编辑目标")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -147,18 +147,18 @@ struct GoalDelegateView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("这会在「\(goal.title)」下添加一项待办。保存后可在任务详情中选择「交给 AI」，执行过程和结果会回到这项待办。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         if let submitError {
                             Text(submitError)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                         }
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("安排一件事")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -237,7 +237,7 @@ struct GoalReflectionForm: View {
                     }
                 }
                 if let error = store.notes[goalID] {
-                    Text(error).foregroundStyle(Palette.danger)
+                    Text(error).foregroundStyle(DesignTokens.danger)
                 }
             }
             .disabled(saving)
@@ -287,7 +287,7 @@ struct GoalQuickAddView: View {
                         .onSubmit(save)
                         .onChange(of: title) { key = UUID().uuidString }
                 }
-                if let error { Text(error).foregroundStyle(Palette.danger) }
+                if let error { Text(error).foregroundStyle(DesignTokens.danger) }
             }
             .disabled(saving)
             .navigationTitle("添加待办")

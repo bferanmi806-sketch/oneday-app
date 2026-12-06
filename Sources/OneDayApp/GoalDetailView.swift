@@ -125,7 +125,7 @@ struct GoalDetailView: View {
                     } header: {
                         SettingsSectionHeader("目标跟进")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     entriesSection(goal)
                     delegationSection(goal)
                     briefingSection(goal)
@@ -136,7 +136,7 @@ struct GoalDetailView: View {
                 .listStyle(.insetGrouped)
                 .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
                 .scrollContentBackground(.hidden)
-                .background(Palette.settingsBG)
+                .background(DesignTokens.pageBackground)
                 .refreshable {
                     await store.load(appState: appState)
                     await store.loadDetail(
@@ -160,7 +160,7 @@ struct GoalDetailView: View {
                     description: Text("这个目标可能已被删除，返回列表刷新看看。")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Palette.settingsBG)
+                .background(DesignTokens.pageBackground)
             }
         }
         .fullScreenCover(item: $gallery) { session in
@@ -217,25 +217,25 @@ struct GoalDetailView: View {
                     ProgressRingReveal(progress: completionProgress(goal), size: 64)
                     Text("完成度")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                     Text(goal.title)
                         .font(.detailTitle)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                     HStack(spacing: OneDayMetrics.spacingS) {
                         GoalStatusChip(goal: goal)
                         if goal.source == .chat {
                             Text("对话创建")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         if let category = goal.category
                             ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
                             Label(category.title + (goal.category == nil ? " · 建议" : ""),
                                   systemImage: category.symbolName)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if !goal.note.isEmpty {
@@ -252,11 +252,11 @@ struct GoalDetailView: View {
                 } label: {
                     Label("所属目标：\(parent.title)", systemImage: "arrow.turn.up.left")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     /// 完成度（只读派生）：有子目标＝已完成／总数；无子目标＝已完成 1.0／未完成 0.0。
@@ -308,23 +308,23 @@ struct GoalDetailView: View {
                             .frame(width: 8, height: 8)
                         Text(activity.state.title)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if !activity.label.isEmpty {
                             Text(activity.label)
                                 .font(.body)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if let focus = activity.focusTask,
                        !focus.title.isEmpty {
                         Text("眼下这件：《\(focus.title)》")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if let note = activity.note {
                         Text(note)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if store.isKanbanBacked && goal.status == .active {
                         kanbanActionStrip(goal)
@@ -335,7 +335,7 @@ struct GoalDetailView: View {
             } header: {
                 SettingsSectionHeader("活动")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 
@@ -418,17 +418,17 @@ struct GoalDetailView: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .regular))
+                    .font(DesignTokens.meta)
                 Text(L10n.string(title))
                     .font(.footnote.weight(.medium))
             }
-            .foregroundStyle(isDestructive ? Palette.danger : Palette.ink)
+            .foregroundStyle(isDestructive ? DesignTokens.danger : DesignTokens.primaryText)
             .padding(.horizontal, 12)
             .frame(minHeight: 34)
             .background(
                 isDestructive
-                    ? Palette.danger.opacity(0.08)
-                    : Palette.ink.opacity(0.05),
+                    ? DesignTokens.danger.opacity(0.08)
+                    : DesignTokens.primaryText.opacity(0.05),
                 in: Capsule()
             )
             .frame(minHeight: OneDayMetrics.minTapTarget)
@@ -449,35 +449,35 @@ struct GoalDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(latest.title)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.leading)
                         Text(BriefingPresentation.summary(of: latest.body))
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         Text(briefingDateLine(latest))
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, 4)
                 }
             } else if detailLoaded {
                 Text("还没有简报。每周一早上，系统会按这个目标这周的进展、任务和监测变化写一封；没有进展的那周不会硬凑。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     ProgressView()
                     Text("正在读取简报…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         } header: {
             SettingsSectionHeader("简报")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func briefingDateLine(_ briefing: BridgeBriefing) -> String {
@@ -512,7 +512,7 @@ struct GoalDetailView: View {
             } label: {
                 Label("安排一件事", systemImage: "plus.circle")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
             .disabled(acting)
@@ -524,7 +524,7 @@ struct GoalDetailView: View {
                     HStack {
                         Label("进展对话", systemImage: "bubble.left.and.text.bubble.right")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         DisclosureChevron(font: .footnote.weight(.semibold))
                     }
@@ -536,9 +536,9 @@ struct GoalDetailView: View {
         } footer: {
             Text("把这个目标下的一件事放上任务板交给智能体办，并和这个目标关联起来；开始、办完或失败，都会记进这个目标的进展对话，进展里也会留一条。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     // MARK: 关联
@@ -607,7 +607,7 @@ struct GoalDetailView: View {
             } header: {
                 SettingsSectionHeader("关联")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 
@@ -617,17 +617,17 @@ struct GoalDetailView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: symbol)
                 .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .padding(.vertical, 2)
@@ -662,12 +662,12 @@ struct GoalDetailView: View {
                     ProgressView()
                     Text("正在读取进展…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if entries.isEmpty {
                 Text("还没有进展记录。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(entries.reversed()) { entry in
                     entryRow(entry)
@@ -676,7 +676,7 @@ struct GoalDetailView: View {
         } header: {
             SettingsSectionHeader("进展")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func entryRow(_ entry: BridgeGoalEntry) -> some View {
@@ -686,7 +686,7 @@ struct GoalDetailView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(
                         entry.source == .user
-                            ? Palette.primary : Palette.inkSecondary
+                            ? DesignTokens.accent : DesignTokens.secondaryText
                     )
                 if entry.createdAt > 0 {
                     Text(
@@ -696,13 +696,13 @@ struct GoalDetailView: View {
                         )
                     )
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             if let entryTitle = entry.title, !entryTitle.isEmpty {
                 Text(entryTitle)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             ArticleBody(entry.body) { gallery = $0 }
         }
@@ -760,7 +760,7 @@ struct GoalDetailView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(child.title)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.bodyInk)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .multilineTextAlignment(.leading)
                             let summary = GoalBoard.summary(
                                 for: child,
@@ -769,7 +769,7 @@ struct GoalDetailView: View {
                             if !summary.isEmpty {
                                 Text(summary)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                                     .multilineTextAlignment(.leading)
                             }
@@ -780,12 +780,12 @@ struct GoalDetailView: View {
                                     systemImage: handoff.pendingApprovals.isEmpty ? "ellipsis" : "checkmark.shield"
                                 )
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(handoff.pendingApprovals.isEmpty ? Palette.primary : Palette.warning)
+                                .foregroundStyle(handoff.pendingApprovals.isEmpty ? DesignTokens.accent : DesignTokens.warning)
                             } else if store.organizer.records[child.id]?.isAssistantTask == true,
                                       store.kanbanTask(id: child.id)?.status == "running" {
                                 Label("AI 正在处理", systemImage: "ellipsis")
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                         }
                     }
@@ -828,14 +828,14 @@ struct GoalDetailView: View {
                 if let subgoalError {
                     Text(subgoalError)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 Text("完成子目标后，可以在这里回顾整个目标。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     // MARK: 状态与危险动作
@@ -855,7 +855,7 @@ struct GoalDetailView: View {
                     Spacer()
                     Text(goal.status == .completed ? "重新打开" : "标为完成")
                         .font(.rowTitleL.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -869,7 +869,7 @@ struct GoalDetailView: View {
                     Spacer()
                     Text("删除目标")
                         .font(.rowTitleL.weight(.medium))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -879,9 +879,9 @@ struct GoalDetailView: View {
             if let note = store.notes[goalID] {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 }

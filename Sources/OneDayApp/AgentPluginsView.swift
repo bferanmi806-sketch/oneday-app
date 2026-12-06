@@ -55,7 +55,7 @@ struct AgentPluginsView: View {
         List {
             SettingsHeroCard(
                 symbol: "shippingbox",
-                tint: Palette.tintLavenderInk,
+                tint: DesignTokens.systemPurple,
                 title: "插件",
                 subtitle: "扩展能力，启停立即生效。",
                 statusText: installed.isEmpty ? nil : "已装 \(installed.count)",
@@ -68,7 +68,7 @@ struct AgentPluginsView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -79,7 +79,7 @@ struct AgentPluginsView: View {
                         ProgressView()
                         Text("正在读取插件市场…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .listRowBackground(Color.clear)
@@ -87,9 +87,9 @@ struct AgentPluginsView: View {
                 Section {
                     InlineError(errorMessage)
                     Button("重试") { Task { await load() } }
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else {
                 switch activeTab {
                 case .installed:
@@ -131,12 +131,12 @@ struct AgentPluginsView: View {
                 .init(
                     title: "可更新",
                     value: "\(updateCount)",
-                    valueColor: updateCount > 0 ? Palette.primary : nil
+                    valueColor: updateCount > 0 ? DesignTokens.accent : nil
                 ),
                 .init(title: "精选", value: "\(catalog.filter { !$0.installed }.count)"),
             ])
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -177,13 +177,13 @@ struct AgentPluginsView: View {
                 } label: {
                     Text(label)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(Palette.fillTertiary)
+                                    .fill(DesignTokens.cardSurface)
                                     .matchedGeometryEffect(id: "pluginTabPill", in: tabNamespace)
                             }
                         }
@@ -194,7 +194,7 @@ struct AgentPluginsView: View {
             }
         }
         .padding(4)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 
     private var installedControlsSection: some View {
@@ -210,10 +210,10 @@ struct AgentPluginsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("自动更新")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("无风险变更时后台更新已装插件")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
@@ -227,7 +227,7 @@ struct AgentPluginsView: View {
                         SettingsRowIcon(symbol: "arrow.down.circle")
                         Text(isUpdatingAll ? "正在更新…" : "更新全部可更新插件")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                         if isUpdatingAll { ProgressView().controlSize(.small) }
                     }
@@ -236,7 +236,7 @@ struct AgentPluginsView: View {
                 .disabled(isUpdatingAll)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -258,11 +258,11 @@ struct AgentPluginsView: View {
                 } else {
                     Text("没有匹配的已装插件。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             Section {
@@ -272,7 +272,7 @@ struct AgentPluginsView: View {
             } header: {
                 SettingsSectionHeader("已安装")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -283,10 +283,10 @@ struct AgentPluginsView: View {
             Section {
                 Text(trimmedQuery.isEmpty ? "精选目录暂时为空。" : "没有匹配的精选插件。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             Section {
@@ -296,7 +296,7 @@ struct AgentPluginsView: View {
             } header: {
                 SettingsSectionHeader("可安装")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -309,26 +309,26 @@ struct AgentPluginsView: View {
                 HStack(spacing: 6) {
                     Text(plugin.name)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     if let version = plugin.version, !version.isEmpty {
                         Text(version)
                             .font(.caption2.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Palette.fillTertiary, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                     }
                     if !plugin.enabled {
                         Text("已停用")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 if let desc = plugin.description, !desc.isEmpty {
                     Text(desc)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -341,10 +341,10 @@ struct AgentPluginsView: View {
                         Task { await updatePlugin(plugin) }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Palette.primaryTint, in: Capsule())
+                    .background(DesignTokens.cardSurface, in: Capsule())
                     .buttonStyle(.plain)
                 }
                 Toggle("", isOn: Binding(
@@ -372,12 +372,12 @@ struct AgentPluginsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title ?? entry.name)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let desc = entry.description, !desc.isEmpty {
                     Text(desc)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -389,10 +389,10 @@ struct AgentPluginsView: View {
                     Task { await installCatalog(entry) }
                 }
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(Palette.primaryTint, in: Capsule())
+                .background(DesignTokens.cardSurface, in: Capsule())
                 .buttonStyle(.plain)
             }
         }
@@ -580,7 +580,7 @@ private struct InstallCustomPluginSheet: View {
                         .textInputAutocapitalization(.never)
                     Text("支持 Hermes 官方目录名、GitHub 仓库路径（如 owner/repo）或 Git URL。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .settingsFormLayout()

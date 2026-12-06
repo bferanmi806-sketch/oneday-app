@@ -84,7 +84,7 @@ struct AttachmentPanelView: View {
             librarySection
             actionRows
                 .padding(.horizontal, OneDayMetrics.spacingSM)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
             if let confirmTitle = AttachmentPanel.addSelectedTitle(
                 count: selectedIDs.count
             ) {
@@ -126,11 +126,11 @@ struct AttachmentPanelView: View {
             HStack {
                 Text("资源库")
                     .font(.headline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Button("查看全部") { onViewAll() }
                     .font(.body)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: OneDayMetrics.spacingS) {
@@ -173,13 +173,13 @@ struct AttachmentPanelView: View {
         } label: {
             Image(systemName: "camera")
                 .font(.system(size: FrameworkIcon.attachmentGlyphSize, weight: .regular))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: AttachmentPanel.Layout.cellSize,
                     height: AttachmentPanel.Layout.cellSize
                 )
                 .background(
-                    Palette.bubbleFill,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusCard
                     )
@@ -211,7 +211,7 @@ struct AttachmentPanelView: View {
                             .resizable()
                             .scaledToFill()
                     } else {
-                        Palette.bubbleFill
+                        DesignTokens.cardSurface
                     }
                 }
                 .frame(
@@ -227,7 +227,7 @@ struct AttachmentPanelView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: FrameworkIcon.tabGlyphSize, weight: .semibold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Palette.primary)
+                        .foregroundStyle(DesignTokens.highlightWhite, DesignTokens.accent)
                         .padding(OneDayMetrics.spacingXS)
                         .shadow(radius: 2)
                 }
@@ -245,7 +245,7 @@ struct AttachmentPanelView: View {
 
     /// 「添加 N 个附件」确认按钮（§461）：§152 确认
     /// 行的同一动作挪到面板底部、改整宽大按钮——
-    /// 饱和蓝底（Palette.primarySaturated）＋白字，
+    /// 饱和蓝底（DesignTokens.accent）＋白字，
     /// 标题带实时已选计数；点之按条内呈现序批量入
     /// 条（Core 收口，与旧行接线逐字相同）
     private func confirmButton(title: String) -> some View {
@@ -258,13 +258,13 @@ struct AttachmentPanelView: View {
         } label: {
             Text(title)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(
                     height: AttachmentPanel.Layout.confirmButtonHeight
                 )
                 .background(
-                    Palette.primarySaturated,
+                    DesignTokens.accent,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusPreview
                     )
@@ -286,7 +286,7 @@ struct AttachmentPanelView: View {
                 onAddFile()
             }
             Divider()
-                .overlay(Palette.separator)
+                .overlay(DesignTokens.separator)
             actionRow(icon: "play.circle", title: "添加视频") {
                 onAddVideo()
             }
@@ -301,11 +301,11 @@ struct AttachmentPanelView: View {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: icon)
                     .font(.system(size: FrameworkIcon.rowGlyphSize, weight: .regular))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(width: 28)
                 Text(title)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
             }
             .frame(minHeight: AttachmentPanel.Layout.rowHeight)
@@ -467,7 +467,7 @@ struct AttachmentPanelOverlay: View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 if inHierarchy {
-                    Color.black
+                    DesignTokens.scrimBlack
                         .opacity(0.23 * progress)
                         .ignoresSafeArea()
                         .onTapGesture { isPresented = false }
@@ -529,7 +529,7 @@ struct AttachmentPanelOverlay: View {
             )
         )
         .shadow(
-            color: .black.opacity(0.15 * progress),
+            color: DesignTokens.scrimBlack.opacity(0.15 * progress),
             radius: 16, x: 0, y: -4
         )
         .accessibilityAddTraits(.isModal)

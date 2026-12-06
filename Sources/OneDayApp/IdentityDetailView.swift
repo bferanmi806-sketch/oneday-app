@@ -51,7 +51,7 @@ struct IdentityDetailView: View {
                 AgentPresenceAvatar(diameter: 52, motion: .idle).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(appState.agentDisplayName).font(.headline)
-                    Text(detailStyleLabel).font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                    Text(detailStyleLabel).font(.subheadline).foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer()
                 SettingsStatusPill(text: appState.connectionStatus.phaseWord, tone: statusTone)
@@ -59,7 +59,7 @@ struct IdentityDetailView: View {
             .padding(.vertical, 12)
             .accessibilityElement(children: .combine)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -82,7 +82,7 @@ struct IdentityDetailView: View {
         } header: {
             SettingsSectionHeader(L10n.string("资料"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -99,7 +99,7 @@ struct IdentityDetailView: View {
                 SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
@@ -118,7 +118,7 @@ struct IdentityDetailView: View {
                     SettingsRowIcon(symbol: "server.rack")
                     Text("服务器")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     SettingsStatusPill(text: serverStatusText, tone: statusTone)
                 }
@@ -134,7 +134,7 @@ struct IdentityDetailView: View {
                         SettingsRowIcon(symbol: "bubble.left.and.bubble.right")
                         Text("回到对话")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer(minLength: OneDayMetrics.spacingS)
                         DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
                     }
@@ -146,7 +146,7 @@ struct IdentityDetailView: View {
         } header: {
             SettingsSectionHeader("连接")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }

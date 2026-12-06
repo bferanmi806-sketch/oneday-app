@@ -234,15 +234,15 @@ struct ConversationMaintenanceView: View {
            ledgerArchivedSessions.isEmpty {
             Text("正在读取…")
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else if let error = store.loadError {
             Text(error)
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else if rows.isEmpty {
             Text(emptyText)
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else {
             ForEach(rows) { session in
                 selectableRow(session)
@@ -291,18 +291,18 @@ struct ConversationMaintenanceView: View {
             HStack(spacing: OneDayMetrics.rowInnerGap) {
                 Text(rowTitle(session))
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数
                     .a11yLineLimit(1, ax: 2)
                 if session.isPinned == true {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
             }
             Text(session.humanSubtitle(now: Date()))
                 .font(.meta)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 // 0.43.0（A11Y-D3）：AX 档放宽行数
                 .a11yLineLimit(1, ax: 2)
         }
@@ -330,11 +330,11 @@ struct ConversationMaintenanceView: View {
                 ) { _, line in
                     Text(line)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Text("没改成的项先按你改的样子显示，下次打开本页刷新名单时会自动再试。")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -346,7 +346,7 @@ struct ConversationMaintenanceView: View {
             Section {
                 Text(notice)
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -372,7 +372,7 @@ struct ConversationMaintenanceView: View {
             .font(.bodyText)
             Text("先预演看将删条数，确认后才会真删；真删不可恢复。")
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 
@@ -392,11 +392,11 @@ struct ConversationMaintenanceView: View {
                     HStack {
                         Text("清理空会话")
                             .font(.bodyText)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                         Spacer()
                         Text("\(emptyCount) 条")
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(DesignTokens.codeFootnote)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .contentShape(Rectangle())
                 }
@@ -404,7 +404,7 @@ struct ConversationMaintenanceView: View {
                 if let last = EmptyCleanupAuditStore.latestFinished {
                     Text("上次清理：\(last.plannedAt.prefix(10)) · 删除 \(last.deletedIDs.count) 条 · 核验消失 \(last.verifiedGoneIDs?.count ?? 0) 条")
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -419,7 +419,7 @@ struct ConversationMaintenanceView: View {
         HStack(spacing: OneDayMetrics.spacingM) {
             Text("已选 \(selection.count) 条")
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Spacer()
             if !selectedActiveIDs.isEmpty {
                 Button("归档") {
@@ -440,7 +440,7 @@ struct ConversationMaintenanceView: View {
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingS)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     // MARK: - 动作

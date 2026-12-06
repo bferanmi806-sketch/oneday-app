@@ -101,7 +101,7 @@ struct ImageViewerView: View {
             // ——卡面与页面同为 #FFFFFF 时白底图没有轮廓，
             // 真机读作「大面积留白」（见 Palette 注）
             (state.mode == .card
-                ? Palette.viewerBackdrop : Color.black)
+                ? DesignTokens.pageBackground : DesignTokens.scrimBlack)
                 .ignoresSafeArea()
             if state.hasContent {
                 // 全屏 pop 豁免：分页横滚与放大平移是
@@ -113,7 +113,7 @@ struct ImageViewerView: View {
                     .font(.callout)
                     .foregroundStyle(
                         state.mode == .card
-                            ? Palette.inkSecondary : Color.white
+                            ? DesignTokens.secondaryText : DesignTokens.highlightWhite
                     )
             }
             if state.chromeVisible {
@@ -286,7 +286,7 @@ struct ImageViewerView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: FrameworkIcon.actionGlyphSize, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(
                             width: ImageViewerSpec.closeButtonDiameter,
                             height: ImageViewerSpec.closeButtonDiameter
@@ -302,7 +302,7 @@ struct ImageViewerView: View {
                     } label: {
                         Image(systemName: "arrow.down.to.line")
                             .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(
                                 width: ImageViewerSpec.chromeButtonWidth,
                                 height: ImageViewerSpec.chromeCapsuleHeight
@@ -336,7 +336,7 @@ struct ImageViewerView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(
                                 width: ImageViewerSpec.chromeButtonWidth,
                                 height: ImageViewerSpec.chromeCapsuleHeight
@@ -674,7 +674,7 @@ private struct ImageViewerPage: View {
                         ProgressView()
                             .tint(
                                 mode == .card
-                                    ? Palette.inkSecondary : .white
+                                    ? DesignTokens.secondaryText : DesignTokens.highlightWhite
                             )
                     }
                 }
@@ -720,7 +720,7 @@ private struct ImageViewerPage: View {
             .padding(.top, OneDayMetrics.spacingXS)
         }
         .foregroundStyle(
-            mode == .card ? Palette.inkSecondary : Color.white
+            mode == .card ? DesignTokens.secondaryText : DesignTokens.highlightWhite
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -751,7 +751,7 @@ private struct ImageViewerPage: View {
             cardCornerRadius: mode == .card
                 ? ImageViewerSpec.cardCorner : 0,
             cardBackground: mode == .card
-                ? Palette.surface : .clear
+                ? DesignTokens.pageBackground : .clear
         )
     }
 

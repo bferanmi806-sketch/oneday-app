@@ -40,10 +40,10 @@ struct MoaView: View {
                         .font(.caption)
                         .foregroundStyle(
                             store.noteIsProblem
-                                ? Palette.danger : Palette.inkSecondary
+                                ? DesignTokens.danger : DesignTokens.secondaryText
                         )
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             content
@@ -99,29 +99,29 @@ struct MoaView: View {
                     ProgressView()
                     Text("正在读取会商预设…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .notLoggedIn:
             Section {
                 Text("登录已失效，重新连接服务器后这里会显示会商预设。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .failed(let message):
             Section {
                 InlineError(message)
                 Button("重试") { Task { await store.load(ops: ops) } }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .ready(let config):
             Section {
                 if config.presets.isEmpty {
                     Text("还没有预设。建一个：选几个参考模型，再选一个汇总模型。")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 ForEach(config.presetNames, id: \.self) { name in
                     if let preset = config.presets[name] {
@@ -155,16 +155,16 @@ struct MoaView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Text(name)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if config.defaultPreset == name {
                     Text("默认")
                         .font(.caption)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 if config.effectivePresetName == name {
                     Text("使用中")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if !preset.enabled {
                     Text("已停用")
@@ -176,7 +176,7 @@ struct MoaView: View {
             }
             Text("参考 \(preset.referenceModels.count) 个 · 汇总：\(preset.aggregator.model.isEmpty ? "未选" : preset.aggregator.model)")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .contentShape(Rectangle())
     }
@@ -238,7 +238,7 @@ struct MoaPresetEditor: View {
                     Section {
                         Text(problem)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
                 Section("预设") {
@@ -327,10 +327,10 @@ struct MoaPresetEditor: View {
         } label: {
             HStack {
                 Text("选模型")
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Text(slot.wrappedValue.model.isEmpty ? "未选" : slot.wrappedValue.model)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 DisclosureChevron(.upDown, font: .caption2)
             }

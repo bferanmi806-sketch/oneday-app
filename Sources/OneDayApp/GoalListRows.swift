@@ -19,16 +19,16 @@ struct UngroupedTaskRowView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: "checklist")
                 .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title)
                     .font(.body)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
@@ -40,7 +40,7 @@ struct UngroupedTaskRowView: View {
             } label: {
                 Text("归组")
                     .font(.body)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
             }
         }
         .padding(.vertical, OneDayMetrics.spacingSM)
@@ -67,7 +67,7 @@ struct UngroupedTasksView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("在对话里安排的、采纳点子时生成的任务，还没归到目标下。归组后，它的进展会记到那个目标里。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(.bottom, OneDayMetrics.spacingS)
                 VStack(spacing: 0) {
                     ForEach(store.ungroupedTasks, id: \.taskId) { row in
@@ -95,20 +95,20 @@ struct UngroupedTasksView: View {
                 if store.ungroupedTasks.isEmpty {
                     Text("暂时没有未归类的任务。")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.vertical, OneDayMetrics.spacingSM)
                 }
                 if let note = store.ungroupedNote {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .padding(.top, OneDayMetrics.spacingS)
                 }
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, OneDayMetrics.spacingM)
         }
-        .background(Palette.pageBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .navigationTitle("未归类任务")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -150,15 +150,15 @@ struct GoalCategoryRowsView: View {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: category.symbolName)
                             .font(.body)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(width: 24)
                         Text(category.title)
                             .font(.body)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         Image(systemName: "plus")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .contentShape(Rectangle())
                     .padding(.horizontal, OneDayMetrics.spacingSM)
@@ -186,14 +186,14 @@ struct GoalCategorySheetView: View {
                 ) {
                     Text("选一个类别，接下来在对话里把目标聊定。")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     GoalCategoryRowsView(onPick: onPick)
                 }
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXL)
             }
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("创建目标")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -260,25 +260,25 @@ struct GoalIntroView: View {
                     VStack(spacing: 10) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Palette.primarySaturated)
+                                .fill(DesignTokens.accent)
                                 .frame(width: 56, height: 56)
-                                .shadow(color: Palette.primarySaturated.opacity(0.22), radius: 10, y: 4)
+                                .shadow(color: DesignTokens.accent.opacity(0.22), radius: 10, y: 4)
 
                             Image(systemName: category.symbolName)
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(DesignTokens.sectionTitle.weight(.semibold))
+                                .foregroundStyle(DesignTokens.onAccent)
                         }
                         .padding(.top, 26)
                         .accessibilityHidden(true)
 
                         Text("创建\(category.title)目标")
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.center)
 
                         Text("通过一段轻松对话定下目标，后续由天天帮你持续追踪进度。")
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 12)
                     }
@@ -288,17 +288,17 @@ struct GoalIntroView: View {
                         ForEach(Array(featureRows.enumerated()), id: \.offset) { _, item in
                             HStack(alignment: .top, spacing: 14) {
                                 Image(systemName: item.symbol)
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundStyle(Palette.primary)
+                                    .font(DesignTokens.listRowTitle.weight(.medium))
+                                    .foregroundStyle(DesignTokens.accent)
                                     .frame(width: 24, height: 24)
                                     .padding(.top, 1)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.title)
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Text(item.detail)
                                         .font(.footnote)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -318,14 +318,14 @@ struct GoalIntroView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "bubble.left.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(DesignTokens.listRowDetail.weight(.semibold))
                         Text("开始吧")
                             .font(.headline)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(Palette.primarySaturated, in: Capsule())
+                    .background(DesignTokens.accent, in: Capsule())
                 }
                 .buttonStyle(.odPressable)
 
@@ -335,7 +335,7 @@ struct GoalIntroView: View {
                 } label: {
                     Text("暂不创建")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
@@ -345,7 +345,7 @@ struct GoalIntroView: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .background(Palette.surface.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .presentationDetents([.fraction(0.68), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
@@ -367,12 +367,12 @@ struct GoalGroupHeader: View {
     var body: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Circle()
-                .fill(completed ? Palette.inkMuted : Palette.success)
+                .fill(completed ? DesignTokens.tertiaryText : DesignTokens.success)
                 .frame(width: 8, height: 8)
             // 与行题 contentListTitle (20pt Semibold) 拉开层级：分组头用次色 15pt Semibold
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 }
@@ -394,7 +394,7 @@ struct GoalCheckBox: View {
                 } else {
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
-                        .foregroundStyle(done ? Palette.primary : Palette.inkSecondary)
+                        .foregroundStyle(done ? DesignTokens.accent : DesignTokens.secondaryText)
                 }
             }
             .padding(.top, 2)
@@ -424,9 +424,9 @@ func goalActivityDotColor(
     _ state: GoalActivityState
 ) -> Color {
     switch state {
-    case .running: return Palette.primary
-    case .blocked: return Palette.danger
-    case .waiting, .idle: return Palette.inkMuted
+    case .running: return DesignTokens.accent
+    case .blocked: return DesignTokens.danger
+    case .waiting, .idle: return DesignTokens.tertiaryText
     }
 }
 
@@ -457,26 +457,26 @@ struct GoalRowView: View {
                     Text(goal.title)
                         .font(.title3.weight(.semibold))
                         .strikethrough(goal.status == .completed)
-                        .foregroundStyle(goal.status == .completed ? Palette.inkSecondary : Palette.ink)
+                        .foregroundStyle(goal.status == .completed ? DesignTokens.secondaryText : DesignTokens.primaryText)
                         .multilineTextAlignment(.leading)
                     if let category = goal.category
                         ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
                         Text(category.title + (goal.category == nil ? " · 建议" : ""))
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Palette.fillQuaternary, in: Capsule())
+                            .background(DesignTokens.tertiaryBackground, in: Capsule())
                     }
                     if let activity = goal.activity, activity.linkedCount > 0 {
                         HStack(spacing: 6) {
                             Circle().fill(goalActivityDotColor(activity.state)).frame(width: 6, height: 6)
                             Text(activity.label.isEmpty ? activity.state.title : activity.label)
                         }
-                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                        .font(.footnote).foregroundStyle(DesignTokens.secondaryText)
                         if goal.status == .active, let task = activity.focusTask, !task.title.isEmpty, task.title != goal.title, task.title != summary {
                             Label(task.title, systemImage: "arrow.right").font(.subheadline)
-                                .foregroundStyle(Palette.ink).lineLimit(2)
+                                .foregroundStyle(DesignTokens.primaryText).lineLimit(2)
                         }
                     }
                     if !summary.isEmpty { ArticleBody(summary, summaryLines: 3) }
@@ -514,7 +514,7 @@ struct GoalRowView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .frame(
                         width: OneDayMetrics.minTapTarget,
                         height: OneDayMetrics.minTapTarget
@@ -551,7 +551,7 @@ struct GoalOrganizerView: View {
     var body: some View {
         List {
             if let error = layout.error {
-                Section { Text(error).foregroundStyle(Palette.danger) }
+                Section { Text(error).foregroundStyle(DesignTokens.danger) }
             }
             if !layout.ready && layout.error == nil {
                 ProgressView("正在读取清单…")
@@ -628,7 +628,7 @@ struct GoalOrganizerView: View {
                             Label(title(candidate), systemImage: candidate.folderName == nil ? "checklist" : "folder")
                         }
                     }
-                    if let error = layout.error { Text(error).foregroundStyle(Palette.danger) }
+                    if let error = layout.error { Text(error).foregroundStyle(DesignTokens.danger) }
                 }
                 .disabled(layout.busy)
                 .navigationTitle("移动到")

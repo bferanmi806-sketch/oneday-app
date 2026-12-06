@@ -171,7 +171,7 @@ struct ChatMentionPaletteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar
-            Divider().foregroundStyle(Palette.hairline)
+            Divider().foregroundStyle(DesignTokens.separator)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -179,7 +179,7 @@ struct ChatMentionPaletteView: View {
                         allMembersRow
                         if !filteredProfiles.isEmpty || isLoading {
                             Divider()
-                                .foregroundStyle(Palette.hairline)
+                                .foregroundStyle(DesignTokens.separator)
                                 .padding(.leading, 56)
                         }
                     }
@@ -190,7 +190,7 @@ struct ChatMentionPaletteView: View {
                                 .controlSize(.small)
                             Text("正在同步常驻专家分身…")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .padding(.horizontal, OneDayMetrics.spacingSM)
                         .padding(.vertical, 12)
@@ -201,7 +201,7 @@ struct ChatMentionPaletteView: View {
                             profileRow(profile)
                             if idx < filteredProfiles.count - 1 {
                                 Divider()
-                                    .foregroundStyle(Palette.hairline)
+                                    .foregroundStyle(DesignTokens.separator)
                                     .padding(.leading, 56)
                             }
                         }
@@ -214,14 +214,14 @@ struct ChatMentionPaletteView: View {
             .frame(maxHeight: 224)
         }
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.08), radius: 12, x: 0, y: 4)
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .padding(.bottom, OneDayMetrics.spacingS)
     }
@@ -230,12 +230,12 @@ struct ChatMentionPaletteView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text("召唤专家分身")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
 
             if !profiles.isEmpty {
                 Text("\(profiles.count) 位常驻")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
 
             Spacer(minLength: 0)
@@ -255,10 +255,10 @@ struct ChatMentionPaletteView: View {
                 Image(systemName: "person.3.fill")
                     .font(.callout.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(width: 32, height: 32)
                     .background(
-                        Palette.primary.opacity(0.14),
+                        DesignTokens.accent.opacity(0.14),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                     )
 
@@ -266,13 +266,13 @@ struct ChatMentionPaletteView: View {
                     HStack(spacing: 6) {
                         Text("@\(ChatMentionQuery.allMembersToken)")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("群策协同")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Palette.primary.opacity(0.12), in: Capsule())
+                            .background(DesignTokens.accent.opacity(0.12), in: Capsule())
                     }
                     Text(
                         profiles.isEmpty
@@ -280,7 +280,7 @@ struct ChatMentionPaletteView: View {
                             : "召集全部 \(profiles.count) 位常驻分身并行协同，汇总交付"
                     )
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 }
 
@@ -314,15 +314,15 @@ struct ChatMentionPaletteView: View {
                     HStack(spacing: 6) {
                         Text("@\(profile.name)")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         if profile.isDefault == true {
                             Text("默认档案")
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(Palette.successText)
+                                .foregroundStyle(DesignTokens.successText)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Palette.tintGreen, in: Capsule())
+                                .background(DesignTokens.cardSurface, in: Capsule())
                         }
                     }
 
@@ -330,17 +330,17 @@ struct ChatMentionPaletteView: View {
                         if let model = profile.model, !model.isEmpty {
                             Text(model)
                                 .font(.metaMonospaced)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         } else {
                             Text("跟随默认模型")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         if let provider = profile.provider, !provider.isEmpty {
                             Text("· \(provider)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -359,19 +359,19 @@ struct ChatMentionPaletteView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: "plus.circle.fill")
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 32, height: 32)
                 .background(
-                    Palette.fillPrimary,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
             VStack(alignment: .leading, spacing: 2) {
                 Text("未找到「@\(query)」分身")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("输入 /spawn 名字 可创建常驻分身")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             Spacer(minLength: 0)
         }
@@ -383,19 +383,19 @@ struct ChatMentionPaletteView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: "person.badge.plus")
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 32, height: 32)
                 .background(
-                    Palette.fillPrimary,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
             VStack(alignment: .leading, spacing: 2) {
                 Text("创建你的第一位专家分身")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("输入 /spawn 名字 创建，如代码架构师、深度研究员，创建后即可在此随时 @ 召唤")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -407,17 +407,17 @@ struct ChatMentionPaletteView: View {
     private static func visual(for name: String) -> (symbol: String, tint: Color) {
         let lower = name.lowercased()
         if lower.contains("code") || lower.contains("dev") || lower.contains("代码") || lower.contains("架构") {
-            return ("chevron.left.forwardslash.chevron.right", Palette.tintSkyInk)
+            return ("chevron.left.forwardslash.chevron.right", DesignTokens.accent)
         }
         if lower.contains("research") || lower.contains("研究") || lower.contains("分析") {
-            return ("magnifyingglass.circle.fill", Palette.tintLavenderInk)
+            return ("magnifyingglass.circle.fill", DesignTokens.systemPurple)
         }
         if lower.contains("ops") || lower.contains("运维") || lower.contains("安全") {
-            return ("shield.lefthalf.filled", Palette.tintOrangeInk)
+            return ("shield.lefthalf.filled", DesignTokens.warning)
         }
         if lower.contains("write") || lower.contains("写作") || lower.contains("内容") {
-            return ("pencil.and.outline", Palette.tintGreenInk)
+            return ("pencil.and.outline", DesignTokens.success)
         }
-        return ("sparkles", Palette.tintLavenderInk)
+        return ("sparkles", DesignTokens.systemPurple)
     }
 }

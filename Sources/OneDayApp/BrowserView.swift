@@ -45,7 +45,7 @@ struct BrowserFaceView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, OneDayMetrics.spacingM)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .task {
             if managesLoop {
                 await store.runVisibleLoop(appState: appState)
@@ -74,12 +74,12 @@ struct BrowserFaceView: View {
                 Circle()
                     .fill(
                         store.status?.isRunning == true
-                            ? Palette.success : Palette.inkMuted
+                            ? DesignTokens.success : DesignTokens.tertiaryText
                     )
                     .frame(width: 9, height: 9)
                 Text(store.hubState.statusLine)
                     .font(.headline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Button {
                     Task { await store.refreshStatus(appState: appState) }
@@ -98,7 +98,7 @@ struct BrowserFaceView: View {
                         .padding(-(OneDayMetrics.minTapTarget - 14) / 2)
                 }
                 .buttonStyle(.odPressable)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityLabel("刷新状态")
             }
             switch store.hubState {
@@ -106,29 +106,29 @@ struct BrowserFaceView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(status.pageTitleText)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     let meta = status.pageMetaText()
                     if !meta.isEmpty {
                         Text(meta)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                     if let creditsLine = status.creditsLine {
                         Text(creditsLine)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             case .notConfigured:
                 Text("还没在 Hermes 里配置云电脑：到「设置 → 云电脑与远程主机」里配置密钥。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             case .bridgeUnavailable:
                 Text("云电脑钥匙被拒：到「设置 → 云电脑与远程主机」里重新配置凭据。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             case .failed:
                 Button("重试") {
                     Task { await store.refreshStatus(appState: appState) }
@@ -141,7 +141,7 @@ struct BrowserFaceView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(OneDayMetrics.cardPadding)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner,
                         style: .continuous)
         )
@@ -156,7 +156,7 @@ struct BrowserFaceView: View {
                 if let captured = store.screenshot?.capturedAt {
                     Text("截于 \(BoxTimeText.hhmmss(captured))")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer()
                 if store.screenshotLoading || store.acting {
@@ -175,12 +175,12 @@ struct BrowserFaceView: View {
             if store.screenshotFailed, store.screenshot != nil {
                 Text("画面刷新失败，显示的是上一张截图。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
         .padding(OneDayMetrics.cardPadding)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner,
                         style: .continuous)
         )
@@ -191,7 +191,7 @@ struct BrowserFaceView: View {
         let aspect = store.screenshot?.aspect ?? 1.6
         ZStack {
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .fill(Palette.surface)
+                .fill(DesignTokens.pageBackground)
             if let data = store.screenshot?.imageData,
                let image = UIImage(data: data) {
                 GeometryReader { proxy in
@@ -216,20 +216,20 @@ struct BrowserFaceView: View {
                     ProgressView()
                     Text("正在取画面…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if store.screenshot != nil {
                 Text("画面数据无法显示，请刷新。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             } else if store.status?.isRunning == false {
                 VStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "moon.zzz")
                         .font(.system(size: FrameworkIcon.tabGlyphSize))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     Text("云电脑休眠中")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Button("唤醒并查看") {
                         Task {
                             await store.refreshScreenshot(
@@ -277,7 +277,7 @@ struct BrowserFaceView: View {
             if let note = store.actNote {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
     }

@@ -83,21 +83,21 @@ struct ChatLiveRunDockView: View {
                                 HStack(spacing: 4) {
                                     Image(systemName: done == latestTodoItems.count ? "checkmark.circle.fill" : "checklist")
                                         .font(.caption2)
-                                        .foregroundStyle(done == latestTodoItems.count ? Palette.success : Palette.primary)
+                                        .foregroundStyle(done == latestTodoItems.count ? DesignTokens.success : DesignTokens.accent)
                                     Text("清单 \(done)/\(latestTodoItems.count)")
                                         .font(.caption2.monospacedDigit().weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     if let activeTitle, !activeTitle.isEmpty {
                                         Text("· \(activeTitle)")
                                             .font(.caption2)
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                             .lineLimit(1)
                                             .frame(maxWidth: 140, alignment: .leading)
                                     }
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Palette.primaryTint, in: Capsule())
+                                .background(DesignTokens.cardSurface, in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .contentShape(Rectangle())
@@ -115,22 +115,22 @@ struct ChatLiveRunDockView: View {
                                     } else {
                                         Image(systemName: item.isFailed ? "xmark.circle.fill" : "checkmark.circle.fill")
                                             .font(.caption2)
-                                            .foregroundStyle(item.isFailed ? Palette.danger : Palette.success)
+                                            .foregroundStyle(item.isFailed ? DesignTokens.danger : DesignTokens.success)
                                     }
                                     Text(item.name)
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                         .lineLimit(1)
                                     Text(item.isRunning ? "执行中" : (item.isFailed ? "异常" : "已完成"))
                                         .font(.caption2)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Palette.pageBG, in: Capsule())
+                                .background(DesignTokens.pageBackground, in: Capsule())
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                                        .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -172,12 +172,12 @@ struct ChatLiveRunDockView: View {
 
             // 待发消息队列管理条（本轮完成后自动按序发送，或一键转为立即纠偏）
             if !queuedMessages.isEmpty {
-                Divider().overlay(Palette.hairline)
+                Divider().overlay(DesignTokens.separator)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Label("待发队列（\(queuedMessages.count) 条，本轮结束自动发送）", systemImage: "text.badge.plus")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         Button(showQueueList ? "收起" : "展开") {
                             withAnimation(
@@ -187,7 +187,7 @@ struct ChatLiveRunDockView: View {
                             ) { showQueueList.toggle() }
                         }
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .contentShape(Rectangle())
                         .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
@@ -196,13 +196,13 @@ struct ChatLiveRunDockView: View {
                             HStack(spacing: 6) {
                                 Text("\(idx + 1). \(msg)")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 if canSteer, let onPromoteQueuedToSteer {
                                     Button("立即插话") { onPromoteQueuedToSteer(idx) }
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                     .contentShape(Rectangle())
                                     .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                                 }
@@ -212,7 +212,7 @@ struct ChatLiveRunDockView: View {
                                     } label: {
                                         Image(systemName: "xmark.circle.fill")
                                             .font(.caption)
-                                            .foregroundStyle(Palette.inkMuted)
+                                            .foregroundStyle(DesignTokens.tertiaryText)
                                     }
                                     .accessibilityLabel(L10n.string("清除"))
                                     .buttonStyle(.plain)
@@ -222,7 +222,7 @@ struct ChatLiveRunDockView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
-                            .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                     }
                 }
@@ -231,7 +231,7 @@ struct ChatLiveRunDockView: View {
 
             // 展开的实时工具流（分身 / CLI / 云电脑原生卡片）
             if showToolStream && !interactiveCards.isEmpty {
-                Divider().overlay(Palette.hairline)
+                Divider().overlay(DesignTokens.separator)
                 ScrollView {
                     VStack(spacing: OneDayMetrics.spacingS) {
                         ForEach(interactiveCards) { card in
@@ -246,15 +246,15 @@ struct ChatLiveRunDockView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
                 .strokeBorder(
                     (pendingApproval != nil || pendingClarify != nil)
-                        ? Palette.warning.opacity(0.55)
-                        : Palette.hairline,
+                        ? DesignTokens.warning.opacity(0.55)
+                        : DesignTokens.separator,
                     lineWidth: 1
                 )
         )
@@ -296,15 +296,15 @@ struct ChatLiveRunDockView: View {
             if approvalSubmitting { ProgressView() }
         }
         .padding(OneDayMetrics.spacingM)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner))
     }
 
     private func approvalAction(_ title: LocalizedStringKey, primary: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.body.weight(.semibold))
-                .foregroundStyle(primary ? .white : Palette.ink)
+                .foregroundStyle(primary ? DesignTokens.highlightWhite : DesignTokens.primaryText)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(primary ? Palette.primary : Palette.bubbleFill, in: Capsule())
+                .background(primary ? DesignTokens.accent : DesignTokens.cardSurface, in: Capsule())
         }
         .buttonStyle(.odPressable)
     }
@@ -328,10 +328,10 @@ struct ChatLiveRunDockView: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.subheadline)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
             Text(prompt.statusText)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             ProgressView().controlSize(.mini)
@@ -340,7 +340,7 @@ struct ChatLiveRunDockView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.primaryTint,
+            DesignTokens.cardSurface,
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
     }
@@ -350,20 +350,20 @@ struct ChatLiveRunDockView: View {
         // P4：大点击选项 +「其他」；琥珀「你的回合」
         let primaryOptions = Array(clarify.options.prefix(3))
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.warning.opacity(0.35))
+            Divider().overlay(DesignTokens.warning.opacity(0.35))
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "hand.tap.fill")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.warning)
+                    .foregroundStyle(DesignTokens.warning)
                 Text(clarify.question)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             if !primaryOptions.isEmpty {
                 VStack(spacing: 8) {
@@ -373,17 +373,17 @@ struct ChatLiveRunDockView: View {
                         } label: {
                             Text(option)
                                 .font(.callout.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
                                 .background(
-                                    Palette.pageBG,
+                                    DesignTokens.pageBackground,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(Palette.warning.opacity(0.35), lineWidth: 1)
+                                        .strokeBorder(DesignTokens.warning.opacity(0.35), lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.odPressable)
@@ -398,24 +398,24 @@ struct ChatLiveRunDockView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(
-                        Palette.pageBG,
+                        DesignTokens.pageBackground,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 1)
+                            .strokeBorder(DesignTokens.separator, lineWidth: 1)
                     )
                     .submitLabel(.send)
                     .onSubmit { submitClarify(clarify) }
 
                 Button("发送") { submitClarify(clarify) }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.onPrimary)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(
                         clarifyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? Palette.inkMuted : Palette.primary,
+                            ? DesignTokens.tertiaryText : DesignTokens.accent,
                         in: Capsule()
                     )
                     .disabled(clarifyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -457,7 +457,7 @@ struct ChatLiveRunDockView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
-                Palette.pageBG,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: 9, style: .continuous
                 )

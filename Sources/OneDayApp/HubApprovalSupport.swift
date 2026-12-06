@@ -51,14 +51,14 @@ struct ApprovalRulesView: View {
                 if let note = store.rulesNote {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 if store.approvalRules.isEmpty {
                     Text(store.rulesLoaded
                         ? "暂无规则。在聊天里的待批卡上点「总是允许这一类」后，会在这里留下一条，可随时撤销。"
                         : "规则还没有拉到，下拉刷新后再看。")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 ForEach(store.approvalRules) { rule in
                     ruleRow(rule)
@@ -72,11 +72,11 @@ struct ApprovalRulesView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(rule.scopeLabel)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let createdAt = rule.createdAt {
                     Text("建立于 \(ApprovalTimeText.relative(createdAt))")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer()
@@ -119,7 +119,7 @@ struct ApprovalRulesSettingsView: View {
             Section {
                 Text("在聊天里的待批卡上点「总是允许这一类」，同类写入以后直接通过、不再逐条问；撤销一条，恢复逐条审批。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             stateSection
             ApprovalRulesView(store: store) { rule in
@@ -198,16 +198,16 @@ struct ApprovalRulesSettingsView: View {
                     size: FrameworkIcon.settingsGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: OneDayMetrics.iconSlot, alignment: .center)
                 .accessibilityHidden(true)
             Text(L10n.string(record.title))
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(writeApprovalValueWord(record))
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
         .contentShape(Rectangle())
@@ -253,26 +253,26 @@ struct ApprovalRulesSettingsView: View {
                     ProgressView()
                     Text("正在读取规则…")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         case .bridgeUnavailable:
             Section {
                 Text("审批通道还没接通，规则暂时看不到。接通后这里会显示已留下的规则。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         case .gateDisabled:
             Section {
                 Text("写入审批还没启用，现在没有规则可管。启用后，在聊天里点「总是允许这一类」就会在这里留下规则。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         case .failed(let message):
             Section {
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -558,7 +558,7 @@ struct ApprovalReviewContent: View {
             ForEach(detail.review.noteLabels, id: \.self) { label in
                 Label(label, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(Palette.warningText)
+                    .foregroundStyle(DesignTokens.warningText)
             }
             if detail.review.requestedOldString != nil {
                 Label(
@@ -566,7 +566,7 @@ struct ApprovalReviewContent: View {
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.footnote)
-                .foregroundStyle(Palette.warningText)
+                .foregroundStyle(DesignTokens.warningText)
             }
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 ForEach(structuredRows) { row in
@@ -576,11 +576,11 @@ struct ApprovalReviewContent: View {
                     ) {
                         Text(row.label)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(width: 64, alignment: .leading)
                         Text(row.value)
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -588,7 +588,7 @@ struct ApprovalReviewContent: View {
             }
             .padding(OneDayMetrics.spacingSM)
             .background(
-                Palette.fieldFill,
+                DesignTokens.fieldFill,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.fieldCorner,
                     style: .continuous
@@ -601,18 +601,18 @@ struct ApprovalReviewContent: View {
                     Text("记录编号：\(record.id)")
                     if !detail.review.displayDiff.isEmpty {
                         Text(detail.review.displayDiff)
-                            .font(.system(.caption, design: .monospaced))
+                            .font(DesignTokens.codeCaption)
                             .padding(.top, OneDayMetrics.spacingXS)
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, OneDayMetrics.spacingXS)
             }
             .font(.footnote)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(embedded ? 0 : OneDayMetrics.pageGutter)
     }

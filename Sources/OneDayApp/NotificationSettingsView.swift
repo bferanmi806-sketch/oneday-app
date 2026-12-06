@@ -31,7 +31,7 @@ struct NotificationSettingsView: View {
             } header: {
                 SettingsSectionHeader(L10n.string("需要处理"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             Section {
                 categoryToggle(
@@ -47,7 +47,7 @@ struct NotificationSettingsView: View {
             } header: {
                 SettingsSectionHeader(L10n.string("状态更新"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -56,15 +56,15 @@ struct NotificationSettingsView: View {
                         SettingsRowIcon(symbol: "platter.filled.top.iphone")
                         Text("实时活动")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
                 SettingsSectionHeader(L10n.string("锁屏与灵动岛"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -87,10 +87,10 @@ struct NotificationSettingsView: View {
                 SettingsRowIcon(symbol: symbol)
                 Text(category.label())
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
         }
-        .tint(Palette.primary)
+        .tint(DesignTokens.accent)
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 }

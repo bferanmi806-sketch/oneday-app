@@ -61,7 +61,7 @@ struct HealthCheckView: View {
         List {
             SettingsHeroCard(
                 symbol: "stethoscope",
-                tint: Palette.tintMint,
+                tint: DesignTokens.systemMint,
                 title: "体检",
                 subtitle: "配置、安全和备份。",
                 statusText: heroStatusText,
@@ -78,7 +78,7 @@ struct HealthCheckView: View {
                     .navigationTitle("存档")
                     .navigationBarTitleDisplayMode(.inline)
             } label: {
-                Label("存档", systemImage: "archivebox").foregroundStyle(Palette.ink)
+                Label("存档", systemImage: "archivebox").foregroundStyle(DesignTokens.primaryText)
             }
             NavigationLink {
                 List { checkpointsSection }
@@ -86,7 +86,7 @@ struct HealthCheckView: View {
                     .navigationTitle("检查点")
                     .navigationBarTitleDisplayMode(.inline)
             } label: {
-                Label("检查点", systemImage: "clock.arrow.circlepath").foregroundStyle(Palette.ink)
+                Label("检查点", systemImage: "clock.arrow.circlepath").foregroundStyle(DesignTokens.primaryText)
             }
             NavigationLink {
                 List { advancedOpsSection }
@@ -94,7 +94,7 @@ struct HealthCheckView: View {
                     .navigationTitle("高级诊断")
                     .navigationBarTitleDisplayMode(.inline)
             } label: {
-                Label("高级诊断", systemImage: "wrench.and.screwdriver").foregroundStyle(Palette.ink)
+                Label("高级诊断", systemImage: "wrench.and.screwdriver").foregroundStyle(DesignTokens.primaryText)
             }
         }
         .settingsListLayout()
@@ -144,12 +144,12 @@ struct HealthCheckView: View {
                     ProgressView()
                     Text("正在全面体检…")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(settingsRowInsets)
         } else if let summary = savedSummary {
             Section {
@@ -161,7 +161,7 @@ struct HealthCheckView: View {
                         StatusDot(color: verdictColor(summary.overall))
                         Text(summary.headline)
                             .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     Text(
                         "上次体检 · "
@@ -170,7 +170,7 @@ struct HealthCheckView: View {
                             )
                     )
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     if let doctor = summary.doctor {
                         groupLine(name: "自检", summary: doctor)
                     }
@@ -185,7 +185,7 @@ struct HealthCheckView: View {
             } header: {
                 sectionHeader("最近结论")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(settingsRowInsets)
         }
     }
@@ -289,10 +289,10 @@ struct HealthCheckView: View {
             StatusDot(color: verdictColor(summary.verdict))
             Text(name)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Text(summary.headline)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(2)
             Spacer(minLength: OneDayMetrics.spacingS)
         }
@@ -311,15 +311,15 @@ struct HealthCheckView: View {
                             .frame(width: OneDayMetrics.iconSlot, height: OneDayMetrics.iconSlot)
                         Text("正在全面体检…")
                             .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } else {
                         SettingsRowIcon(
                             symbol: "play.circle",
-                            color: store.canStart ? Palette.primary : Palette.inkMuted
+                            color: store.canStart ? DesignTokens.accent : DesignTokens.tertiaryText
                         )
                         Text(savedSummary == nil ? "开始首次体检" : "重新全面体检")
                             .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(store.canStart ? Palette.primary : Palette.inkMuted)
+                            .foregroundStyle(store.canStart ? DesignTokens.accent : DesignTokens.tertiaryText)
                     }
                     Spacer()
                 }
@@ -327,7 +327,7 @@ struct HealthCheckView: View {
                 .contentShape(Rectangle())
             }
             .disabled(!store.canStart)
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(settingsRowInsets)
         }
     }
@@ -348,14 +348,14 @@ struct HealthCheckView: View {
                 if let reason = run.incompleteReason {
                     Text(reason)
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 doctorDetailRow(run)
             }
         } header: {
             sectionHeader("自检")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -365,7 +365,7 @@ struct HealthCheckView: View {
                 + " · 异常 \(run.failCount)"
         )
         .font(.rowSubtitle)
-        .foregroundStyle(Palette.inkSecondary)
+        .foregroundStyle(DesignTokens.secondaryText)
     }
 
     /// 明细折叠：分组人话名＋三档计数，异常/注意项逐
@@ -386,7 +386,7 @@ struct HealthCheckView: View {
                             + " · 异常 \(section.failCount)"
                     )
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     ForEach(
                         Array(
                             section.items
@@ -402,7 +402,7 @@ struct HealthCheckView: View {
                             Text(item.level == .warn ? "⚠" : "✗")
                                 .foregroundStyle(
                                     item.level == .warn
-                                        ? Palette.warning : Palette.danger
+                                        ? DesignTokens.warning : DesignTokens.danger
                                 )
                             VStack(
                                 alignment: .leading,
@@ -410,7 +410,7 @@ struct HealthCheckView: View {
                             ) {
                                 Text(item.text)
                                     .font(.rowSubtitle)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 ForEach(
                                     Array(item.details.enumerated()),
                                     id: \.offset
@@ -418,7 +418,7 @@ struct HealthCheckView: View {
                                     Text(detail)
                                         .font(.rowSubtitle)
                                         .foregroundStyle(
-                                            Palette.inkSecondary
+                                            DesignTokens.secondaryText
                                         )
                                 }
                             }
@@ -429,12 +429,12 @@ struct HealthCheckView: View {
             }
             if let errorLine = run.crashErrorLine {
                 Text(errorLine)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .font(.rowTitleL)
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(DesignTokens.primaryText)
     }
 
     // MARK: - 安全组
@@ -458,7 +458,7 @@ struct HealthCheckView: View {
         } header: {
             sectionHeader("安全")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -472,23 +472,23 @@ struct HealthCheckView: View {
                     .foregroundStyle(severityColor(finding.severity))
                 Text(finding.packageName)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let version = finding.installedVersion {
                     Text(version)
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             if let fixed = finding.fixedIn {
                 Text("可升级到 \(fixed) 修复")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             if let ghsa = finding.ghsa {
                 Text(ghsa)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .padding(.vertical, OneDayMetrics.spacingXS)
@@ -512,11 +512,11 @@ struct HealthCheckView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "arrow.clockwise")
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .accessibilityHidden(true)
                         Text("重试这一项")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer(minLength: OneDayMetrics.spacingS)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -534,21 +534,21 @@ struct HealthCheckView: View {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Text("当前档案")
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer(minLength: OneDayMetrics.spacingS)
                         Text(profile)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     Text("档案以服务端为准，这里只报现行值，不参与核对判定。")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         } header: {
             sectionHeader("身份对账")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -566,7 +566,7 @@ struct HealthCheckView: View {
                         .monospacedDigit()
                 }
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -576,17 +576,17 @@ struct HealthCheckView: View {
                     StatusDot(color: verdictColor(run.verdict))
                     Text(run.headline)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         case .failed(let message):
             HStack(spacing: OneDayMetrics.spacingS) {
-                StatusDot(color: Palette.warning)
+                StatusDot(color: DesignTokens.warning)
                 Text(message)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -596,14 +596,14 @@ struct HealthCheckView: View {
                     StatusDot(color: verdictColor(group.verdict))
                     Text(group.headline)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } else {
                 Text("核对主线绑定、消息路由与会话目录对不对得上")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         }
@@ -621,14 +621,14 @@ struct HealthCheckView: View {
             ) {
                 Text(item.title)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(item.headline)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let note = item.authorityNote {
                     Text(note)
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -653,10 +653,10 @@ struct HealthCheckView: View {
                     ShareLink(item: url) {
                         HStack(spacing: OneDayMetrics.spacingS) {
                             Image(systemName: "square.and.arrow.up")
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Text("导出已下载的备份包")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -670,11 +670,11 @@ struct HealthCheckView: View {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Image(systemName: "arrow.down.doc")
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                             Text(downloadingBackup ? "正在下载备份包…" : "下载最近备份包 (.zip)")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -685,12 +685,12 @@ struct HealthCheckView: View {
             if let opsFeedback {
                 Text(opsFeedback)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } header: {
             sectionHeader("存档")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -707,7 +707,7 @@ struct HealthCheckView: View {
         return HStack(spacing: OneDayMetrics.spacingS) {
             StatusDot(
                 color: readiness.ready
-                    ? Palette.success : Palette.warning
+                    ? DesignTokens.success : DesignTokens.warning
             )
             VStack(
                 alignment: .leading,
@@ -715,10 +715,10 @@ struct HealthCheckView: View {
             ) {
                 Text("升级前检查")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(readiness.headline)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
         }
@@ -740,7 +740,7 @@ struct HealthCheckView: View {
                         .monospacedDigit()
                 }
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -755,10 +755,10 @@ struct HealthCheckView: View {
             }
         case .failed(let message):
             HStack(spacing: OneDayMetrics.spacingS) {
-                StatusDot(color: Palette.warning)
+                StatusDot(color: DesignTokens.warning)
                 Text(message)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -776,7 +776,7 @@ struct HealthCheckView: View {
             } else {
                 Text("还没备过份——备份会在服务器上生成一份完整存档")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         }
@@ -793,18 +793,18 @@ struct HealthCheckView: View {
                 StatusDot(color: backupStateColor(state))
                 Text(headline)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             if let caption {
                 Text(caption)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             if let archiveName {
                 Text(archiveName)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         }
@@ -824,11 +824,11 @@ struct HealthCheckView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "archivebox")
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .accessibilityHidden(true)
                 Text("立即备份")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -841,9 +841,9 @@ struct HealthCheckView: View {
         _ state: BackupRun.State
     ) -> Color {
         switch state {
-        case .clean: return Palette.success
-        case .attention: return Palette.warning
-        case .failed: return Palette.danger
+        case .clean: return DesignTokens.success
+        case .attention: return DesignTokens.warning
+        case .failed: return DesignTokens.danger
         }
     }
 
@@ -857,10 +857,10 @@ struct HealthCheckView: View {
             switch archiveStore.checkpointsPhase {
             case .failed(let message):
                 HStack(spacing: OneDayMetrics.spacingS) {
-                    StatusDot(color: Palette.warning)
+                    StatusDot(color: DesignTokens.warning)
                     Text(message)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -873,11 +873,11 @@ struct HealthCheckView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "arrow.clockwise")
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .accessibilityHidden(true)
                         Text("重新读取")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer(minLength: OneDayMetrics.spacingS)
                     }
                     .frame(
@@ -913,7 +913,7 @@ struct HealthCheckView: View {
                                 )
                         )
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         Button(role: .destructive) {
                             showPruneConfirm = true
                         } label: {
@@ -947,7 +947,7 @@ struct HealthCheckView: View {
                     ProgressView()
                     Text("正在读取检查点…")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -955,7 +955,7 @@ struct HealthCheckView: View {
         } header: {
             sectionHeader("检查点")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -969,11 +969,11 @@ struct HealthCheckView: View {
             ) {
                 Text(session.session)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text("\(session.files) 个文件")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(
@@ -983,7 +983,7 @@ struct HealthCheckView: View {
                 )
             )
             .font(.rowSubtitle)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(.vertical, OneDayMetrics.spacingXS)
     }
@@ -1007,7 +1007,7 @@ struct HealthCheckView: View {
                         .monospacedDigit()
                 }
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1018,17 +1018,17 @@ struct HealthCheckView: View {
                     StatusDot(color: verdictColor(verdict))
                     Text(headline)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         case .failed(let message):
             HStack(spacing: OneDayMetrics.spacingS) {
-                StatusDot(color: Palette.warning)
+                StatusDot(color: DesignTokens.warning)
                 Text(message)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1038,14 +1038,14 @@ struct HealthCheckView: View {
                     StatusDot(color: verdictColor(group.verdict))
                     Text(group.headline)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } else {
                 Text(idleText)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         }
@@ -1057,11 +1057,11 @@ struct HealthCheckView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "arrow.clockwise")
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .accessibilityHidden(true)
                 Text("重试这一项")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1101,10 +1101,10 @@ struct HealthCheckView: View {
 
     private func verdictColor(_ verdict: HealthVerdict) -> Color {
         switch verdict {
-        case .ok: return Palette.success
-        case .attention: return Palette.warning
-        case .problem: return Palette.danger
-        case .incomplete: return Palette.inkMuted
+        case .ok: return DesignTokens.success
+        case .attention: return DesignTokens.warning
+        case .problem: return DesignTokens.danger
+        case .incomplete: return DesignTokens.tertiaryText
         }
     }
 
@@ -1112,9 +1112,9 @@ struct HealthCheckView: View {
         _ severity: AuditFinding.Severity
     ) -> Color {
         switch severity {
-        case .critical, .high: return Palette.danger
-        case .moderate: return Palette.warning
-        case .low: return Palette.inkSecondary
+        case .critical, .high: return DesignTokens.danger
+        case .moderate: return DesignTokens.warning
+        case .low: return DesignTokens.secondaryText
         }
     }
 
@@ -1186,7 +1186,7 @@ struct HealthCheckView: View {
                     SettingsRowIcon(symbol: "tray.and.arrow.down")
                     Text("从服务端存档路径恢复")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1213,7 +1213,7 @@ struct HealthCheckView: View {
             if let opsShareURL, !opsShareURL.isEmpty {
                 SettingsValueRow(
                     symbol: "link",
-                    tint: Palette.primary,
+                    tint: DesignTokens.accent,
                     title: "排障分享链接",
                     value: opsShareURL,
                     monospaced: true,
@@ -1223,15 +1223,15 @@ struct HealthCheckView: View {
 
             if let opsDiagnosticOutput, !opsDiagnosticOutput.isEmpty {
                 Text(opsDiagnosticOutput)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
                     .padding(.vertical, 4)
             }
         } header: {
             sectionHeader("高级运维与排障")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(settingsRowInsets)
     }
 
@@ -1253,7 +1253,7 @@ struct HealthCheckView: View {
                 }
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)

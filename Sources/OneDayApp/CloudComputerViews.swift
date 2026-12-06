@@ -21,7 +21,7 @@ struct CloudComputerListView: View {
         List {
             SettingsHeroCard(
                 symbol: "desktopcomputer",
-                tint: Palette.tintBlue,
+                tint: DesignTokens.accent,
                 title: "云电脑",
                 subtitle: "内置 Hermes 宿主机与外部远程主机。",
                 statusText: appState.config != nil
@@ -40,19 +40,19 @@ struct CloudComputerListView: View {
                             HStack(spacing: 6) {
                                 Text("当前 Hermes 宿主机")
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if HubActiveComputer.isNativeHost(hubComputerID) {
                                     Text("中枢")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Palette.primaryTint, in: Capsule())
+                                        .background(DesignTokens.cardSurface, in: Capsule())
                                 }
                             }
                             Text("原生桌面流 (/api/display/ws) 与实时事件")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         SettingsStatusPill(
@@ -76,7 +76,7 @@ struct CloudComputerListView: View {
                         SettingsRowIcon(symbol: "folder")
                         Text("宿主机工作区文件")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -89,7 +89,7 @@ struct CloudComputerListView: View {
                         SettingsRowIcon(symbol: "terminal")
                         Text("Hermes 终端会话")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -99,7 +99,7 @@ struct CloudComputerListView: View {
             } footer: {
                 Text("无需配置 Simular Box 密钥；默认作为中枢「电脑」格的桌面、文件与终端来源。")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let error = store.loadError, store.cloudComputers.isEmpty {
@@ -107,7 +107,7 @@ struct CloudComputerListView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                         Text(error)
                             .font(.callout)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                         Button("重试") {
                             Task { await store.load(appState: appState) }
                         }
@@ -115,7 +115,7 @@ struct CloudComputerListView: View {
                     }
                     .padding(.vertical, OneDayMetrics.spacingXS)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -125,17 +125,17 @@ struct CloudComputerListView: View {
                         ProgressView()
                         Text("正在读取远程主机列表…")
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } else if store.cloudComputers.isEmpty {
                     VStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "desktopcomputer")
-                            .font(.system(size: 36))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.pageTitle)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                         Text("还没有添加云电脑或远程主机")
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Button("添加一台主机") {
                             showAddSheet = true
                         }
@@ -169,7 +169,7 @@ struct CloudComputerListView: View {
             } footer: {
                 Text("托管云电脑支持实时桌面接管；左滑「用于中枢」让中枢电脑段跟这台。终端沙箱（Daytona / Modal 等）在「工具」页。")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -178,18 +178,18 @@ struct CloudComputerListView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(Palette.primary)
+                            .font(DesignTokens.cardTitle)
+                            .foregroundStyle(DesignTokens.accent)
                         Text("添加云电脑 / VPS / NAT 机")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
                 .buttonStyle(.odPressable)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -243,34 +243,34 @@ struct CloudComputerListView: View {
         }()
         return HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: iconName)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.cardTitle.weight(.medium))
+                .foregroundStyle(DesignTokens.accent)
                 .frame(width: 34, height: 34)
-                .background(Palette.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(DesignTokens.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 HStack(spacing: 6) {
                     Text(connection.name)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if isHub {
                         Text("中枢")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Palette.primaryTint, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                     }
                 }
                 HStack(spacing: 6) {
                     Text(connection.providerWording)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     if let host = connection.meta?.host, !host.isEmpty {
                         let port = connection.meta?.port.map { ":\($0)" } ?? ""
                         Text("· \(host)\(port)")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -321,10 +321,10 @@ struct CloudComputerDetailView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                         Text(connection.name)
                             .font(.title3.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(connection.providerWording)
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, OneDayMetrics.spacingS)
 
@@ -347,7 +347,7 @@ struct CloudComputerDetailView: View {
                         }
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if connection.provider == "simular_box", connection.configured == true {
@@ -356,7 +356,7 @@ struct CloudComputerDetailView: View {
                     } header: {
                         SettingsSectionHeader("实时桌面预览")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -364,30 +364,30 @@ struct CloudComputerDetailView: View {
                     let status = ConnectionStatusWording.evaluate(connection)
                     HStack {
                         Text("状态")
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         Text(status.text)
                             .foregroundStyle(
-                                status.tone == .ok ? Palette.successText
-                                    : status.tone == .bad ? Palette.danger
-                                    : Palette.inkSecondary
+                                status.tone == .ok ? DesignTokens.successText
+                                    : status.tone == .bad ? DesignTokens.danger
+                                    : DesignTokens.secondaryText
                             )
                     }
                     if let verify = connection.lastVerify {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text(verify.ok ? "最近一次测试：连上了" : "最近一次测试：没连上")
                                 .font(.callout)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(verify.detail)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .padding(.vertical, OneDayMetrics.spacingMicro)
                     }
                     if let note = connection.note, !note.isEmpty {
                         Text(note)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if connection.provider == "simular_box", connection.configured == true,
                        let onOpenTakeover {
@@ -426,7 +426,7 @@ struct CloudComputerDetailView: View {
                     } else {
                         Label("中枢电脑正在用这台", systemImage: "checkmark.circle.fill")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.successText)
+                            .foregroundStyle(DesignTokens.successText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Button {
@@ -439,7 +439,7 @@ struct CloudComputerDetailView: View {
                 } header: {
                     SettingsSectionHeader("连接与控制")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if connection.provider == "reverse_node",
@@ -450,11 +450,11 @@ struct CloudComputerDetailView: View {
                         if pairing.stillHasUnresolvedPlaceholder {
                             Text("配对命令未带上你的服务器地址，暂不可用。请确认已连接 Hermes，或重新生成。")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                         } else {
                             Text(pairing.recommendedCommand)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(Palette.ink)
+                                .font(DesignTokens.codeCaption)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .textSelection(.enabled)
                             Button {
                                 UIPasteboard.general.string = pairing.recommendedCommand
@@ -478,7 +478,7 @@ struct CloudComputerDetailView: View {
                     } footer: {
                         Text("在 NAT / 内网电脑终端运行。命令已写入你当前连接的 Hermes 地址；目标机须能访问该地址。")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -489,13 +489,13 @@ struct CloudComputerDetailView: View {
                                 ProgressView()
                                 Text("正在读取凭据…")
                                     .font(.callout)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         } else if let error = store.credentialError {
                             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                                 Text(error)
                                     .font(.callout)
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                                 Button("重试") {
                                     Task { await store.fetchBoxCredential(id: connectionID, appState: appState) }
                                 }
@@ -505,15 +505,15 @@ struct CloudComputerDetailView: View {
                             LabeledContent("API 密钥") {
                                 HStack(spacing: 8) {
                                     Text(showBoxApiKey ? mirror.apiKey : String(repeating: "•", count: 32))
-                                        .font(.system(.caption, design: .monospaced))
-                                        .foregroundStyle(Palette.ink)
+                                        .font(DesignTokens.codeCaption)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                         .textSelection(.enabled)
                                     Button {
                                         showBoxApiKey.toggle()
                                     } label: {
                                         Image(systemName: showBoxApiKey ? "eye.slash.fill" : "eye.fill")
                                             .font(.caption)
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                     }
                                     .accessibilityLabel(L10n.string("显示或隐藏密钥"))
                                     .buttonStyle(.plain)
@@ -525,19 +525,19 @@ struct CloudComputerDetailView: View {
                         } else {
                             HStack {
                                 Text("凭据")
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 Text(connection.configured == true ? "已配置" : "未配置")
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                     } else {
                         HStack {
                             Text("凭据")
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             Text(connection.configured == true ? "已配置" : "未配置")
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Button {
@@ -546,11 +546,11 @@ struct CloudComputerDetailView: View {
                     } label: {
                         HStack {
                             Text(connection.configured == true ? "更换凭据" : "配置凭据")
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .contentShape(Rectangle())
                     }
@@ -559,7 +559,7 @@ struct CloudComputerDetailView: View {
                 } footer: {
                     Text("密钥与密码仅加密保存于你的服务端，App 端永不回传明文。")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -576,14 +576,14 @@ struct CloudComputerDetailView: View {
                         ? "断开会清除本服务端保存的密钥；厂商侧密钥请到厂商控制台吊销。"
                         : "断开或删除会立即清除服务端保存的登录凭据与私钥。")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
                     Text("这台主机的记录已经不在了。")
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -591,7 +591,7 @@ struct CloudComputerDetailView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -694,7 +694,7 @@ struct CloudComputerDetailView: View {
                             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                                    .stroke(Palette.separator.opacity(0.4), lineWidth: 0.5)
+                                    .stroke(DesignTokens.separator.opacity(0.4), lineWidth: 0.5)
                             )
                         if let onOpenTakeover {
                             let _ = onOpenTakeover
@@ -711,18 +711,18 @@ struct CloudComputerDetailView: View {
             } else {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Image(systemName: "desktopcomputer")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(Palette.primary)
+                        .font(DesignTokens.sectionTitle.weight(.medium))
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(width: 40, height: 40)
-                        .background(Palette.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(DesignTokens.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(boxStore.hubState.statusLine)
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if let status = boxStore.status {
                             Text(status.pageTitleText)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -823,19 +823,19 @@ struct CredentialFormView: View {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "checkmark.shield.fill")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已保存加密凭据（••••••••）")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("出于安全考虑不回显明文；下方填写新值并保存即可替换。")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(OneDayMetrics.spacingSM)
-                .background(Palette.tintGreen.opacity(0.6), in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous))
+                .background(DesignTokens.cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous))
             }
 
             if connection.provider == "reverse_node" {
@@ -887,7 +887,7 @@ struct CredentialFormView: View {
                 if osType == "windows" {
                     Text("纯原生 Hermes 通过标准 SSH 连接 Windows，请确保目标机已开启内置 OpenSSH Server（默认端口 22）。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
 
                 Picker("认证方式", selection: $authType) {
@@ -914,12 +914,12 @@ struct CredentialFormView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("已生成私钥并安全保存在服务端。在你的 VPS/NAT 机执行以下命令写入公钥，再点下方保存测试：")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             Text(receipt.installCommand)
-                                .font(.system(.caption2, design: .monospaced))
+                                .font(DesignTokens.codeCaption2)
                                 .padding(8)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8))
+                                .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8))
                                 .textSelection(.enabled)
                             Button {
                                 UIPasteboard.general.string = receipt.installCommand
@@ -939,12 +939,12 @@ struct CredentialFormView: View {
 
                     Text("或直接粘贴已有 SSH 私钥（可选，留空则使用上面生成的私钥）：")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     TextEditor(text: $privateKey)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(DesignTokens.codeCaption)
                         .frame(minHeight: 84, maxHeight: 130)
                         .padding(6)
-                        .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8))
+                        .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8))
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 } else {
@@ -969,14 +969,14 @@ struct CredentialFormView: View {
                         ProgressView()
                         Text("正在读取凭据…")
                             .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, OneDayMetrics.spacingXS)
                 } else if let error = store.credentialError {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                         Text(error)
                             .font(.callout)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                         Button("重试") {
                             Task { await store.fetchBoxCredential(id: connection.id, appState: appState) }
                         }
@@ -999,7 +999,7 @@ struct CredentialFormView: View {
                         } label: {
                             Image(systemName: showApiKey ? "eye.slash.fill" : "eye.fill")
                                 .font(.body)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .accessibilityLabel(L10n.string("显示或隐藏"))
                         .buttonStyle(.plain)
@@ -1028,11 +1028,11 @@ struct CredentialFormView: View {
             case .verified(let detail):
                 Text("已连上：\(detail)")
                     .font(.footnote)
-                    .foregroundStyle(Palette.successText)
+                    .foregroundStyle(DesignTokens.successText)
             case .failed(let detail):
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             case .idle, .submitting:
                 EmptyView()
             }
@@ -1178,7 +1178,7 @@ struct AddComputerView: View {
                         Section {
                             Text("1. 在内网电脑与 Hermes 宿主机均安装 Tailscale（tailscale.com）并登录同一账号\n2. 在内网电脑开启 SSH 服务，复制它的 100.x.y.z 地址\n3. 点下方「下一步」，直接用该 100.x 地址与一键 Ed25519 密钥接入")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         } header: {
                             Text("内网免公网端口接入指引")
                         }
@@ -1206,7 +1206,7 @@ struct AddComputerView: View {
                         Section {
                             Text(problem)
                                 .font(.callout)
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                         }
                     }
 
@@ -1233,14 +1233,14 @@ struct AddComputerView: View {
                         Section {
                             Text("「\(created.name)」已创建。复制下方命令到目标机器终端运行即可自动上线：")
                                 .font(.callout)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             if pairing.stillHasUnresolvedPlaceholder {
                                 Text("配对命令缺少服务器地址，请确认已连接 Hermes 后重试。")
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                             } else {
                                 Text(pairing.recommendedCommand)
-                                    .font(.system(.caption, design: .monospaced))
+                                    .font(DesignTokens.codeCaption)
                                     .textSelection(.enabled)
                                 Button {
                                     UIPasteboard.general.string = pairing.recommendedCommand
@@ -1265,7 +1265,7 @@ struct AddComputerView: View {
                         Section {
                             Text("「\(created.name)」已建好，填写连接凭据并测试连通后即生效。")
                                 .font(.callout)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Section {
                             CredentialFormView(
@@ -1312,15 +1312,15 @@ struct AddComputerView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(title)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer()
                 if provider == value {
                     Image(systemName: "checkmark")
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
             }
             .contentShape(Rectangle())

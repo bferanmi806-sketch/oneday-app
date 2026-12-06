@@ -133,36 +133,18 @@ final class ClientToolExecutor {
         if let modeRaw, AppearanceMode(rawValue: modeRaw) == nil {
             return .error(code: ClientToolErrorCode.executionFailed)
         }
-        if let themeID, !ChatThemes.all.contains(where: { $0.id == themeID }) {
+        // 主题与自定义强调色已随单套令牌退役：只接受 mode。
+        if themeID != nil || accentHex != nil {
             return .error(code: ClientToolErrorCode.executionFailed)
         }
         if let accentHex, !(0...0xFFFFFF).contains(accentHex) {
             return .error(code: ClientToolErrorCode.executionFailed)
-        }
-        if let themeID {
-            AppearancePreferences.setChatTheme(id: themeID)
-            AppearancePreferences.setAccentOverride(nil)
-            AppearancePreferences.setAIBubbleOverride(nil)
-            AppearancePreferences.setUserBubbleOverride(nil)
-            AppearancePreferences.setBackgroundColorOverride(nil)
-            AppearancePreferences.setTextColorOverride(nil)
-            AppearancePreferences.setAITextColorOverride(nil)
-            AppearancePreferences.setMessageColorMode(nil)
-        }
-        if let accentHex {
-            AppearancePreferences.setAccentOverride(UInt32(accentHex))
         }
         var result: [String: JSONValue] = [:]
         if let modeRaw {
             AppearancePreferences.setAppearanceMode(modeRaw)
             AppearanceWindowStyle.apply(modeRaw)
             result["mode"] = .string(modeRaw)
-        }
-        if let themeID {
-            result["theme"] = .string(themeID)
-        }
-        if let accentHex {
-            result["accent_hex"] = .number(Double(accentHex))
         }
         return .result(result)
     }

@@ -92,18 +92,18 @@ struct TokenChannelPairingView: View {
                    spacing: OneDayMetrics.spacingS) {
                 Text(spec.stepOneText)
                     .font(.bodyText)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let note = spec.stepOneNote {
                     Text(note)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Link(destination: URL(string: spec.stepOneURL)!) {
                     Text(spec.stepOneLinkTitle)
                         .font(.bodyText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第一步 · 拿连接钥匙")
         }
@@ -117,8 +117,8 @@ struct TokenChannelPairingView: View {
             Text(L10n.string("钥匙会直接发到你自己的服务器保存，这个 "
                 + "App 不留存。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第二步 · 贴钥匙")
         }
@@ -149,8 +149,8 @@ struct TokenChannelPairingView: View {
                 .autocorrectionDisabled(true)
             Text(spec.allowedHelp)
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第三步 · 只认你一个人（可跳过）")
         }
@@ -168,8 +168,8 @@ struct TokenChannelPairingView: View {
             if let submitError {
                 Text(submitError)
                     .font(.captionText)
-                    .foregroundStyle(Palette.danger)
-                    .listRowBackground(Palette.surface)
+                    .foregroundStyle(DesignTokens.danger)
+                    .listRowBackground(DesignTokens.rowBackground)
             }
         }
     }

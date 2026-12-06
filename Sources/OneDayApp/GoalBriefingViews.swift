@@ -15,7 +15,7 @@ struct GoalStatusChip: View {
             Circle()
                 .fill(
                     goal.status == .completed
-                        ? Palette.inkMuted : Palette.success
+                        ? DesignTokens.tertiaryText : DesignTokens.success
                 )
                 .frame(width: 6.5, height: 6.5)
             Text(label)
@@ -24,13 +24,13 @@ struct GoalStatusChip: View {
                 .font(.footnote)
                 .foregroundStyle(
                     goal.status == .completed
-                        ? Palette.inkSecondary : Palette.successText
+                        ? DesignTokens.secondaryText : DesignTokens.successText
                 )
         }
         .padding(.horizontal, OneDayMetrics.spacingS)
         .padding(.vertical, OneDayMetrics.spacingXS)
         .background(
-            goal.status == .completed ? Palette.surface : Palette.tintGreen,
+            goal.status == .completed ? DesignTokens.pageBackground : DesignTokens.cardSurface,
             in: Capsule()
         )
     }
@@ -70,7 +70,7 @@ struct GoalBriefingsView: View {
                 if briefings.isEmpty {
                     Text("还没有简报。")
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.top, OneDayMetrics.spacingM)
                 }
                 ForEach(
@@ -93,7 +93,7 @@ struct GoalBriefingsView: View {
                             ) {
                                 Text(briefing.title)
                                     .font(.rowTitle)
-                                    .foregroundStyle(Palette.bodyInk)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .multilineTextAlignment(.leading)
                                 Text(
                                     BriefingPresentation.summary(
@@ -101,14 +101,14 @@ struct GoalBriefingsView: View {
                                     )
                                 )
                                 .font(.body)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 Text(
                                     "\(ChatTimeline.dividerText(for: Date(timeIntervalSince1970: briefing.createdAt), now: Date())) · \(briefing.period)"
                                 )
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             }
                             .frame(
                                 maxWidth: .infinity,
@@ -125,7 +125,7 @@ struct GoalBriefingsView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.bottom, OneDayMetrics.spacingXL)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("简报")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -166,17 +166,17 @@ struct GoalBriefingLetterView: View {
                         if let goal = store.goal(id: goalID) {
                             Text("《\(goal.title)》")
                                 .font(.body.weight(.medium))
-                                .foregroundStyle(Palette.bodyInk)
+                                .foregroundStyle(DesignTokens.primaryText)
                         }
                         if let week {
                             Text(L10n.format("第 %lld 周", week))
                                 .font(.body)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Text(briefing.title)
                         .font(.headline.weight(.semibold))
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                     // 信体：按段落分段的纯文本
                     VStack(
                         alignment: .leading,
@@ -192,7 +192,7 @@ struct GoalBriefingLetterView: View {
                         ) { _, paragraph in
                             Text(paragraph)
                                 .font(.body)
-                                .foregroundStyle(Palette.bodyInk)
+                                .foregroundStyle(DesignTokens.primaryText)
                         }
                     }
                     // 信尾短注：这封信依据了哪些真实
@@ -200,7 +200,7 @@ struct GoalBriefingLetterView: View {
                     if let note = briefing.note {
                         Text(note)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     // 落款行
                     HStack(spacing: OneDayMetrics.spacingS) {
@@ -216,12 +216,12 @@ struct GoalBriefingLetterView: View {
                         Text("有天 目标简报")
                     }
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(OneDayMetrics.cardPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    Palette.surface,
+                    DesignTokens.pageBackground,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.containerCorner,
                         style: .continuous
@@ -232,11 +232,11 @@ struct GoalBriefingLetterView: View {
             } else {
                 Text("这封信已经不在了。")
                     .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(OneDayMetrics.pageGutter)
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("简报")
         .navigationBarTitleDisplayMode(.inline)
         .task {

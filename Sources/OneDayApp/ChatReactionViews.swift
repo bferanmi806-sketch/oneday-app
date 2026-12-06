@@ -53,15 +53,15 @@ struct ReactionPillView: View {
         .padding(.horizontal, 7)
         .frame(height: ChatReactionMetrics.pillHeight)
         .background(
-            Palette.surface, in: Capsule()
+            DesignTokens.pageBackground, in: Capsule()
         )
         .overlay {
             Capsule().strokeBorder(
-                Palette.pageBG, lineWidth: 1.5
+                DesignTokens.pageBackground, lineWidth: 1.5
             )
         }
         .shadow(
-            color: .black.opacity(0.10), radius: 4, y: 1
+            color: DesignTokens.scrimBlack.opacity(0.10), radius: 4, y: 1
         )
         .scaleEffect(appeared ? 1.0 : ChatReactionMotion.appearanceStartScale)
         .opacity(appeared ? 1.0 : ChatReactionMotion.appearanceStartOpacity)
@@ -80,10 +80,10 @@ struct ReactionPillView: View {
             Button(action: onClearOwn) {
                 Text(reaction.emoji)
                     // P2-01 登记保留：反应 emoji 为内容层字形定点（非界面文字、不随 Dynamic Type 缩放）
-                    .font(.system(size: 14))
+                    .font(DesignTokens.listRowDetail)
                     .padding(.horizontal, OneDayMetrics.spacingXS)
                     .background(
-                        Palette.primaryTint, in: Capsule()
+                        DesignTokens.cardSurface, in: Capsule()
                     )
             }
             .buttonStyle(.plain)
@@ -95,7 +95,7 @@ struct ReactionPillView: View {
         } else {
             Text(reaction.emoji)
                 // P2-01 登记保留：反应 emoji 为内容层字形定点（非界面文字、不随 Dynamic Type 缩放）
-                .font(.system(size: 14))
+                .font(DesignTokens.listRowDetail)
                 .padding(.horizontal, OneDayMetrics.spacingXS)
                 .accessibilityLabel(
                     L10n.format("助手反应：%@", reaction.emoji)
@@ -126,19 +126,19 @@ struct AgentReactionBadgeView: View {
     var body: some View {
         Text(emoji)
             // P2-01 登记保留：反应 emoji 为内容层字形定点（非界面文字、不随 Dynamic Type 缩放）
-            .font(.system(size: 13))
+            .font(DesignTokens.meta)
             .padding(.horizontal, 6)
             .frame(height: ChatReactionMetrics.badgeHeight)
             .background(
-                Palette.surface, in: Capsule()
+                DesignTokens.pageBackground, in: Capsule()
             )
             .overlay {
                 Capsule().strokeBorder(
-                    Palette.pageBG, lineWidth: 1.5
+                    DesignTokens.pageBackground, lineWidth: 1.5
                 )
             }
             .shadow(
-                color: .black.opacity(0.10), radius: 4, y: 1
+                color: DesignTokens.scrimBlack.opacity(0.10), radius: 4, y: 1
             )
             .accessibilityLabel(
                 L10n.format("助手反应：%@", emoji)

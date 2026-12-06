@@ -201,7 +201,7 @@ struct HostPTYTerminalView: View {
                     if let statusBanner {
                         Text(statusBanner)
                             .font(.metaMonospaced)
-                            .foregroundStyle(Palette.warning)
+                            .foregroundStyle(DesignTokens.warning)
                             .padding(.bottom, 4)
                     }
                     if outputBuffer.isEmpty {
@@ -292,7 +292,7 @@ struct HostPTYTerminalView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(connectionState == .connected ? Palette.primary : Palette.inkMuted)
+                    .foregroundStyle(connectionState == .connected ? DesignTokens.accent : DesignTokens.tertiaryText)
             }
             .accessibilityLabel(L10n.string("发送"))
             .disabled(connectionState != .connected)

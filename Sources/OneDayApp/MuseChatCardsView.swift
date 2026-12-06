@@ -14,12 +14,12 @@ private struct MuseCardChrome<Content: View>: View {
     var body: some View {
         content()
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: corner, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
             }
     }
 }
@@ -35,10 +35,10 @@ private struct MusePrimaryButton: View {
         } label: {
             Text(title)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
-                .background(Palette.primary, in: Capsule())
+                .background(DesignTokens.accent, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -57,17 +57,17 @@ struct ChatListCardView: View {
                 if !card.title.isEmpty {
                     Text(card.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, 12)
                         .padding(.top, 12)
                         .padding(.bottom, 8)
-                    Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                    Rectangle().fill(DesignTokens.separator).frame(height: 0.5)
                 }
                 ForEach(Array(card.rows.enumerated()), id: \.offset) { index, row in
                     rowView(row)
                     if index < card.rows.count - 1 {
                         Rectangle()
-                            .fill(Palette.hairline)
+                            .fill(DesignTokens.separator)
                             .frame(height: 0.5)
                             .padding(.leading, 14)
                     }
@@ -81,9 +81,9 @@ struct ChatListCardView: View {
         switch row.kind {
         case .plain:
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.subheadline).foregroundStyle(Palette.ink)
+                Text(row.title).font(.subheadline).foregroundStyle(DesignTokens.primaryText)
                 if let subtitle = row.subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.caption).foregroundStyle(Palette.inkSecondary)
+                    Text(subtitle).font(.caption).foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,15 +97,15 @@ struct ChatListCardView: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).font(.subheadline).foregroundStyle(Palette.primary)
+                        Text(row.title).font(.subheadline).foregroundStyle(DesignTokens.accent)
                         if let subtitle = row.subtitle, !subtitle.isEmpty {
-                            Text(subtitle).font(.caption).foregroundStyle(Palette.inkSecondary)
+                            Text(subtitle).font(.caption).foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "arrow.up.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
@@ -120,10 +120,10 @@ struct ChatListCardView: View {
                 HStack {
                     Text(row.title)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "arrow.up.circle.fill")
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
@@ -169,7 +169,7 @@ struct ChatImagePickCardView: View {
                                     case .failure:
                                         Color(white: 0.92).overlay {
                                             Image(systemName: "photo")
-                                                .foregroundStyle(Palette.inkMuted)
+                                                .foregroundStyle(DesignTokens.tertiaryText)
                                         }
                                     default:
                                         Color(white: 0.92)
@@ -185,14 +185,14 @@ struct ChatImagePickCardView: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.title3)
                                         .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, Palette.primary)
+                                        .foregroundStyle(DesignTokens.highlightWhite, DesignTokens.accent)
                                         .padding(6)
                                 }
                             }
                             .overlay {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .strokeBorder(
-                                        selected.contains(index) ? Palette.primary : Palette.hairline,
+                                        selected.contains(index) ? DesignTokens.accent : DesignTokens.separator,
                                         lineWidth: selected.contains(index) ? 2.5 : 0.5
                                     )
                             }
@@ -220,22 +220,22 @@ struct ChatConnectCardView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Palette.primaryTint)
+                            .fill(DesignTokens.cardSurface)
                         Image(systemName: card.iconSystemName ?? "link")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
+                            .font(DesignTokens.calloutText.weight(.semibold))
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     .frame(width: 40, height: 40)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(card.service)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(card.permissionSummary.isEmpty
                              ? "将按服务商授权页申请访问权限"
                              : card.permissionSummary)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -263,15 +263,15 @@ struct ChatScheduleCardView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(card.title ?? card.date)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     if card.isSample {
                         Text("示例")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Palette.primaryTint, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                     }
                 }
                 .padding(.horizontal, 12)
@@ -281,7 +281,7 @@ struct ChatScheduleCardView: View {
                 if sortedEvents.isEmpty {
                     Text("这一天暂无安排")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 14)
                 } else {
@@ -289,12 +289,12 @@ struct ChatScheduleCardView: View {
                         HStack(alignment: .top, spacing: 12) {
                             VStack(spacing: 0) {
                                 Circle()
-                                    .fill(Palette.primary)
+                                    .fill(DesignTokens.accent)
                                     .frame(width: 8, height: 8)
                                     .padding(.top, 6)
                                 if index < sortedEvents.count - 1 {
                                     Rectangle()
-                                        .fill(Palette.hairline)
+                                        .fill(DesignTokens.separator)
                                         .frame(width: 1)
                                         .frame(maxHeight: .infinity)
                                 }
@@ -304,14 +304,14 @@ struct ChatScheduleCardView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(timeLabel(event))
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                 Text(event.title)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if let location = event.location, !location.isEmpty {
                                     Text(location)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             .padding(.bottom, 14)
@@ -345,19 +345,19 @@ struct ChatLetterCardView: View {
                     Text(card.subject).font(.headline.weight(.semibold)).lineLimit(2)
                 }
                 if let salutation = card.salutation, !salutation.isEmpty {
-                    Text(salutation).foregroundStyle(Palette.inkSecondary).lineLimit(1)
+                    Text(salutation).foregroundStyle(DesignTokens.secondaryText).lineLimit(1)
                 }
                 Text(verbatim: card.body)
                     .font(.body).lineSpacing(4).lineLimit(4)
                 Button("展开全文") { showingFullText = true }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("chat.letter.open")
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [Palette.surface, Palette.primaryTint.opacity(0.25)],
+            .background(LinearGradient(colors: [DesignTokens.pageBackground, DesignTokens.cardSurface.opacity(0.25)],
                                        startPoint: .top, endPoint: .bottom))
         }
         .sheet(isPresented: $showingFullText) {
@@ -378,10 +378,10 @@ struct ChatLetterReader: View {
                     if let salutation = card.salutation, !salutation.isEmpty { Text(salutation) }
                     MarkdownText(card.body)
                     if let signoff = card.signoff, !signoff.isEmpty {
-                        Text(signoff).foregroundStyle(Palette.inkSecondary)
+                        Text(signoff).foregroundStyle(DesignTokens.secondaryText)
                     }
                     if let date = card.date, !date.isEmpty {
-                        Text(date).font(.footnote).foregroundStyle(Palette.inkSecondary)
+                        Text(date).font(.footnote).foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -461,20 +461,20 @@ struct ChatMapCardView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Palette.primary.opacity(0.12))
+                            .fill(DesignTokens.accent.opacity(0.12))
                         Image(systemName: "map")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
+                            .font(DesignTokens.calloutText.weight(.semibold))
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     .frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(card.places.first?.name ?? "地图")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         Text((card.places.first?.address).flatMap { $0.isEmpty ? nil : $0 } ?? "轻点展开查看地图")
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -482,10 +482,10 @@ struct ChatMapCardView: View {
                         Button { openMaps(place) } label: {
                             Text("打开导航")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DesignTokens.onAccent)
                                 .padding(.horizontal, 12)
                                 .frame(height: 36)
-                                .background(Palette.primary, in: Capsule())
+                                .background(DesignTokens.accent, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L10n.string("打开导航"))
@@ -493,7 +493,7 @@ struct ChatMapCardView: View {
                     Button { mapExpanded.toggle() } label: {
                         Image(systemName: mapExpanded ? "chevron.up" : "chevron.down")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
@@ -510,11 +510,11 @@ struct ChatMapCardView: View {
                                 .scaledToFill()
                         } else {
                             ZStack {
-                                Palette.surface
+                                DesignTokens.pageBackground
                                 VStack(spacing: 6) {
                                     Image(systemName: "map")
                                         .font(.title3)
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(DesignTokens.tertiaryText)
                                     ProgressView()
                                         .controlSize(.small)
                                 }
@@ -549,7 +549,7 @@ struct ChatMapCardView: View {
         let snapshotter = MKMapSnapshotter(options: options)
         guard let snapshot = try? await snapshotter.start() else { return }
         guard !Task.isCancelled else { return }
-        let primaryColor = UIColor(Palette.primary)
+        let primaryColor = UIColor(DesignTokens.accent)
         let renderer = UIGraphicsImageRenderer(size: options.size)
         let composed = renderer.image { _ in
             snapshot.image.draw(at: .zero)
@@ -577,7 +577,7 @@ struct ChatMapCardView: View {
                 let label = "\(index + 1)" as NSString
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: 11, weight: .bold),
-                    .foregroundColor: UIColor.white,
+                    .foregroundColor: DesignTokens.UI.onAccent,
                 ]
                 let textSize = label.size(withAttributes: attrs)
                 let textRect = CGRect(
@@ -616,22 +616,22 @@ struct ChatProductCardView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.name)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(2)
                             if let spec = item.spec, !spec.isEmpty {
                                 Text(spec)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                             }
                             HStack(alignment: .firstTextBaseline) {
                                 Text(item.price)
                                     .font(.body.weight(.bold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 if let merchant = item.merchant, !merchant.isEmpty {
                                     Text(merchant)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             .padding(.top, 2)
@@ -641,7 +641,7 @@ struct ChatProductCardView: View {
                                     onOpenURL(url)
                                 }
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .padding(.top, 2)
                                 .contentShape(Rectangle())
                                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -670,7 +670,7 @@ struct ChatProductCardView: View {
                 Color(white: 0.93)
                     .overlay {
                         Image(systemName: "bag")
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
             }
         }
@@ -690,7 +690,7 @@ struct ChatCartCardView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("购物车")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                     .padding(.bottom, 8)
@@ -700,30 +700,30 @@ struct ChatCartCardView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(line.product.name)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text("×\(line.quantity)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Text(line.product.price)
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                    Rectangle().fill(DesignTokens.separator).frame(height: 0.5)
                 }
 
                 HStack {
                     Text("合计")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Spacer()
                     Text(card.totalPrice)
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -762,7 +762,7 @@ struct ChatHotelCardView: View {
                             }
                         } else {
                             LinearGradient(
-                                colors: [Palette.primaryTint, Palette.surface],
+                                colors: [DesignTokens.cardSurface, DesignTokens.pageBackground],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -772,7 +772,7 @@ struct ChatHotelCardView: View {
                     .clipped()
 
                     LinearGradient(
-                        colors: [.black.opacity(0.55), .clear],
+                        colors: [DesignTokens.scrimBlack.opacity(0.55), .clear],
                         startPoint: .bottom,
                         endPoint: .top
                     )
@@ -781,7 +781,7 @@ struct ChatHotelCardView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(card.name)
                             .font(.headline)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                         HStack(spacing: 8) {
                             if let rating = card.rating {
                                 Label(
@@ -789,12 +789,12 @@ struct ChatHotelCardView: View {
                                     systemImage: "star.fill"
                                 )
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.95))
+                                .foregroundStyle(DesignTokens.onAccent.opacity(0.95))
                             }
                             if let location = card.location, !location.isEmpty {
                                 Text(location)
                                     .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.9))
+                                    .foregroundStyle(DesignTokens.onAccent.opacity(0.9))
                                     .lineLimit(1)
                             }
                         }
@@ -805,21 +805,21 @@ struct ChatHotelCardView: View {
                 if let stay = card.staySummary, !stay.isEmpty {
                     Text(stay)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.horizontal, 12)
                         .padding(.top, 10)
                 }
 
                 ForEach(Array(card.rooms.enumerated()), id: \.offset) { index, room in
                     if index > 0 || card.staySummary != nil {
-                        Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                        Rectangle().fill(DesignTokens.separator).frame(height: 0.5)
                             .padding(.leading, 14)
                     }
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(room.name)
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             HStack(spacing: 6) {
                                 if let bed = room.bed, !bed.isEmpty {
                                     Text(bed)
@@ -830,16 +830,16 @@ struct ChatHotelCardView: View {
                                 }
                             }
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer(minLength: 8)
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(room.totalPrice)
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("整段总价")
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -862,14 +862,14 @@ struct ChatFlightCardView: View {
                 if let title = card.title, !title.isEmpty {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, 12)
                         .padding(.top, 12)
                         .padding(.bottom, 6)
                 }
                 ForEach(Array(card.flights.enumerated()), id: \.offset) { index, leg in
                     if index > 0 {
-                        Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                        Rectangle().fill(DesignTokens.separator).frame(height: 0.5)
                     }
                     Button {
                         Haptics.selection()
@@ -890,33 +890,33 @@ struct ChatFlightCardView: View {
                                     .joined(separator: " ")
                                 )
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 Spacer()
                                 if let stops = leg.stops, !stops.isEmpty {
                                     Text(stops)
                                         .font(.caption2)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             HStack(alignment: .firstTextBaseline) {
                                 Text(leg.departTime)
                                     .font(.title3.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Image(systemName: "airplane")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                                 Text(leg.arriveTime)
                                     .font(.title3.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 Text(leg.price)
                                     .font(.body.weight(.bold))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                             if let route = leg.route, !route.isEmpty {
                                 Text(route)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         .padding(.horizontal, 12)
@@ -945,27 +945,27 @@ struct ChatHTMLCardView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "sparkles.rectangle.stack")
                         .font(.title3)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(width: 40, height: 40)
                         .background(
-                            Palette.primaryTint.opacity(0.45),
+                            DesignTokens.cardSurface.opacity(0.45),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
                     VStack(alignment: .leading, spacing: 2) {
                         Text("交互式卡片")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("点击加载交互内容")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: 0)
                     Text("加载")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.onPrimary)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Palette.primary, in: Capsule())
+                        .background(DesignTokens.accent, in: Capsule())
                 }
                 .padding(12)
                 .contentShape(Rectangle())
@@ -997,7 +997,7 @@ struct ChatHTMLCardView: View {
             NavigationStack {
                 ScrollView {
                     Text(card.html)
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(DesignTokens.codeFootnote)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(OneDayMetrics.pageGutter)
@@ -1025,13 +1025,13 @@ struct ChatHTMLCardView: View {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src data:;">
         <style>
           :root {
-            --od-bg: \(PaletteCSS.hex(Palette.surface, dark: false)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: false));
-            --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: false)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: false));
+            --od-bg: \(PaletteCSS.hex(DesignTokens.pageBackground, dark: false)); --od-ink: \(PaletteCSS.hex(DesignTokens.primaryText, dark: false));
+            --od-secondary: \(PaletteCSS.hex(DesignTokens.secondaryText, dark: false)); --od-accent: \(PaletteCSS.hex(DesignTokens.accent, dark: false));
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --od-bg: \(PaletteCSS.hex(Palette.surface, dark: true)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: true));
-              --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: true)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: true));
+              --od-bg: \(PaletteCSS.hex(DesignTokens.pageBackground, dark: true)); --od-ink: \(PaletteCSS.hex(DesignTokens.primaryText, dark: true));
+              --od-secondary: \(PaletteCSS.hex(DesignTokens.secondaryText, dark: true)); --od-accent: \(PaletteCSS.hex(DesignTokens.accent, dark: true));
             }
           }
           html, body {
@@ -1155,14 +1155,14 @@ private struct ChatHTMLReferenceCardView: View {
                     HStack(spacing: 10) {
                         if loading { ProgressView().controlSize(.small) }
                         Image(systemName: failure == nil ? "rectangle.on.rectangle" : "exclamationmark.arrow.circlepath")
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(failure == nil ? "交互卡片" : "卡片暂时无法打开")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(failure ?? "正在从工作区读取已生成的内容")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(2)
                         }
                         Spacer()

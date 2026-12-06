@@ -94,12 +94,12 @@ struct AppIconPickerView: View {
                 VStack(spacing: OneDayMetrics.spacingS) {
                     Text(selectedOption.displayName)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .id(index)
                         .transition(.opacity)
                     Text("在主屏幕上以所选图标呈现 有天，点按下方按钮生效。")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                 }
@@ -112,7 +112,7 @@ struct AppIconPickerView: View {
                 if let errorText {
                     Text(errorText)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                 }
@@ -120,7 +120,7 @@ struct AppIconPickerView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("App 图标")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -148,8 +148,8 @@ struct AppIconPickerView: View {
             RollingDigit(digit: (index + 1) / 10)
             RollingDigit(digit: (index + 1) % 10)
             Text("/ 09")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Palette.inkSecondary)
+                .font(DesignTokens.meta.weight(.medium))
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.leading, 4)
                 .padding(.bottom, 4)
         }
@@ -182,7 +182,7 @@ struct AppIconPickerView: View {
                             style: .continuous
                         )
                     )
-                    .shadow(color: .black.opacity(0.14), radius: 10, y: 5)
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.14), radius: 10, y: 5)
                     .scaleEffect(pos.scale)
                     .rotationEffect(.radians(reduceMotion ? 0 : pos.angle))
                     .position(x: pos.center.x, y: pos.center.y)
@@ -271,11 +271,11 @@ struct AppIconPickerView: View {
                 .padding(.vertical, OneDayMetrics.spacingSM + 2)
                 .background {
                     Capsule().fill(
-                        isCurrentSelected ? Palette.surface : Palette.primary
+                        isCurrentSelected ? DesignTokens.pageBackground : DesignTokens.accent
                     )
                 }
                 .foregroundStyle(
-                    isCurrentSelected ? Palette.inkSecondary : Color.white
+                    isCurrentSelected ? DesignTokens.secondaryText : DesignTokens.highlightWhite
                 )
         }
         .disabled(isCurrentSelected || !UIApplication.shared.supportsAlternateIcons)
@@ -329,7 +329,7 @@ private struct RollingDigit: View {
         VStack(spacing: 0) {
             ForEach(0...9, id: \.self) { value in
                 Text("\(value)")
-                    .font(.system(size: 28, weight: .medium))
+                    .font(DesignTokens.titleText.weight(.medium))
                     .monospacedDigit()
                     .frame(height: 34)
             }

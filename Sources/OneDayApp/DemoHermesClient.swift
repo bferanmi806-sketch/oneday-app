@@ -1070,11 +1070,11 @@ struct DemoHermesClient: HermesClientProtocol {
         let size = CGSize(width: 300, height: 300)
         let renderer = UIGraphicsImageRenderer(size: size)
         let image = renderer.image { context in
-            UIColor(Palette.fillSecondary).setFill()
+            UIColor(DesignTokens.cardSurface).setFill()
             context.fill(CGRect(origin: .zero, size: size))
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 20, weight: .medium),
-                .foregroundColor: UIColor(Palette.primary),
+                .foregroundColor: UIColor(DesignTokens.accent),
             ]
             let text = label as NSString
             let textSize = text.size(withAttributes: attributes)

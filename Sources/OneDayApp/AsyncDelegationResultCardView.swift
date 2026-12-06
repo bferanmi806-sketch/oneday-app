@@ -270,7 +270,7 @@ struct SubagentReportReaderSheet: View {
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     MarkdownText(markdownContent)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,7 +278,7 @@ struct SubagentReportReaderSheet: View {
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.vertical, 14)
             }
-            .background(Palette.chatSurface)
+            .background(DesignTokens.chatBackground)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -320,20 +320,20 @@ struct AsyncDelegationResultCardView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: data.kind.iconName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(DesignTokens.listRowDetail.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Palette.tintLavenderInk)
+                    .foregroundStyle(DesignTokens.systemPurple)
                     .frame(width: 28, height: 28)
-                    .background(Palette.tintLavender, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(data.kind.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if let meta = compactMetaLine {
                         Text(meta)
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -342,10 +342,10 @@ struct AsyncDelegationResultCardView: View {
 
                 Text(data.kind.badgeText)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Palette.successText)
+                    .foregroundStyle(DesignTokens.successText)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Palette.tintGreen, in: Capsule())
+                    .background(DesignTokens.cardSurface, in: Capsule())
             }
 
             // 每个分身独立成行，点按直接弹出完整渲染好的 Markdown 汇报 Sheet
@@ -360,15 +360,15 @@ struct AsyncDelegationResultCardView: View {
                         HStack(alignment: .center, spacing: 8) {
                             Image(systemName: "sparkles")
                                 .font(.caption)
-                                .foregroundStyle(Palette.tintLavenderInk)
+                                .foregroundStyle(DesignTokens.systemPurple)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(report.title)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Text(report.summary)
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 4)
@@ -376,13 +376,13 @@ struct AsyncDelegationResultCardView: View {
                                 Text("查看")
                                     .font(.caption2.weight(.medium))
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(DesignTokens.captionSmall.weight(.semibold))
                             }
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -401,7 +401,7 @@ struct AsyncDelegationResultCardView: View {
                             systemImage: pinned ? "checkmark.circle.fill" : "pin.fill"
                         )
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(pinned ? Palette.successText : Palette.tintLavenderInk)
+                        .foregroundStyle(pinned ? DesignTokens.successText : DesignTokens.systemPurple)
                     }
                     .buttonStyle(.plain)
                     .disabled(pinned)
@@ -411,12 +411,12 @@ struct AsyncDelegationResultCardView: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
         .sheet(item: $activeReport) { report in
             SubagentReportReaderSheet(

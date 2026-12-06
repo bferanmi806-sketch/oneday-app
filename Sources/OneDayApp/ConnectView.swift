@@ -24,17 +24,17 @@ struct ConnectView: View {
         case waiting, active, done, failed
     }
 
-    /// 主强调色（浅色 IvoryTideColors.accent，深色 Palette.primary）
+    /// 主强调色（浅色 DesignTokens.accent，深色 DesignTokens.accent）
     private var indigoAccent: Color {
         colorScheme == .dark
-            ? Palette.primary
-            : IvoryTideColors.accent
+            ? DesignTokens.accent
+            : DesignTokens.accent
     }
 
     private var indigoTextAccent: Color {
         colorScheme == .dark
-            ? Palette.primary
-            : IvoryTideColors.accent
+            ? DesignTokens.accent
+            : DesignTokens.accent
     }
 
     @State private var page: Page = .login
@@ -189,7 +189,7 @@ struct ConnectView: View {
 
     private var connectAtmosphere: some View {
         ZStack {
-            Palette.pageBG
+            DesignTokens.pageBackground
             RadialGradient(
                 colors: [
                     indigoAccent.opacity(colorScheme == .dark ? 0.22 : 0.10),
@@ -266,16 +266,16 @@ struct ConnectView: View {
             } label: {
                 Text("先体验一下（无需服务器）")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.minTapTarget)
                     .background(
-                        Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                        DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.72 : 0.94),
                         in: Capsule(style: .continuous)
                     )
                     .overlay {
                         Capsule(style: .continuous)
-                            .strokeBorder(Palette.ink.opacity(0.10), lineWidth: 1)
+                            .strokeBorder(DesignTokens.primaryText.opacity(0.10), lineWidth: 1)
                     }
             }
             .disabled(isConnecting)
@@ -301,7 +301,7 @@ struct ConnectView: View {
             } label: {
                 Text("还没有部署或连接遇到问题？查看指南")
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OneDayMetrics.minTapTarget)
             }
@@ -321,10 +321,10 @@ struct ConnectView: View {
                 Text(L10n.string("有天"))
                     .font(.largeTitle.weight(.bold))
                     .tracking(-0.6)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("直连你的 Hermes，掌控个人 AI 工作台。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -336,7 +336,7 @@ struct ConnectView: View {
     private var connectLegalConsent: some View {
         Text(connectLegalAttributed)
             .font(.caption)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .environment(
@@ -381,12 +381,12 @@ struct ConnectView: View {
         }
         .padding(4)
         .background(
-            Palette.surface.opacity(colorScheme == .dark ? 0.65 : 0.94),
+            DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.65 : 0.94),
             in: Capsule(style: .continuous)
         )
         .overlay {
             Capsule(style: .continuous)
-                .strokeBorder(Palette.ink.opacity(0.08), lineWidth: 0.75)
+                .strokeBorder(DesignTokens.primaryText.opacity(0.08), lineWidth: 0.75)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.string("登录方式"))
@@ -409,7 +409,7 @@ struct ConnectView: View {
         } label: {
             Text(L10n.string(title))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Color.white : Palette.inkSecondary)
+                .foregroundStyle(selected ? DesignTokens.highlightWhite : DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)
                 .background {
@@ -431,7 +431,7 @@ struct ConnectView: View {
         return Button(action: submit) {
             Text(L10n.string(title))
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: OneDayMetrics.primaryButtonHeight)
                 .background(
@@ -487,17 +487,17 @@ struct ConnectView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
             Text(L10n.string(text))
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.88),
+            DesignTokens.dangerSurface.opacity(colorScheme == .dark ? 0.35 : 0.88),
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.fieldCorner, style: .continuous
             )
@@ -506,7 +506,7 @@ struct ConnectView: View {
             RoundedRectangle(
                 cornerRadius: OneDayMetrics.fieldCorner, style: .continuous
             )
-            .strokeBorder(Palette.danger.opacity(0.24), lineWidth: 1)
+            .strokeBorder(DesignTokens.danger.opacity(0.24), lineWidth: 1)
         }
     }
 
@@ -517,7 +517,7 @@ struct ConnectView: View {
                 .foregroundStyle(indigoAccent)
             Text(L10n.string(text))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineSpacing(2)
         }
         .padding(OneDayMetrics.spacingSM)
@@ -568,12 +568,12 @@ struct ConnectView: View {
                     Text("正在连接服务器")
                         .font(.title.weight(.bold))
                         .tracking(-0.3)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.top, OneDayMetrics.spacingM)
 
                     Text("正在校验服务器连通性与账号权限。")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(.top, OneDayMetrics.spacingXS)
 
@@ -582,7 +582,7 @@ struct ConnectView: View {
 
                     Text("每一步均以服务器真实响应为准，通常在数秒内完成。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(.top, OneDayMetrics.spacingM)
                 }
@@ -605,7 +605,7 @@ struct ConnectView: View {
                         .frame(width: 18, alignment: .center)
                     Text(step.label())
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     switch stepStates[step] ?? .waiting {
                     case .done:
@@ -615,13 +615,13 @@ struct ConnectView: View {
                     case .failed:
                         Text("失败")
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     case .active:
                         Text(mode == .password && step == .serviceInfo
                             ? "完成登录"
                             : "检查中")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     case .waiting:
                         EmptyView()
                     }
@@ -643,7 +643,7 @@ struct ConnectView: View {
         case .failed:
             Image(systemName: "xmark.circle.fill")
                 .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
         case .active:
             ProgressView()
                 .tint(indigoAccent)
@@ -651,7 +651,7 @@ struct ConnectView: View {
         case .waiting:
             Image(systemName: "circle")
                 .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
         }
     }
 
@@ -661,40 +661,40 @@ struct ConnectView: View {
             Text(failure.headline())
                 .font(.title.weight(.bold))
                 .tracking(-0.3)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .accessibilityHidden(true)
                     Text("可能的原因")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 Text(failure.advice())
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(OneDayMetrics.spacingSM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.85),
+                DesignTokens.dangerSurface.opacity(colorScheme == .dark ? 0.35 : 0.85),
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
-                    .strokeBorder(Palette.danger.opacity(0.20), lineWidth: 1)
+                    .strokeBorder(DesignTokens.danger.opacity(0.20), lineWidth: 1)
             }
             .padding(.top, OneDayMetrics.spacingL)
 
             Button { submit() } label: {
                 Text("重新连接")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.primaryButtonHeight)
                     .background(
@@ -708,16 +708,16 @@ struct ConnectView: View {
             Button { goToPage(.login) } label: {
                 Text("修改连接信息")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.minTapTarget)
                     .background(
-                        Palette.surface.opacity(colorScheme == .dark ? 0.65 : 0.92),
+                        DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.65 : 0.92),
                         in: Capsule(style: .continuous)
                     )
                     .overlay {
                         Capsule(style: .continuous)
-                            .strokeBorder(Palette.ink.opacity(0.10), lineWidth: 1)
+                            .strokeBorder(DesignTokens.primaryText.opacity(0.10), lineWidth: 1)
                     }
             }
             .buttonStyle(.odPressable)
@@ -755,10 +755,10 @@ struct ConnectView: View {
     private func orb(systemImage: String, isDanger: Bool = false) -> some View {
         Image(systemName: systemImage)
             .font(.system(size: FrameworkIcon.largeGlyphSize))
-            .foregroundStyle(isDanger ? Palette.danger : indigoAccent)
+            .foregroundStyle(isDanger ? DesignTokens.danger : indigoAccent)
             .frame(width: 70, height: 70)
             .background(
-                isDanger ? Palette.errorSurface : indigoAccent.opacity(0.12),
+                isDanger ? DesignTokens.dangerSurface : indigoAccent.opacity(0.12),
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.containerCorner,
                     style: .continuous
@@ -783,7 +783,7 @@ struct ConnectView: View {
             Text("已连接，准备就绪")
                 .font(.title.weight(.bold))
                 .tracking(-0.4)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .multilineTextAlignment(.center)
 
 
@@ -792,7 +792,7 @@ struct ConnectView: View {
                 "%@ 实例在线，现在可以开始工作。", appState.agentDisplayName
             ))
             .font(.callout)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .multilineTextAlignment(.center)
             .padding(.top, OneDayMetrics.spacingXS)
 
@@ -805,19 +805,19 @@ struct ConnectView: View {
                             .foregroundStyle(indigoAccent)
                         Text(serviceInfo.host)
                             .font(.callout.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     let line = serviceInfo.summaryLine()
                     if !line.isEmpty {
                         Text(line)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .padding(OneDayMetrics.spacingM)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    Palette.surface.opacity(colorScheme == .dark ? 0.65 : 0.94),
+                    DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.65 : 0.94),
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.fieldCorner,
                         style: .continuous
@@ -868,10 +868,10 @@ struct ConnectView: View {
                     Text("连接指南")
                         .font(.title.weight(.bold))
                         .tracking(-0.3)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("了解如何部署并连接到你的 Hermes 实例。")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -900,7 +900,7 @@ struct ConnectView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                 Text("Hermes 是 Nous Research 开源的个人 AI 智能体，运行在你自己的服务器或 Mac 上。按官方文档启动 Gateway 与 Dashboard 后，即可回到这里直连。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Link(destination: URL(string: "https://github.com/NousResearch/hermes-agent")!) {
                     HStack(spacing: OneDayMetrics.spacingXS) {
                         Text("打开 Hermes 官方仓库")
@@ -928,10 +928,10 @@ struct ConnectView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text("应用内提交反馈")
                                 .font(.callout.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("免登录直达，自动附带脱敏设备与版本信息")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -954,10 +954,10 @@ struct ConnectView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text("在 GitHub 提交公开议题")
                                 .font(.callout.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("适合开发者追踪开源进展")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Image(systemName: "arrow.up.forward.square")
@@ -972,7 +972,7 @@ struct ConnectView: View {
 
             Text("请勿在公开议题中粘贴密钥、服务器地址或个人数据。")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, OneDayMetrics.spacingS)
         }
     }
@@ -995,10 +995,10 @@ struct ConnectView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(L10n.string(title))
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(L10n.string(detail))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .padding(OneDayMetrics.spacingM)
@@ -1093,7 +1093,7 @@ private struct HelpIndigoCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.72 : 0.94),
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.fieldCorner,
                     style: .continuous
@@ -1105,7 +1105,7 @@ private struct HelpIndigoCardModifier: ViewModifier {
                     style: .continuous
                 )
                 .strokeBorder(
-                    IvoryTideColors.accent
+                    DesignTokens.accent
                         .opacity(colorScheme == .dark ? 0.26 : 0.12),
                     lineWidth: 1
                 )

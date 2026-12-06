@@ -20,7 +20,7 @@ struct AuxModelsView: View {
         List {
             SettingsHeroCard(
                 symbol: "slider.horizontal.3",
-                tint: Palette.tintSkyInk,
+                tint: DesignTokens.accent,
                 title: "辅助任务模型",
                 subtitle: "后台子任务用哪个模型。",
                 statusText: specifiedCount == 0 ? "全部跟随主模型" : "已指定 \(specifiedCount) 项",
@@ -36,11 +36,11 @@ struct AuxModelsView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                     Text("改动保存后，下次重启 Hermes 才生效。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     if let notice = store.notice {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if let errorMessage = store.errorMessage {
                         InlineError(errorMessage)
@@ -69,7 +69,7 @@ struct AuxModelsView: View {
         } header: {
             SettingsSectionHeader(title)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -81,10 +81,10 @@ struct AuxModelsView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(slot.title())
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(slot.detail())
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 assignmentMenu(slot: slot, current: assignment)
@@ -93,7 +93,7 @@ struct AuxModelsView: View {
                 Toggle(isOn: enabledBinding(for: slot.key)) {
                     Text("启用")
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .padding(.top, OneDayMetrics.spacingMicro)
             }
@@ -144,7 +144,7 @@ struct AuxModelsView: View {
             HStack(spacing: OneDayMetrics.spacingMicro) {
                 Text(current.valueLabel())
                     .font(.callout)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .lineLimit(1)
                 DisclosureChevron(.upDown, font: .caption2)
             }

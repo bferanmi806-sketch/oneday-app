@@ -26,25 +26,25 @@ struct TodoChecklistCardView: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "checklist")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.primary)
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
+                        .foregroundStyle(DesignTokens.accent)
                     Text("任务进度")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     Text("\(completedCount)/\(items.count)")
                         .font(.caption.monospacedDigit().weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             ProgressView(value: progress)
-                .tint(completedCount == items.count ? Palette.success : Palette.primary)
+                .tint(completedCount == items.count ? DesignTokens.success : DesignTokens.accent)
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 6) {
@@ -56,8 +56,8 @@ struct TodoChecklistCardView: View {
                                 .font(.footnote)
                                 .foregroundStyle(
                                     item.status == .completed || item.status == .cancelled
-                                        ? Palette.inkSecondary
-                                        : Palette.ink
+                                        ? DesignTokens.secondaryText
+                                        : DesignTokens.primaryText
                                 )
                                 .strikethrough(item.status == .completed || item.status == .cancelled)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -70,12 +70,12 @@ struct TodoChecklistCardView: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
     }
 
@@ -84,20 +84,20 @@ struct TodoChecklistCardView: View {
         switch status {
         case .completed:
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.success)
+                .font(DesignTokens.meta)
+                .foregroundStyle(DesignTokens.success)
         case .inProgress:
             Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.primary)
+                .font(DesignTokens.meta)
+                .foregroundStyle(DesignTokens.accent)
         case .cancelled:
             Image(systemName: "xmark.circle")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.meta)
+                .foregroundStyle(DesignTokens.tertiaryText)
         case .pending:
             Image(systemName: "circle")
-                .font(.system(size: 13))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.meta)
+                .foregroundStyle(DesignTokens.tertiaryText)
         }
     }
 }
@@ -111,12 +111,12 @@ struct ClarifyPromptCardView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "questionmark.bubble.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Palette.primary)
+                    .font(DesignTokens.listRowDetail)
+                    .foregroundStyle(DesignTokens.accent)
                     .padding(.top, 1)
                 Text(prompt.question)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -130,22 +130,22 @@ struct ClarifyPromptCardView: View {
                             HStack(spacing: OneDayMetrics.spacingS) {
                                 Text(choice)
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .multilineTextAlignment(.leading)
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                             .padding(.horizontal, OneDayMetrics.spacingSM)
                             .padding(.vertical, 9)
                             .background(
-                                Palette.pageBG,
+                                DesignTokens.pageBackground,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                             )
                             .overlay {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                             }
                         }
                         .buttonStyle(.odPressable)
@@ -157,12 +157,12 @@ struct ClarifyPromptCardView: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                .strokeBorder(Palette.primary.opacity(0.25), lineWidth: 1)
+                .strokeBorder(DesignTokens.accent.opacity(0.25), lineWidth: 1)
         }
     }
 }
@@ -180,11 +180,11 @@ struct SubagentDelegationCardView: View {
     private var statusBadge: (text: String, color: Color, bg: Color) {
         switch card.state {
         case .running:
-            return ("执行中", Palette.tintSkyInk, Palette.tintSky)
+            return ("执行中", DesignTokens.accent, DesignTokens.cardSurface)
         case .succeeded:
-            return ("已完成", Palette.successText, Palette.tintGreen)
+            return ("已完成", DesignTokens.successText, DesignTokens.cardSurface)
         case .failed:
-            return ("未完成", Palette.danger, Palette.errorSurface)
+            return ("未完成", DesignTokens.danger, DesignTokens.dangerSurface)
         }
     }
 
@@ -192,15 +192,15 @@ struct SubagentDelegationCardView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "person.2.wave.2.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(DesignTokens.listRowDetail.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Palette.tintLavenderInk)
+                    .foregroundStyle(DesignTokens.systemPurple)
                     .frame(width: 28, height: 28)
-                    .background(Palette.tintLavender, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 Text(headerTitle)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
 
                 Spacer()
 
@@ -223,11 +223,11 @@ struct SubagentDelegationCardView: View {
                         HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "sparkles")
                                 .font(.caption2)
-                                .foregroundStyle(Palette.tintLavenderInk)
+                                .foregroundStyle(DesignTokens.systemPurple)
                                 .padding(.top, 3)
                             Text(task.goal)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if !task.toolsets.isEmpty || task.profile != nil {
@@ -235,18 +235,18 @@ struct SubagentDelegationCardView: View {
                                 if let profile = task.profile, !profile.isEmpty {
                                     Text("分身：\(profile)")
                                         .font(.caption2.weight(.medium))
-                                        .foregroundStyle(Palette.tintSkyInk)
+                                        .foregroundStyle(DesignTokens.accent)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Palette.tintSky, in: Capsule())
+                                        .background(DesignTokens.cardSurface, in: Capsule())
                                 }
                                 ForEach(task.toolsets.prefix(3), id: \.self) { ts in
                                     Text(ts)
                                         .font(.caption2)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Palette.fillTertiary, in: Capsule())
+                                        .background(DesignTokens.cardSurface, in: Capsule())
                                 }
                             }
                             .padding(.leading, 18)
@@ -254,7 +254,7 @@ struct SubagentDelegationCardView: View {
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
 
@@ -266,10 +266,10 @@ struct SubagentDelegationCardView: View {
                     HStack(spacing: 4) {
                         Text("查看分身完整汇报")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                     }
                 }
@@ -278,12 +278,12 @@ struct SubagentDelegationCardView: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
         .sheet(isPresented: $isOutputExpanded) {
             SubagentReportReaderSheet(
@@ -305,11 +305,11 @@ struct TerminalExecutionCardView: View {
     private var statusBadge: (text: String, color: Color, bg: Color) {
         switch card.state {
         case .running:
-            return ("运行中", Palette.tintSkyInk, Palette.tintSky)
+            return ("运行中", DesignTokens.accent, DesignTokens.cardSurface)
         case .succeeded:
-            return ("完成", Palette.successText, Palette.tintGreen)
+            return ("完成", DesignTokens.successText, DesignTokens.cardSurface)
         case .failed:
-            return ("异常退出", Palette.danger, Palette.errorSurface)
+            return ("异常退出", DesignTokens.danger, DesignTokens.dangerSurface)
         }
     }
 
@@ -317,14 +317,14 @@ struct TerminalExecutionCardView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "terminal.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.tintSkyInk)
+                    .font(DesignTokens.meta.weight(.semibold))
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(width: 26, height: 26)
-                    .background(Palette.tintSky, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 Text(card.kindLabel)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
 
                 Spacer()
 
@@ -351,7 +351,7 @@ struct TerminalExecutionCardView: View {
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(copied ? Palette.successText : Palette.inkSecondary)
+                        .foregroundStyle(copied ? DesignTokens.successText : DesignTokens.secondaryText)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("复制命令")
@@ -359,13 +359,13 @@ struct TerminalExecutionCardView: View {
 
             Text("$ \(card.command)")
                 .font(.caption.monospaced().weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(isExpanded ? nil : 2)
                 .textSelection(.enabled)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.codeFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(DesignTokens.codeFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             if let output = card.output, !output.isEmpty {
                 Button {
@@ -376,10 +376,10 @@ struct TerminalExecutionCardView: View {
                     HStack(spacing: 4) {
                         Text(isExpanded ? "收起终端输出" : "查看终端输出")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                     }
                 }
@@ -389,24 +389,24 @@ struct TerminalExecutionCardView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(output)
                             .font(.caption2.monospaced())
-                            .foregroundStyle(card.state == .failed ? Palette.danger : Palette.ink)
+                            .foregroundStyle(card.state == .failed ? DesignTokens.danger : DesignTokens.primaryText)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
             }
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
     }
 }
@@ -427,10 +427,10 @@ struct CloudComputerActionCardView: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Palette.tintOrange)
+                        .fill(DesignTokens.cardSurface)
                     Image(systemName: "globe")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.tintOrangeInk)
+                        .font(DesignTokens.calloutText.weight(.semibold))
+                        .foregroundStyle(DesignTokens.warning)
                 }
                 .frame(width: 36, height: 36)
 
@@ -438,14 +438,14 @@ struct CloudComputerActionCardView: View {
                     HStack(spacing: 6) {
                         Text("浏览器")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if card.state == .running {
                             ProgressView().controlSize(.mini)
                         }
                     }
                     Text(subtitleText)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -458,17 +458,17 @@ struct CloudComputerActionCardView: View {
                 } label: {
                     Text(card.needsTakeover ? "接管" : "查看实时桌面")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, 12)
                         .frame(height: 36)
-                        .background(Palette.settingsBG, in: Capsule())
+                        .background(DesignTokens.pageBackground, in: Capsule())
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel(card.needsTakeover ? L10n.string("接管云电脑") : L10n.string("查看实时桌面"))
                 Button { previewExpanded.toggle() } label: {
                     Image(systemName: previewExpanded ? "chevron.up" : "chevron.down")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
@@ -487,15 +487,15 @@ struct CloudComputerActionCardView: View {
                 } else {
                     VStack(spacing: 8) {
                         if store.screenshotLoading {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(DesignTokens.onAccent)
                         } else {
                             Image(systemName: "desktopcomputer")
-                                .font(.system(size: 28, weight: .light))
-                                .foregroundStyle(Color.white.opacity(0.85))
+                                .font(DesignTokens.titleText.weight(.light))
+                                .foregroundStyle(DesignTokens.onAccent.opacity(0.85))
                         }
                         Text(card.detail)
                             .font(.caption)
-                            .foregroundStyle(Color.white.opacity(0.75))
+                            .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
@@ -506,18 +506,18 @@ struct CloudComputerActionCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
             }
             }
         }
         .padding(12)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
         }
         .blurScaleSheet(isPresented: $showNativeDisplaySheet) {
             NavigationStack {

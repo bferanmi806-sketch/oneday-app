@@ -234,7 +234,7 @@ struct AgentHubView: View {
             // 的空位是页底色而不是系统黑
             // （0.36.27 前此注的「边缘右滑跟手横移」已
             // 随整桥退役作废——新边缘拖不带页面跟手）
-            Palette.pageBG.ignoresSafeArea()
+            DesignTokens.pageBackground.ignoresSafeArea()
             // 0.36.27（§97 件五）：栈绑回无参——0.36.26
             // 的 path 绑定深度门控已被真机证伪（path
             // 不追踪目标式推入、恒空），整桥退役后栈内
@@ -248,7 +248,7 @@ struct AgentHubView: View {
                 Group {
                     content(hubStore)
                 }
-                .background(Palette.pageBG)
+                .background(DesignTokens.pageBackground)
                 .background { HubRootEdgeReturn(onReturn: closeHub) }
             }
             .fullscreenPopBridge()
@@ -422,19 +422,19 @@ struct AgentHubView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingXS) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.primary)
+                    .font(DesignTokens.meta.weight(.medium))
+                    .foregroundStyle(DesignTokens.accent)
                 Text(entry.currentLabel)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.captionSmall.weight(.semibold))
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .frame(height: 34)
-            .background(Palette.fillTertiary, in: Capsule())
+            .background(DesignTokens.cardSurface, in: Capsule())
             .frame(minHeight: OneDayMetrics.minTapTarget)
             .contentShape(Capsule())
         }
@@ -609,10 +609,10 @@ struct AgentHubView: View {
         return HStack(spacing: OneDayMetrics.spacingXS) {
             Image(systemName: symbol)
                 .modifier(ActivityIconMotion(running: phrase != nil && !waiting && !ended, waiting: waiting))
-                .foregroundStyle(symbol == "info.circle.fill" ? Palette.tintSkyInk :
-                                    symbol == "bolt.circle.fill" ? Palette.successText : Palette.ink)
+                .foregroundStyle(symbol == "info.circle.fill" ? DesignTokens.accent :
+                                    symbol == "bolt.circle.fill" ? DesignTokens.successText : DesignTokens.primaryText)
                 .accessibilityHidden(true)
-            Text(title).foregroundStyle(Palette.ink).lineLimit(1)
+            Text(title).foregroundStyle(DesignTokens.primaryText).lineLimit(1)
         }
         .font(.body)
         .accessibilityElement(children: .combine)
@@ -652,23 +652,23 @@ struct AgentHubView: View {
                     motion: .idle
                 )
                     .overlay {
-                        Circle().stroke(Palette.hairline, lineWidth: 0.5)
+                        Circle().stroke(DesignTokens.separator, lineWidth: 0.5)
                     }
 
                 ZStack {
-                    Circle().fill(Palette.surface)
-                    Circle().stroke(Palette.hairline, lineWidth: 0.5)
+                    Circle().fill(DesignTokens.pageBackground)
+                    Circle().stroke(DesignTokens.separator, lineWidth: 0.5)
                     Image(systemName: "pencil")
                         .font(.system(
                             size: FrameworkIcon.badgeGlyphSize + 4,
                             weight: .bold
                         ))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .frame(width: 26, height: 26)
                 // §247.3 档 F 浮件档（阴影两档之一）
                 .shadow(
-                    color: Palette.shadowBase.opacity(
+                    color: DesignTokens.shadowBase.opacity(
                         ElevationTokens.floatingOpacity
                     ),
                     radius: ElevationTokens.floatingRadius,
@@ -716,16 +716,16 @@ struct AgentHubView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: item.systemImage)
-                            .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                            .font(DesignTokens.listRowDetail.weight(selected ? .semibold : .regular))
 
                     }
-                    .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                    .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.hubSegCapsuleHeight)
                     .background {
                         if selected {
                             Capsule()
-                                .fill(Palette.selectionFill)
+                                .fill(DesignTokens.cardSurface)
                                 .matchedGeometryEffect(id: "hubSegmentPill", in: segmentNamespace)
                         }
                     }

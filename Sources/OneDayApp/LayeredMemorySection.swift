@@ -39,7 +39,7 @@ struct LayeredMemorySection: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "magnifyingglass")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 TextField("搜索它记住的事实、偏好或规则…", text: $searchQuery)
                     .font(.subheadline)
                     .submitLabel(.search)
@@ -53,7 +53,7 @@ struct LayeredMemorySection: View {
                         hasSearched = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .accessibilityLabel(L10n.string("清除"))
                     .buttonStyle(.plain)
@@ -69,27 +69,27 @@ struct LayeredMemorySection: View {
                 if searchHits.isEmpty && !isSearching {
                     Text("没有匹配到相关记忆条目")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ForEach(searchHits.prefix(8)) { hit in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(hit.title.isEmpty ? hit.layer : hit.title)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Spacer()
                                 Text(hit.layer)
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Palette.primaryTint, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                             }
                             if !hit.snippet.isEmpty {
                                 Text(hit.snippet)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(3)
                             }
                         }
@@ -100,7 +100,7 @@ struct LayeredMemorySection: View {
         } header: {
             SettingsSectionHeader("语义记忆检索")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -114,22 +114,22 @@ struct LayeredMemorySection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(layer.displayTitle)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("\(layer.files) 个文件 · \(ByteCountFormatter.string(fromByteCount: Int64(layer.bytes), countStyle: .file))")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer()
                     Text("\(layer.entries) 条")
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.vertical, OneDayMetrics.spacingXS)
             }
         } header: {
             SettingsSectionHeader("分层记忆")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -142,7 +142,7 @@ struct LayeredMemorySection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.rule)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: OneDayMetrics.spacingS) {
                         SettingsStatusPill(
@@ -152,16 +152,16 @@ struct LayeredMemorySection: View {
                         if !item.scope.isEmpty {
                             Text(item.scope)
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                         Label("\(item.votesUp)", systemImage: "hand.thumbsup")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         if item.votesDown > 0 {
                             Label("\(item.votesDown)", systemImage: "hand.thumbsdown")
                                 .font(.caption2.monospacedDigit())
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                     }
                 }
@@ -175,14 +175,14 @@ struct LayeredMemorySection: View {
                 } label: {
                     Text(showAllInsights ? "收起" : "查看全部 \(insights.count) 条洞察")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(maxWidth: .infinity)
                 }
             }
         } header: {
             SettingsSectionHeader("提炼的行为洞察（\(insights.count)）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 

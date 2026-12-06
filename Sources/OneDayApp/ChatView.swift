@@ -234,26 +234,10 @@ struct ChatView: View {
     /// 键——主题变更即重渲本页（气泡/强调重新求值）、
     /// 形象档喂胶囊头像与空态形象边长。键名单一出处
     /// ＝Core AppearanceStorageKeys
-    @AppStorage(AppearanceStorageKeys.chatTheme)
-    var chatThemeID = ChatThemes.defaultID
     @AppStorage(AppearanceStorageKeys.avatarSize)
     var avatarSizeRaw = AvatarSizeTier.medium.rawValue
-    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
-    var accentOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatBackground)
-    var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
     @AppStorage(AppearanceStorageKeys.chatBubbleStyle)
     var bubbleStyleRaw = ChatBubbleStyle.standard.rawValue
-    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
-    var aiBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
-    var userBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
-    var bgColorOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
-    var textColorOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
-    var bgPatternRaw = "none"
     @AppStorage(AppearanceStorageKeys.appearanceMode)
     var appearanceModeRaw = AppearanceMode.system.rawValue
 
@@ -311,16 +295,16 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             Text("还没配置模型")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text("先去加一家服务商、选好模型，回来就能聊。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             HStack(spacing: OneDayMetrics.spacingM) {
                 Button("先等等") {
                     modelSetupCardDismissed = true
                 }
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .contentShape(Rectangle())
                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 Button("去设置") {
@@ -328,7 +312,7 @@ struct ChatView: View {
                     appState.router.settingsSheetRequested = true
                 }
                 .font(.callout)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .contentShape(Rectangle())
                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
@@ -706,7 +690,7 @@ struct ChatView: View {
     @State var findController = ChatFindController()
     /// §503：查找栏自己的焦点句柄（打开即聚焦、键盘升起）
     /// 锚点点亮的条目 id（§165）：点达锚定行时置位，
-    /// 行底色以 Palette.primaryTint 点亮、2.5 秒后清
+    /// 行底色以 DesignTokens.cardSurface 点亮、2.5 秒后清
     /// （沿 §123 枢纽聚焦同手法）；消费锚点请求的
     /// Task 持有清零，不叠加多行点亮
     @State var anchorHighlightEntryID: UUID?
@@ -1245,7 +1229,7 @@ struct ChatView: View {
     /// 整段单表达式令类型检查器超时（315 构建实证），拆段各自求解；
     /// 修饰顺序与语义逐字不变
     private var chatSurfaceBackground: some View {
-        IvoryTideColors.paper
+        DesignTokens.pageBackground
             .ignoresSafeArea()
     }
 
@@ -1335,11 +1319,11 @@ struct ChatView: View {
             if let gatewayIssue = appState.gatewayAuthIssueMessage {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.danger)
+                        .font(DesignTokens.listRowDetail.weight(.semibold))
+                        .foregroundStyle(DesignTokens.danger)
                     Text(gatewayIssue)
                         .font(.caption)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(appState.hasSavedPassword ? "重新登录" : "输入密码") {
@@ -1358,21 +1342,21 @@ struct ChatView: View {
                         }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     Button("去修复") {
                         Haptics.selection()
                         appState.router.pendingSettingsRoute = .serverDetail
                         appState.router.settingsSheetRequested = true
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                 }
                 .padding(.horizontal, OneDayMetrics.spacingM)
                 .padding(.vertical, OneDayMetrics.spacingS)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
-                        .strokeBorder(Palette.danger.opacity(0.35), lineWidth: 1)
+                        .strokeBorder(DesignTokens.danger.opacity(0.35), lineWidth: 1)
                 }
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -1862,7 +1846,7 @@ struct ChatView: View {
                     // §503：背景呈现走单源面（底色现
                     // 读＋图案档叠绘）——与外观页预
                     // 览同一消费面，改选同刻同变
-                    ChatBackgroundSurface()
+                    DesignTokens.chatBackground
                         .ignoresSafeArea()
                 }
                 // 打字时保留实际标签栏，让系统键盘覆盖屏幕底部。
@@ -2719,14 +2703,14 @@ struct ChatView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: MessageActionSymbols.speak)
                 .font(.system(size: FrameworkIcon.actionGlyphSize, weight: .medium))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .accessibilityHidden(true)
             Text(
                 SpeechPlayer.shared.machine
                     .playbackBarText ?? ""
             )
             .font(.subheadline.weight(.medium))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .lineLimit(1)
             Spacer(minLength: OneDayMetrics.spacingS)
             switch SpeechPlayer.shared.machine.state {
@@ -2734,13 +2718,13 @@ struct ChatView: View {
                 speechBarButton(
                     symbol: MessageActionSymbols.speakPause,
                     title: "暂停", label: "暂停朗读",
-                    style: Palette.ink
+                    style: DesignTokens.primaryText
                 ) { SpeechPlayer.shared.pause() }
             case .paused:
                 speechBarButton(
                     symbol: MessageActionSymbols.speakResume,
                     title: "继续", label: "继续朗读",
-                    style: Palette.ink
+                    style: DesignTokens.primaryText
                 ) { SpeechPlayer.shared.resume() }
             case .requesting, .idle, .failed:
                 EmptyView()
@@ -2748,7 +2732,7 @@ struct ChatView: View {
             speechBarButton(
                 symbol: MessageActionSymbols.speakStop,
                 title: "停止", label: "停止朗读",
-                style: Palette.inkSecondary
+                style: DesignTokens.secondaryText
             ) { SpeechPlayer.shared.stop() }
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
@@ -2801,7 +2785,7 @@ struct ChatView: View {
         } label: {
             Image(systemName: "chevron.down")
                 .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: 34, height: 34)
                 .glassEffect(.regular.interactive(), in: Circle())
                 .overlay(alignment: .topTrailing) {
@@ -2811,11 +2795,11 @@ struct ChatView: View {
                             // 第 85 条（BC-1）：角标改走主钮
                             // 正道配对 primaryPale＋onPrimary
                             // （旧白字压 primaryFill 暗档 2.33）
-                            .foregroundStyle(Palette.onPrimary)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .padding(.horizontal, OneDayMetrics.spacingXS)
                             .frame(minWidth: 17, minHeight: 17)
                             .background(
-                                Palette.primaryPale, in: Capsule()
+                                DesignTokens.cardSurface, in: Capsule()
                             )
                             .offset(x: 5, y: -5)
                             .accessibilityHidden(true)
@@ -3747,13 +3731,13 @@ struct ChatView: View {
         let resolveColor: (Color) -> UIColor = { color in
             UIColor(cgColor: color.resolve(in: environment).cgColor)
         }
-        let linkColor = resolveColor(Palette.primary)
-        let dividerTextColor = resolveColor(Palette.inkSecondary)
-        let highlightBg: UIColor? = highlighted ? resolveColor(Palette.primaryTint) : nil
+        let linkColor = resolveColor(DesignTokens.accent)
+        let dividerTextColor = resolveColor(DesignTokens.secondaryText)
+        let highlightBg: UIColor? = highlighted ? resolveColor(DesignTokens.cardSurface) : nil
         let applyFind: (NSAttributedString) -> NSAttributedString = { base in
             guard let query = findHL else { return base }
             let isCurrent = entry.id == findController.session.currentMatchID
-            let color = resolveColor(isCurrent ? Palette.findMatchCurrent : Palette.findMatchOther)
+            let color = resolveColor(isCurrent ? DesignTokens.findMatchCurrent : DesignTokens.findMatchOther)
             return SelectableInlineText.applyingFindHighlight(to: base, query: query, color: color)
         }
 
@@ -3769,7 +3753,7 @@ struct ChatView: View {
             else { return nil }
 
             let rawAttributed: NSAttributedString
-            if userBubbleOverrideRaw < 0, textColorOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
+            if let prebuilt = entrySegmentProducts(entry)?[0] {
                 rawAttributed = prebuilt
             } else {
                 let para = InlineTextParagraph(
@@ -3783,8 +3767,8 @@ struct ChatView: View {
                             textStyle: style, category: category, boldText: isBold
                         )
                     },
-                    textColor: IvoryTideColors.uiInk,
-                    dimmedColor: IvoryTideColors.uiSecondary,
+                    textColor: DesignTokens.UI.primaryText,
+                    dimmedColor: DesignTokens.UI.secondaryText,
                 )
             }
             let entryID = entry.id
@@ -3862,7 +3846,7 @@ struct ChatView: View {
         else { return nil }
 
         let rawAttributed: NSAttributedString
-        if aiBubbleOverrideRaw < 0, textColorOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
+        if let prebuilt = entrySegmentProducts(entry)?[0] {
             rawAttributed = prebuilt
         } else {
             rawAttributed = SelectableInlineText.build(
@@ -3873,8 +3857,8 @@ struct ChatView: View {
                         textStyle: style, category: category, boldText: isBold
                     )
                 },
-                textColor: IvoryTideColors.uiReply,
-                dimmedColor: IvoryTideColors.uiSecondary,
+                textColor: DesignTokens.UI.secondaryText,
+                dimmedColor: DesignTokens.UI.secondaryText,
             )
         }
         let entryID = entry.id
@@ -4518,22 +4502,14 @@ struct ChatView: View {
             dynamicTypeSize.contentSizeCategory.rawValue,
             environment.legibilityWeight == .bold
                 ? "b" : "r",
-            components(Palette.bodyInk),
-            components(Palette.aiBubbleText),
-            components(Palette.inkSecondaryOnFill),
-            components(Palette.userBubbleText),
-            components(Palette.userBubbleFill),
-            components(Palette.bubbleFill),
-            components(Palette.primary),
-            chatThemeID,
-            "\(accentOverrideRaw)",
-            "\(aiBubbleOverrideRaw)",
-            "\(userBubbleOverrideRaw)",
-            "\(bgColorOverrideRaw)",
-            "\(textColorOverrideRaw)",
-            bgPatternRaw,
+            components(DesignTokens.primaryText),
+            components(DesignTokens.aiMessageText),
+            components(DesignTokens.secondaryText),
+            components(DesignTokens.userBubbleText),
+            components(DesignTokens.userBubbleFill),
+            components(DesignTokens.aiMessageBackground),
+            components(DesignTokens.accent),
             appearanceModeRaw,
-            chatBackgroundRaw,
             bubbleStyleRaw,
             aiSelfReactionsEnabled ? "ai1" : "ai0",
         ].joined(separator: "|")
@@ -5846,7 +5822,7 @@ struct ChatView: View {
     func timelineDivider(_ text: String) -> some View {
         Text(text)
             .font(.meta)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("时间 \(text)")
     }
@@ -6202,19 +6178,19 @@ struct ChatView: View {
                     ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(.footnote)
                     .foregroundStyle(item.isApproved
-                        ? Palette.success : Palette.danger)
+                        ? DesignTokens.success : DesignTokens.danger)
                 Text(item.headline)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Text("·")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(item.isRuleApproved
                     ? L10n.string("已按规则放行")
                     : item.decisionLabel)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -6222,15 +6198,15 @@ struct ChatView: View {
         case .stale:
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "questionmark.circle")
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                 Text(entry.content)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Spacer()
                 Text("已失效")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, OneDayMetrics.spacingM)
             .padding(.vertical, OneDayMetrics.spacingS)
@@ -6242,7 +6218,7 @@ struct ChatView: View {
                 ProgressView()
                 Text(entry.content)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Spacer()
             }
@@ -6292,15 +6268,15 @@ struct ChatView: View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             Image(systemName: "flag.checkered")
                 .font(.system(size: FrameworkIcon.tinyGlyphSize))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityHidden(true)
             Text(entry.content)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.center)
             Text(entry.createdAt, format: .dateTime.hour().minute())
                 .font(.caption2)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, OneDayMetrics.spacingXS)
@@ -6326,8 +6302,8 @@ struct ChatView: View {
             Image(systemName: "wrench.and.screwdriver")
                 .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
                 .foregroundStyle(
-                    isFailed ? Palette.danger
-                        : Palette.inkSecondary
+                    isFailed ? DesignTokens.danger
+                        : DesignTokens.secondaryText
                 )
                 .accessibilityHidden(true)
             VStack(
@@ -6336,7 +6312,7 @@ struct ChatView: View {
             ) {
                 Text(snapshot?.headline ?? entry.content)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let label = snapshot?.targetLabel,
                    !label.isEmpty {
                     HStack(spacing: OneDayMetrics.spacingMicro) {
@@ -6344,8 +6320,8 @@ struct ChatView: View {
                             .font(.footnote)
                             .foregroundStyle(
                                 openableSessionID != nil
-                                    ? Palette.primary
-                                    : Palette.inkSecondary
+                                    ? DesignTokens.accent
+                                    : DesignTokens.secondaryText
                             )
                             .lineLimit(1)
                         if openableSessionID != nil {
@@ -6353,7 +6329,7 @@ struct ChatView: View {
                                 .font(
                                     .system(size: FrameworkIcon.badgeGlyphSize, weight: .semibold)
                                 )
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -6363,8 +6339,8 @@ struct ChatView: View {
                     Text(outcome)
                         .font(.footnote)
                         .foregroundStyle(
-                            isFailed ? Palette.danger
-                                : Palette.inkSecondary
+                            isFailed ? DesignTokens.danger
+                                : DesignTokens.secondaryText
                         )
                         .lineLimit(isFailed ? 4 : 3)
                 }
@@ -6372,13 +6348,13 @@ struct ChatView: View {
             Spacer(minLength: 0)
             Text(traceEchoTimeText(entry.createdAt))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner)
         )
@@ -6387,7 +6363,7 @@ struct ChatView: View {
                 cornerRadius: OneDayMetrics.containerCorner
             )
             .strokeBorder(
-                isFailed ? Palette.danger : Palette.hairline,
+                isFailed ? DesignTokens.danger : DesignTokens.separator,
                 lineWidth: 1
             )
         }
@@ -6456,7 +6432,7 @@ struct ChatView: View {
             appState: appState,
             explorationSeed: starterExplorationSeed
         )
-        VStack(alignment: .leading, spacing: IvoryTideSpacing.promptGap) {
+        VStack(alignment: .leading, spacing: DesignTokens.promptGap) {
             ForEach(suggestions) { suggestion in
                 Button {
                     Haptics.selection()
@@ -6481,13 +6457,13 @@ struct ChatView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.string(suggestion.title))
                             .font(.headline)
-                            .foregroundStyle(IvoryTideColors.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.leading)
                             .a11yLineLimit(1, ax: 2)
                         if !suggestion.subtitle.isEmpty {
                             Text(L10n.string(suggestion.subtitle))
                                 .font(.subheadline)
-                                .foregroundStyle(IvoryTideColors.secondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .multilineTextAlignment(.leading)
                                 .lineLimit(2)
                         }
@@ -6514,10 +6490,10 @@ struct ChatView: View {
             }
             Text(L10n.string("Or just start talking. I'll keep the thread."))
                 .font(.footnote)
-                .foregroundStyle(IvoryTideColors.secondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, 8)
         }
-        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.horizontal, DesignTokens.pageMargin)
         .padding(.top, 34)
         .onAppear {
             StarterSuggestionsAssembly.recordImpressions(suggestions)
@@ -6582,7 +6558,7 @@ struct ChatView: View {
         // 手法），消费侧 2.5 秒后清
         .background(
             entry.id == anchorHighlightEntryID || entry.id == findController.highlightEntryID
-                ? Palette.primaryTint
+                ? DesignTokens.cardSurface
                 : Color.clear,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner
@@ -6624,7 +6600,7 @@ struct ChatView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text(L10n.string("忙时发送"))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Picker(
                 L10n.string("忙时发送"),
                 selection: Binding(
@@ -6666,7 +6642,7 @@ struct ChatView: View {
         }
         return Text(text)
             .font(.caption)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .padding(.top, OneDayMetrics.spacingMicro)
             .accessibilityLabel(text)
     }
@@ -6681,14 +6657,14 @@ struct ChatView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text(copy)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.trailing)
             Button {
                 forceRetryOutboxEntry(entry)
             } label: {
                 Text("重新发送")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
@@ -6699,7 +6675,7 @@ struct ChatView: View {
             } label: {
                 Text("取消")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
@@ -7005,8 +6981,8 @@ struct ChatView: View {
                                     )
                                 ],
                                 textStyle: .body,
-                                foreground: Palette.userBubbleText,
-                                linkColor: Palette.userBubbleLinkColor,
+                                foreground: DesignTokens.userBubbleText,
+                                linkColor: DesignTokens.userBubbleText,
                                 onSelectionChange: { active in
                                     noteTextSelection(
                                         entryID: entry.id, active: active
@@ -7862,15 +7838,15 @@ struct ChatView: View {
                 // 修法 C：上传期间叠加进度遮罩
                 if entry.sendState == .uploading,
                    let progress = uploadProgressFraction[entry.id] {
-                    Color.black.opacity(0.3)
+                    DesignTokens.scrimBlack.opacity(0.3)
                     ProgressView(value: progress)
                         .progressViewStyle(.circular)
-                        .tint(.white)
+                        .tint(DesignTokens.onAccent)
                 }
             }
             .frame(width: cardSize.width, height: cardSize.height)
             .background(
-                Palette.bubbleFill,
+                DesignTokens.cardSurface,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
@@ -8264,7 +8240,7 @@ struct ChatView: View {
     /// 路——点外即散不分轻点还是拖动）
     /// §471（病二）：背景改 Exyte 双层——.ultra-
     /// ThinMaterial 虚化＋.primary.opacity(0.1)
-    /// 压暗（代原 Color.black 0.32 单层平压）；原
+    /// 压暗（代原 DesignTokens.scrimBlack 0.32 单层平压）；原
     /// 泡由 entryRowContent 在浮排期间摘除
     /// （opacity 0），快照原位独呈、不再双份叠印
     /// §471（病三）：入/出场全走 ReactionBar-
@@ -8438,7 +8414,7 @@ struct ChatView: View {
                     )
                     .allowsHitTesting(false)
                     .shadow(
-                        color: .black.opacity(0.22),
+                        color: DesignTokens.scrimBlack.opacity(0.22),
                         radius: 16, y: 6
                     )
                     // §471 病三：就位动画——快照自原
@@ -8470,7 +8446,7 @@ struct ChatView: View {
                     )
                     .allowsHitTesting(false)
                     .shadow(
-                        color: .black.opacity(0.22),
+                        color: DesignTokens.scrimBlack.opacity(0.22),
                         radius: 16, y: 6
                     )
                     // §471 病三：就位动画（同裁切支）
@@ -8496,23 +8472,23 @@ struct ChatView: View {
         let fade = height > 56 ? 28 / height : 0.25
         var stops: [Gradient.Stop] = [
             .init(
-                color: layout.clipsTop ? .clear : .black,
+                color: layout.clipsTop ? .clear : DesignTokens.scrimBlack,
                 location: 0
             ),
         ]
         if layout.clipsTop {
             stops.append(
-                .init(color: .black, location: fade)
+                .init(color: DesignTokens.scrimBlack, location: fade)
             )
         }
         if layout.clipsBottom {
             stops.append(
-                .init(color: .black, location: 1 - fade)
+                .init(color: DesignTokens.scrimBlack, location: 1 - fade)
             )
         }
         stops.append(
             .init(
-                color: layout.clipsBottom ? .clear : .black,
+                color: layout.clipsBottom ? .clear : DesignTokens.scrimBlack,
                 location: 1
             )
         )
@@ -8592,7 +8568,7 @@ struct ChatView: View {
     func quoteBlock(_ quote: MessageQuote) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Rectangle()
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 2)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 // 0.36.22：引用标签的助手称呼跟随档案名
@@ -8608,20 +8584,20 @@ struct ChatView: View {
                     // 人名签属微标签，与总览微标签同组登记
                     // （§50），不走 badgeOnly 角色
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(quote.preview(maxLength: 80))
                     .font(.caption)
                     // 0.4.4（§29）：摘要是被引的正文本
                     // 身、墨随正文换 bodyInk；说话人名
                     // 是标签、仍 inkSecondary（层级靠字
                     // 号＋左细线＋底垫，不靠墨深）
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
             }
         }
         .padding(OneDayMetrics.spacingS)
         .background(
-            Palette.fieldFill,
+            DesignTokens.fieldFill,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
         )
     }
@@ -8639,25 +8615,25 @@ struct ChatView: View {
         } label: {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                 Rectangle()
-                    .fill(Palette.inkMuted)
+                    .fill(DesignTokens.tertiaryText)
                     .frame(width: 2)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(quote.mark.isEmpty
                         ? quote.title
                         : "\(quote.mark) \(quote.title)")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Text(MessageQuote(role: "assistant", content: quote.body).preview(maxLength: 80))
                         .font(.caption)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 }
             }
             .padding(OneDayMetrics.spacingS)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.fieldFill,
+                DesignTokens.fieldFill,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
             )
             .contentShape(Rectangle())
@@ -8698,25 +8674,25 @@ struct ChatView: View {
         } label: {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                 Rectangle()
-                    .fill(Palette.inkMuted)
+                    .fill(DesignTokens.tertiaryText)
                     .frame(width: 2)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(quote.mark.isEmpty
                         ? quote.title
                         : "\(quote.mark) \(quote.title)")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Text(MessageQuote(role: "assistant", content: quote.body).preview(maxLength: 80))
                         .font(.caption)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 }
             }
             .padding(OneDayMetrics.spacingS)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.fieldFill,
+                DesignTokens.fieldFill,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
             )
             .contentShape(Rectangle())
@@ -8736,23 +8712,23 @@ struct ChatView: View {
         } label: {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                 Rectangle()
-                    .fill(Palette.inkMuted)
+                    .fill(DesignTokens.tertiaryText)
                     .frame(width: 2)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(quote.name)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Text(quote.summary(maxLength: 80))
                         .font(.caption)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 }
             }
             .padding(OneDayMetrics.spacingS)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.fieldFill,
+                DesignTokens.fieldFill,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
             )
             .contentShape(Rectangle())
@@ -8772,23 +8748,23 @@ struct ChatView: View {
         } label: {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                 Rectangle()
-                    .fill(Palette.inkMuted)
+                    .fill(DesignTokens.tertiaryText)
                     .frame(width: 2)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(quote.title)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Text(quote.summary(maxLength: 80))
                         .font(.caption)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 }
             }
             .padding(OneDayMetrics.spacingS)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.fieldFill,
+                DesignTokens.fieldFill,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
             )
             .contentShape(Rectangle())
@@ -8970,16 +8946,16 @@ struct ChatView: View {
                 HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "bell.badge")
                         .font(.system(size: FrameworkIcon.actionGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text(item.title)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if !item.body.isEmpty {
                             Text(item.body)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(3)
                         }
                     }
@@ -8994,12 +8970,12 @@ struct ChatView: View {
                 .padding(OneDayMetrics.spacingM)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    Palette.surface,
+                    DesignTokens.pageBackground,
                     in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 1)
                 }
                 .contentShape(Rectangle())
             }
@@ -9011,7 +8987,7 @@ struct ChatView: View {
                     .font(.system(size: FrameworkIcon.tinyGlyphSize, weight: .regular))
                     // 0.23.0：功能字形随条内 ✕ 同档归
                     // inkSecondary（原 inkMuted）
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: 24, height: 24)
                     // 0.23.0（命中域审计）：视觉 24 不变、
                     // 命中域外扩 44（CopyButton 同款两层帧）
@@ -9039,19 +9015,19 @@ struct ChatView: View {
             ProgressView()
             Text(L10n.string("正在载入这段对话…"))
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             // §237 P6：分页导入的已落盘计数——首批
             // 到手即有数字，不等全量
             if let loaded = importingLoadedCount, loaded > 0 {
                 Text("已载入 \(loaded) 条")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .monospacedDigit()
             }
         }
         .padding(OneDayMetrics.spacingL)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner
             )
@@ -9060,7 +9036,7 @@ struct ChatView: View {
             RoundedRectangle(
                 cornerRadius: OneDayMetrics.containerCorner
             )
-            .strokeBorder(Palette.hairline, lineWidth: 1)
+            .strokeBorder(DesignTokens.separator, lineWidth: 1)
         }
         .frame(
             maxWidth: .infinity, maxHeight: .infinity,
@@ -9089,11 +9065,11 @@ struct ChatView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: FrameworkIcon.miniGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
@@ -9124,16 +9100,16 @@ struct ChatView: View {
     ) -> some View {
         VStack(spacing: 0) {
             Rectangle()
-                .fill(Palette.hairline)
+                .fill(DesignTokens.separator)
                 .frame(height: 1)
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "arrow.clockwise.circle")
                     .font(.system(size: FrameworkIcon.actionGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text("这段对话没能载入")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Button {
                     importRetryContext = nil
@@ -9146,7 +9122,7 @@ struct ChatView: View {
                 } label: {
                     Text("重试")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(minHeight: OneDayMetrics.minTapTarget)
                         .contentShape(Rectangle())
                 }
@@ -9156,7 +9132,7 @@ struct ChatView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(
                             width: OneDayMetrics.minTapTarget,
                             height: OneDayMetrics.minTapTarget
@@ -9169,7 +9145,7 @@ struct ChatView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, OneDayMetrics.spacingS)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     /// G-03 错误横幅赋值口（§389）：HermesError 驱
@@ -9232,24 +9208,24 @@ struct ChatView: View {
     ) -> some View {
         VStack(spacing: 0) {
             Rectangle()
-                .fill(Palette.hairline)
+                .fill(DesignTokens.separator)
                 .frame(height: 1)
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "exclamationmark.circle")
                     .font(.system(size: FrameworkIcon.actionGlyphSize))
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(message)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     // G-03 恢复三件之时间戳（§389）：本
                     // 条错误的发生时刻小字在位，只报时
                     // 刻不报技术细节
                     if let errorOccurredAt {
                         Text(errorOccurredAt, style: .time)
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 Spacer()
@@ -9263,7 +9239,7 @@ struct ChatView: View {
                     } label: {
                         Text("详情")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .frame(
                                 minHeight: OneDayMetrics.minTapTarget
                             )
@@ -9277,7 +9253,7 @@ struct ChatView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         // 0.23.0（命中域审计）：字形不变、命
                         // 中域外扩 44（条高随之由内容撑至 44）
                         .frame(
@@ -9294,14 +9270,14 @@ struct ChatView: View {
             if errorDetailExpanded, let errorDetail {
                 Text(errorDetail)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, OneDayMetrics.pageGutter)
                     .padding(.bottom, OneDayMetrics.spacingS)
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     /// 账本忙碌提示的 runID 分型（§414 增补，断网
@@ -9385,23 +9361,23 @@ struct ChatView: View {
     func noticeBar(_ message: String) -> some View {
         VStack(spacing: 0) {
             Rectangle()
-                .fill(Palette.hairline)
+                .fill(DesignTokens.separator)
                 .frame(height: 1)
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: "info.circle")
                     .font(.system(size: FrameworkIcon.actionGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
                 Button {
                     dismissNotice()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         // 0.23.0（命中域审计）：字形不变、命
                         // 中域外扩 44（条高随之由内容撑至 44）
                         .frame(
@@ -9416,7 +9392,7 @@ struct ChatView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, OneDayMetrics.spacingS)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     // MARK: - 输入区（0.2.2 定版：＋键与发送键同径 36pt 圆形；
@@ -9461,12 +9437,12 @@ struct ChatView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "exclamationmark.circle")
                 .font(.system(size: FrameworkIcon.inlineGlyphSize))
-                .foregroundStyle(Palette.warning)
+                .foregroundStyle(DesignTokens.warning)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(dictationFailureMessage(failure))
                     .font(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             Spacer(minLength: 0)
             if failure == .permissionDenied {
@@ -9477,7 +9453,7 @@ struct ChatView: View {
                     }
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .buttonStyle(.odPressable)
             }
             Button {
@@ -9485,7 +9461,7 @@ struct ChatView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: FrameworkIcon.tinyGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: 24, height: 24)
                     // 第 83 条（命中域收口）：视觉 24 不变、
                     // 命中域外扩 44（与同文件回告卡 ✕ 同款
@@ -9504,7 +9480,7 @@ struct ChatView: View {
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(
-            Palette.fieldFill,
+            DesignTokens.fieldFill,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
         )
     }
@@ -9515,17 +9491,17 @@ struct ChatView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: FrameworkIcon.inlineGlyphSize))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, 1)
             Text(notice)
                 .font(.caption)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(
-            Palette.fieldFill,
+            DesignTokens.fieldFill,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
         )
     }
@@ -9545,7 +9521,7 @@ struct ChatView: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
                 .contentShape(Rectangle())
         }
@@ -9556,7 +9532,7 @@ struct ChatView: View {
     func quoteBar(_ quote: MessageQuote) -> some View {
         HStack(spacing: 8) {
             Image(systemName: MessageActionSymbols.reply)
-                .font(.system(size: 16))
+                .font(DesignTokens.calloutText)
                 .accessibilityHidden(true)
             Text(pendingQuoteIsFork ? AttributedString("在旁聊里接着问：") + quote.preview() : quote.preview())
                 .font(.subheadline)
@@ -9567,7 +9543,7 @@ struct ChatView: View {
                 pendingQuoteIsFork = false
             }
         }
-        .foregroundStyle(Palette.inkSecondary)
+        .foregroundStyle(DesignTokens.secondaryText)
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.top, 8)
@@ -9584,18 +9560,18 @@ struct ChatView: View {
     func feedQuoteBar(_ quote: FeedPostQuote) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Rectangle()
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 2, height: 30)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(quote.mark.isEmpty
                     ? quote.title
                     : "\(quote.mark) \(quote.title)")
                     .font(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(feedQuoteSecondLine(quote))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -9674,18 +9650,18 @@ struct ChatView: View {
     func ideaQuoteBar(_ quote: IdeaQuote) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Rectangle()
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 2, height: 30)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(quote.mark.isEmpty
                     ? quote.title
                     : "\(quote.mark) \(quote.title)")
                     .font(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(MessageQuote(role: "assistant", content: quote.body).preview())
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -9704,16 +9680,16 @@ struct ChatView: View {
     func fileQuoteBar(_ quote: FileQuote) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Rectangle()
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 2, height: 30)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(quote.name)
                     .font(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(quote.summary())
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -9732,16 +9708,16 @@ struct ChatView: View {
     func goalQuoteBar(_ quote: GoalQuote) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Rectangle()
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 2, height: 30)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(quote.title)
                     .font(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(quote.summary())
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -9988,12 +9964,12 @@ struct ComposerBarLayout: Layout {
                 // 0.6.1：发送钮改 OpenMuse 原貌——浅蓝圆
                 // primaryPale＋深墨箭头 onPrimary（chat.tsx:
                 // 985/996），取代旧深蓝圆＋白箭头
-                .foregroundStyle(Palette.onPrimary)
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
                 )
-                .background(Palette.primaryPale, in: Circle())
+                .background(DesignTokens.cardSurface, in: Circle())
                 .contentTransition(.symbolEffect(.replace))
                 // 第 83 条（命中域收口）：视觉盘 30 不变、
                 // 命中域外扩 44（与顶栏圆钮同口径）；负内
@@ -10035,7 +10011,7 @@ struct ComposerBarLayout: Layout {
                     size: FrameworkIcon.composerGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
@@ -10086,7 +10062,7 @@ struct ComposerBarLayout: Layout {
                     size: FrameworkIcon.composerGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
@@ -10179,7 +10155,7 @@ struct ComposerBarLayout: Layout {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(name)
                             .font(.callout)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                             .frame(
                                 maxWidth: 140, alignment: .leading
@@ -10191,7 +10167,7 @@ struct ComposerBarLayout: Layout {
                             )
                         )
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     }
                 }
@@ -10202,7 +10178,7 @@ struct ComposerBarLayout: Layout {
                 // 固定高改动，视觉数值变更清单已记）
                 .frame(minHeight: 54)
                 .background(
-                    Palette.surface,
+                    DesignTokens.pageBackground,
                     in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
                 )
                 // 0.4.0（§1.1 Elevation 整表废止）：附件牌
@@ -10213,7 +10189,7 @@ struct ComposerBarLayout: Layout {
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: FrameworkIcon.fileGlyphSize))
-                    .foregroundStyle(Palette.inkMuted, Palette.surface)
+                    .foregroundStyle(DesignTokens.tertiaryText, DesignTokens.pageBackground)
                     // 0.23.0（命中域审计）：命中域外扩 44；
                     // offset 补偿 13.5 使字形中心与旧 17 帧
                     // 时同位（视觉零位移、只扩命中）

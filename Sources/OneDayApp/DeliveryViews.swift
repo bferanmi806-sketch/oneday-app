@@ -77,7 +77,7 @@ struct AsyncDecodedImageFillView: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Palette.bubbleFill
+                DesignTokens.cardSurface
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,7 +130,7 @@ struct AssistantDeliveryItem: View {
             case .notFound:
                 Text(DeliveryMarker.markerText(for: id))
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             case .failed(let message):
@@ -144,26 +144,26 @@ struct AssistantDeliveryItem: View {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: FrameworkIcon.actionGlyphSize))
-                            .foregroundStyle(Palette.warning)
+                            .foregroundStyle(DesignTokens.warning)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.string("附件加载失败"))
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text("\(message) · 点按重试")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     .padding(.horizontal, OneDayMetrics.spacingSM)
                     .frame(maxWidth: 280, minHeight: 64, maxHeight: 64, alignment: .leading)
                     .background(
-                        Palette.bubbleFill,
+                        DesignTokens.cardSurface,
                         in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
                     )
                 }
@@ -173,14 +173,14 @@ struct AssistantDeliveryItem: View {
                     ProgressView()
                     Text(L10n.string("正在加载附件…"))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, OneDayMetrics.spacingSM)
                 .frame(maxWidth: 240, minHeight: 64, maxHeight: 64, alignment: .leading)
                 .background(
-                    Palette.bubbleFill,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
                 )
             }
@@ -209,7 +209,7 @@ struct AssistantDeliveryItem: View {
         if meta.status == .gone {
             Text(L10n.format("%@（文件已删除）", meta.name))
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if meta.kind == "image" {
             DeliveryImageView(meta: meta, client: client) {
@@ -283,7 +283,7 @@ struct DeliveryImageView: View {
                         height: cardSize.height
                     )
                     .background(
-                        Palette.bubbleFill,
+                        DesignTokens.cardSurface,
                         in: RoundedRectangle(
                             cornerRadius: OneDayMetrics.radiusCard
                         )
@@ -298,7 +298,7 @@ struct DeliveryImageView: View {
                     RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusCard
                     )
-                    .fill(Palette.bubbleFill)
+                    .fill(DesignTokens.cardSurface)
                     .frame(
                         width: ChatImageSizing.placeholderCardSize.width,
                         height: ChatImageSizing.placeholderCardSize.height
@@ -424,7 +424,7 @@ struct DeliveryFileCard: View {
                         metaRow
                     }
                     .background(
-                        Palette.bubbleFill,
+                        DesignTokens.cardSurface,
                         in: RoundedRectangle(
                             cornerRadius: OneDayMetrics.radiusPreview
                         )
@@ -447,7 +447,7 @@ struct DeliveryFileCard: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
                             .contentShape(Rectangle())
                     }
@@ -459,7 +459,7 @@ struct DeliveryFileCard: View {
             if let notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .task(id: meta.id) { await loadCover() }
@@ -487,7 +487,7 @@ struct DeliveryFileCard: View {
                 // 用轻量原生静态预览卡占位，点卡片走完整交互预览。
                 ZStack {
                     LinearGradient(
-                        colors: [Palette.surface, Palette.primaryTint.opacity(0.28)],
+                        colors: [DesignTokens.pageBackground, DesignTokens.cardSurface.opacity(0.28)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -495,10 +495,10 @@ struct DeliveryFileCard: View {
                         FileTypeIconView(fileName: meta.name, height: 56)
                         Text(fileExt == "svg" ? "矢量图形 · 点击打开预览" : "交互网页 · 点击打开预览")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Palette.surface.opacity(0.9), in: Capsule())
+                            .background(DesignTokens.pageBackground.opacity(0.9), in: Capsule())
                     }
                 }
             } else if let coverImage {
@@ -507,7 +507,7 @@ struct DeliveryFileCard: View {
                     .scaledToFill()
             } else {
                 Rectangle()
-                    .fill(Palette.surface)
+                    .fill(DesignTokens.pageBackground)
                     .overlay {
                         if coverSettled {
                             FileTypeIconView(
@@ -537,11 +537,11 @@ struct DeliveryFileCard: View {
             ) {
                 Text(meta.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(DeliverableFileType.label(forFileName: meta.name))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 40)

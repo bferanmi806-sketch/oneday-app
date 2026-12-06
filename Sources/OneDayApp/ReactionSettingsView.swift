@@ -24,16 +24,16 @@ struct ReactionSettingsView: View {
                         SettingsRowIcon(symbol: "hand.thumbsup")
                         Text(L10n.string("反应浮排"))
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
             } header: {
                 SettingsSectionHeader(L10n.string("消息反应"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if aiSelfRowVisible {
@@ -43,13 +43,13 @@ struct ReactionSettingsView: View {
                             SettingsRowIcon(symbol: "sparkles")
                             Text(L10n.string("AI 反应"))
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                         }
                     }
-                    .tint(Palette.primary)
+                    .tint(DesignTokens.accent)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } header: { SettingsSectionHeader(L10n.string("智能体")) }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }

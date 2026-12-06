@@ -46,10 +46,10 @@ enum ToolApprovalTier: String, CaseIterable, Identifiable, Codable {
 
     var tint: Color {
         switch self {
-        case .readOnlyAuto: return Palette.tintGreenInk
-        case .confirmWrites: return Palette.tintSkyInk
-        case .alwaysAsk: return Palette.tintOrangeInk
-        case .disabled: return Palette.danger
+        case .readOnlyAuto: return DesignTokens.success
+        case .confirmWrites: return DesignTokens.accent
+        case .alwaysAsk: return DesignTokens.warning
+        case .disabled: return DesignTokens.danger
         }
     }
 }

@@ -109,7 +109,7 @@ struct ChatStandardComposerRowView: View {
                 text: $composerStore.text,
                 focusHandle: focusHandle,
                 onFocusChange: onFocusChange,
-                caretColor: UIColor(Palette.primary)
+                caretColor: UIColor(DesignTokens.accent)
             )
             trailingControl
         }
@@ -192,7 +192,7 @@ struct ChatStandardComposerRowView: View {
                 // 停止态保留原 SF Symbol；发送态换纸飞机起飞字形
                 Image(systemName: "stop.fill")
                     .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .bold))
-                    .foregroundStyle(Palette.onPrimary)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .opacity(isStopDisc ? 1 : 0)
                     .contentTransition(.symbolEffect(.replace))
                 SendPaperPlaneGlyph(
@@ -210,7 +210,7 @@ struct ChatStandardComposerRowView: View {
                 // 蓄力按压（参考 plate.scaleEffect(1 - 0.06 * charge)）
                 .background(
                     ZStack {
-                        Palette.primaryPale
+                        DesignTokens.cardSurface
                             .clipShape(Circle())
                         // 已发送态：参考 plate 的翠绿叠加
                         // （emerald 16% 底 + 55% 描边，easeOut 0.24 换场）
@@ -232,7 +232,7 @@ struct ChatStandardComposerRowView: View {
                     if checkingBudget && !isStopDisc {
                         ProgressView().controlSize(.small)
                             .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
-                            .background(Palette.primaryPale, in: Circle())
+                            .background(DesignTokens.cardSurface, in: Circle())
                     }
                 }
                 .frame(
@@ -258,7 +258,7 @@ struct ChatStandardComposerRowView: View {
                     size: FrameworkIcon.composerGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
@@ -440,7 +440,7 @@ struct ChatBottomBarView: View {
             // 舱同走、键盘升降同拍跟随。
             Text(L10n.string("AI 生成内容可能有误，请注意甄别"))
                 .font(.caption2)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityLabel(
                     L10n.string("AI 生成内容可能有误，请注意甄别")
@@ -608,7 +608,7 @@ struct ChatComposerCardView: View {
     private var reduceMotion
 
     private var separator: some View {
-        Rectangle().fill(Palette.hairline).frame(height: 1)
+        Rectangle().fill(DesignTokens.separator).frame(height: 1)
             .padding(.horizontal, OneDayMetrics.spacingSM)
     }
 

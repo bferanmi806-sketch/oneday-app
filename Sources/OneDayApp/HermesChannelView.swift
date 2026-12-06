@@ -79,17 +79,17 @@ struct HermesChannelView: View {
                 Section {
                     Text(channel.pageSubtitle)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .listRowSeparator(.hidden)
                 }
                 if store.isLoading, channelRows.isEmpty {
                     Text("正在读取…")
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else if let error = store.loadError {
                     Text(error)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else if channelRows.isEmpty {
                     ContentUnavailableView(
                         "还没有从其他地方来的对话",
@@ -138,7 +138,7 @@ struct HermesChannelView: View {
                 }
             }
             .listStyle(.plain)
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(channel.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -179,7 +179,7 @@ struct HermesChannelView: View {
                 rowLabel(session)
                 Text("旧合并记录")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -209,17 +209,17 @@ struct HermesChannelView: View {
             HStack(spacing: OneDayMetrics.rowInnerGap) {
                 Text(rowTitle(session))
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if session.isPinned == true {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
             }
             Text(session.humanSubtitle(now: Date()))
                 .font(.meta)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

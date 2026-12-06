@@ -40,16 +40,16 @@ enum TopPanelMetrics {
     static let pushFraction: CGFloat = 0.607
 
     /// 面板底：纯黑满屏（参照量测 RGB ≈(1,0,1)）
-    static let backdrop = Color.black
+    static let backdrop = DesignTokens.scrimBlack
     /// 卡与钮的底色：参照采样亮度 27／255 ≈ 白 0.11
     static let cardFill = Color(white: 0.11)
     /// 说明文字：参照字芯亮度 ≈155／255 ≈ 白 0.6
-    static let textSecondary = Color.white.opacity(0.6)
+    static let textSecondary = DesignTokens.highlightWhite.opacity(0.6)
     /// 保存钮未改字灰置标签：参照字芯亮度 ≈69／255
     /// ≈ 白 0.27（仅视觉档位，钮恒可用——§473 定版）
     static let saveIdleLabel = Color(white: 0.27)
-    /// 错误回执文字（Palette.danger 语义红）
-    static let errorText = Palette.danger
+    /// 错误回执文字（DesignTokens.danger 语义红）
+    static let errorText = DesignTokens.danger
 
     /// 入场弹簧（DESIGN §487）：参照入场
     /// 0.20–0.23s、ease-out 无过冲。初值按对位
@@ -112,7 +112,7 @@ struct TopAnchoredPanelModifier<PanelContent: View>: ViewModifier {
                     .ignoresSafeArea()
                 content
                     .overlay {
-                        Color.black.opacity(
+                        DesignTokens.scrimBlack.opacity(
                             isPresented
                                 ? TopPanelMetrics.dimOpacity : 0
                         )

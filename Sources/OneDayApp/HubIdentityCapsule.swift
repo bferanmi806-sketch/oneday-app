@@ -67,21 +67,21 @@ struct HubIdentityCapsule: View {
 
     static func activityColor(for phrase: String?) -> Color {
         guard let phrase, !phrase.isEmpty else {
-            return Palette.inkSecondary
+            return DesignTokens.secondaryText
         }
-        if phrase == "正在同步进度" { return Palette.tintSkyInk }
+        if phrase == "正在同步进度" { return DesignTokens.accent }
         if phrase == "需要批准" || phrase.contains("等待")
             || phrase.contains("确认")
             || phrase.contains("选择") {
-            return Palette.warningText
+            return DesignTokens.warningText
         }
         if phrase.contains("失败") {
-            return Palette.danger
+            return DesignTokens.danger
         }
         if phrase.contains("完成") {
-            return Palette.successText
+            return DesignTokens.successText
         }
-        return Palette.tintSkyInk
+        return DesignTokens.accent
     }
 
     var body: some View {
@@ -171,7 +171,7 @@ struct HubIdentityCapsule: View {
                     VStack(alignment: .center, spacing: 1) {
                         Text(displayName)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         if let activityText = effectiveActivityText {
@@ -225,7 +225,7 @@ struct HubIdentityCapsule: View {
                     let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
                     Text(elapsed >= 2 ? "思考中 · \(elapsed)s" : "思考中")
                         .font(.system(size: statusPointSize).monospacedDigit())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .contentTransition(.numericText())

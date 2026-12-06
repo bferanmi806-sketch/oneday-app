@@ -25,7 +25,7 @@ struct ActivityStepRowView: View {
                 if showsRail, !isLast {
                     ActivityStepRail()
                         .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 5]))
-                        .foregroundStyle(Palette.inkMuted.opacity(0.32))
+                        .foregroundStyle(DesignTokens.tertiaryText.opacity(0.32))
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
@@ -37,20 +37,20 @@ struct ActivityStepRowView: View {
                         record.status == .running
                             ? .semibold : .medium
                     ))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                 if record.status != .running && record.status != .unconfirmed, !record.contentLine.isEmpty,
                    record.contentLine != record.title {
                     MarkdownText(record.contentLine)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let startedAt = record.startedAt {
                     Text(LedgerClock.time(startedAt))
                         .font(.caption2)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.bottom, bottomSpacing)
@@ -64,22 +64,22 @@ struct ActivityStepRowView: View {
         case .running:
             ProgressView()
                 .controlSize(.small)
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .frame(width: 24, height: 24)
         case .unconfirmed:
             Image(systemName: "questionmark.circle")
                 .font(.title3)
-                .foregroundStyle(Palette.warning)
+                .foregroundStyle(DesignTokens.warning)
                 .frame(width: 24, height: 24)
         case .succeeded:
             Image(systemName: "checkmark.circle")
                 .font(.title3)
-                .foregroundStyle(Palette.successText)
+                .foregroundStyle(DesignTokens.successText)
                 .frame(width: 24, height: 24)
         case .failed:
             Image(systemName: "xmark.circle")
                 .font(.title3)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .frame(width: 24, height: 24)
         }
     }
@@ -108,7 +108,7 @@ struct ActivityStepDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(OneDayMetrics.spacingM)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle(record.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -130,11 +130,11 @@ struct ActivityStepDetailView: View {
                 .foregroundStyle(statusColor)
             Text(record.title)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             if record.status != .running && record.status != .unconfirmed, !record.contentLine.isEmpty {
                 MarkdownText(record.contentLine)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -178,11 +178,11 @@ struct ActivityStepDetailView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 44, alignment: .leading)
             Text(value)
                 .font(mono ? .caption.monospaced() : .caption)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
         }
@@ -199,10 +199,10 @@ struct ActivityStepDetailView: View {
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                         Text("\(index + 1).")
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Text(segment)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                     }
                 }
@@ -210,7 +210,7 @@ struct ActivityStepDetailView: View {
             .padding(OneDayMetrics.spacingS)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard,
                     style: .continuous
@@ -227,7 +227,7 @@ struct ActivityStepDetailView: View {
             } else {
                 Text("这一步没有参数记录。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -240,12 +240,12 @@ struct ActivityStepDetailView: View {
             } else {
                 Text("这一步没有输出。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             if record.outputTruncated {
                 Text("输出较长，已截断保存；完整原文在服务端会话记录里。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -253,12 +253,12 @@ struct ActivityStepDetailView: View {
     private func codeText(_ text: String) -> some View {
         Text(text)
             .font(.caption.monospaced())
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(OneDayMetrics.spacingS)
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard,
                     style: .continuous
@@ -269,7 +269,7 @@ struct ActivityStepDetailView: View {
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
     private var statusWord: String {
@@ -283,10 +283,10 @@ struct ActivityStepDetailView: View {
 
     private var statusColor: Color {
         switch record.status {
-        case .running: return Palette.primary
-        case .unconfirmed: return Palette.inkMuted
-        case .succeeded: return Palette.successText
-        case .failed: return Palette.danger
+        case .running: return DesignTokens.accent
+        case .unconfirmed: return DesignTokens.tertiaryText
+        case .succeeded: return DesignTokens.successText
+        case .failed: return DesignTokens.danger
         }
     }
 }

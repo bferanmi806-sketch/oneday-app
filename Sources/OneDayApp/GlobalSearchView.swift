@@ -86,14 +86,14 @@ struct GlobalSearchView: View {
                 if !searching && !hasAnyHit {
                     Text("没有找到和「\(trimmedQuery)」相关的东西。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
-        .background(Palette.settingsBG)
+        .listRowBackground(DesignTokens.rowBackground)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("全局搜索")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
@@ -139,14 +139,14 @@ struct GlobalSearchView: View {
                         ) {
                             Text(hit.displayTitle)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             if let snippet = hit.snippet,
                                !snippet.isEmpty {
                                 Text(snippet)
                                     .font(.footnote)
                                     .foregroundStyle(
-                                        Palette.inkSecondary
+                                        DesignTokens.secondaryText
                                     )
                                     .lineLimit(2)
                             }
@@ -162,7 +162,7 @@ struct GlobalSearchView: View {
                     ProgressView()
                     Text("正在搜会话…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -186,12 +186,12 @@ struct GlobalSearchView: View {
                             ) {
                                 Text(item.entry.name)
                                     .font(.body)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Text(item.entry.path)
                                     .font(.footnote)
                                     .foregroundStyle(
-                                        Palette.inkSecondary
+                                        DesignTokens.secondaryText
                                     )
                                     .lineLimit(1)
                             }
@@ -221,11 +221,11 @@ struct GlobalSearchView: View {
                         ) {
                             Text(job.title)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text(job.scheduleText)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -249,11 +249,11 @@ struct GlobalSearchView: View {
                         ) {
                             Text(entry.title)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text(entry.summary)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                         .contentShape(Rectangle())

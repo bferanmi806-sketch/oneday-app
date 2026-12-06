@@ -32,15 +32,15 @@ struct ChannelPairingHeaderSection: View {
                 }
                 Text(channel.name)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, OneDayMetrics.spacingSM)
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 }
@@ -77,28 +77,28 @@ struct ChannelPairingStatusSection: View {
                     ProgressView()
                     Text("正在读取状态…")
                         .font(.bodyText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if status == nil, let error = store.loadError {
                 VStack(alignment: .leading,
                        spacing: OneDayMetrics.spacingS) {
                     Text("暂时读不到状态")
                         .font(.rowTitle)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(error)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Button("重试") {
                         Task { await store.load(appState: appState) }
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if let status {
                 statusBand(status)
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 platformTestRow
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .task(id: phase == .applying) {
@@ -129,11 +129,11 @@ struct ChannelPairingStatusSection: View {
                     systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.captionText)
-                .foregroundStyle(result.ok ? Palette.successText : Palette.warningText)
+                .foregroundStyle(result.ok ? DesignTokens.successText : DesignTokens.warningText)
             } else if let testError {
                 Label(testError, systemImage: "xmark.octagon.fill")
                     .font(.captionText)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
     }
@@ -194,10 +194,10 @@ struct ChannelPairingStatusSection: View {
                    spacing: OneDayMetrics.spacingS) {
                 Text("已配对")
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("这个频道已经连上了。")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Button("去频道看看") { onShowList() }
             }
         case "pending_restart":
@@ -205,16 +205,16 @@ struct ChannelPairingStatusSection: View {
                    spacing: OneDayMetrics.spacingS) {
                 Text("钥匙已保存，等待生效")
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(L10n.string("服务器下一次重启后就会自动连上，这期间"
                     + "不用你再做什么。连上之后，抽屉里这一行"
                     + "会变成已配对的样子。"))
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if let pendingNote {
                     Text(pendingNote)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Button("刷新状态") {
                     Task { await store.load(appState: appState) }
@@ -225,25 +225,25 @@ struct ChannelPairingStatusSection: View {
                    spacing: OneDayMetrics.spacingS) {
                 Text("连接失败")
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                 if let message = status.message {
                     Text(message)
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Text("检查一下钥匙，按下面三步重新连接。")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         default:
             VStack(alignment: .leading,
                    spacing: OneDayMetrics.spacingS) {
                 Text("还没配对")
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("按下面三步连上，几分钟就好。")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -259,17 +259,17 @@ struct ChannelPairingStatusSection: View {
                 ProgressView()
                 Text("正在生效")
                     .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             Text(L10n.string("钥匙已保存，服务器正在让它生效，通常"
                 + "几秒钟就好。连上之后这里会自动变成已配对"
                 + "的样子，你不用再做什么。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             if let applyingNote {
                 Text(applyingNote)
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -282,15 +282,15 @@ struct ChannelPairingStatusSection: View {
                spacing: OneDayMetrics.spacingS) {
             Text("钥匙已保存，等待生效")
                 .font(.rowTitle)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(reason)
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Text(L10n.string("服务器下一次重启后就会自动连上，这期间"
                 + "不用你再做什么。连上之后，抽屉里这一行"
                 + "会变成已配对的样子。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Button("刷新状态") {
                 Task { await store.load(appState: appState) }
             }
@@ -304,7 +304,7 @@ struct ChannelPairingFooterSection: View {
         Section {
             Text("钥匙只存在你自己的服务器上，这个 App 不保存。")
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .listRowBackground(Color.clear)
@@ -327,7 +327,7 @@ extension View {
             .listStyle(.insetGrouped)
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

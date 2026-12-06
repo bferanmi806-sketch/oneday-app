@@ -143,7 +143,7 @@ struct LedgerDetailView: View {
         .scrollContentBackground(.hidden)
         .background(
             chrome == .bottomSheet
-                ? Palette.pageBG : Palette.settingsBG
+                ? DesignTokens.pageBackground : DesignTokens.pageBackground
         )
         .navigationTitle(
             chrome == .bottomSheet ? "" : "工作详情"
@@ -286,10 +286,10 @@ struct LedgerDetailView: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                     Text(ApprovalCardCopy.question(for: record))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(ApprovalCardCopy.summaryLine(for: record))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
                 .padding(.vertical, OneDayMetrics.spacingXS)
@@ -313,24 +313,24 @@ struct LedgerDetailView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
                                 decision.isApproved
-                                    ? Palette.successText
+                                    ? DesignTokens.successText
                                     : decision.isRejected
-                                        ? Palette.danger
-                                        : Palette.inkSecondary
+                                        ? DesignTokens.danger
+                                        : DesignTokens.secondaryText
                             )
                         if decision.isRuleApproved {
                             Text("按规则放行")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Text(decision.headline)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                     Text("来源：\(decision.originText)")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.vertical, OneDayMetrics.spacingXS)
                 if let request = anchorRequest(
@@ -683,18 +683,18 @@ struct LedgerDetailView: View {
                 statusChip
                 Text(displayTitle)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if let subtitle = displaySubtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(detailClockTime)
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 // Muse Activity：总结是卡首正文段落，无底色盒
                 if let paragraph = summaryProse(
                     distinctFrom: displaySubtitle,
@@ -703,7 +703,7 @@ struct LedgerDetailView: View {
                     Divider()
                     Text(paragraph)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if current.status.isActive,
@@ -714,12 +714,12 @@ struct LedgerDetailView: View {
                     Text(elapsed)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if current.isReconciled {
                     Text("这条是后来补记的：它开始的时候，台账还没记上。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Divider()
@@ -729,7 +729,7 @@ struct LedgerDetailView: View {
             ) {
                 Label(progress, systemImage: current.status.isActive ? "arrow.trianglehead.2.clockwise.rotate.90" : "checkmark")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(current.status.isActive ? Palette.inkSecondary : Palette.successText)
+                    .foregroundStyle(current.status.isActive ? DesignTokens.secondaryText : DesignTokens.successText)
                     .padding(.vertical, OneDayMetrics.spacingXS)
             }
             stepsBlock(serverNow: serverNow)
@@ -806,7 +806,7 @@ struct LedgerDetailView: View {
                 sessionStepsContent(sessionToolCards)
             }
         } else if current.origin == "task_receipt", !current.status.isActive {
-            Text("本次任务没有记录工具步骤").font(.subheadline).foregroundStyle(Palette.inkSecondary)
+            Text("本次任务没有记录工具步骤").font(.subheadline).foregroundStyle(DesignTokens.secondaryText)
         } else if !sessionQA.isEmpty {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 segmentLabel("MAIN")
@@ -828,7 +828,7 @@ struct LedgerDetailView: View {
                     ProgressView().controlSize(.small)
                     Text("正在读取步骤…")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else {
                 stepsEmptyRecovery
@@ -840,7 +840,7 @@ struct LedgerDetailView: View {
         Text(text)
             .font(.caption2.weight(.bold))
             .tracking(0.8)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
     private func sessionStepsContent(_ cards: [ToolCard]) -> some View {
@@ -941,10 +941,10 @@ struct LedgerDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.role == "user" ? "你" : appState.agentDisplayName)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     MarkdownText(entry.text)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -969,7 +969,7 @@ struct LedgerDetailView: View {
                 museStepIcon(phase: musePhase(state))
                 if !isLast {
                     Rectangle()
-                        .fill(Palette.hairline)
+                        .fill(DesignTokens.separator)
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
@@ -981,13 +981,13 @@ struct LedgerDetailView: View {
                         .font(.subheadline.weight(
                             state == .running ? .semibold : .medium
                         ))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 if !subtitle.isEmpty, subtitle != title {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -1009,7 +1009,7 @@ struct LedgerDetailView: View {
     private func stepsFallbackNote(_ text: String) -> some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
     /// 无步可渲染时的专业空态：说明 + 重试 +（有会话则提示打开）
@@ -1017,7 +1017,7 @@ struct LedgerDetailView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             Text(stepsEmptyMessage)
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Button {
                 Task { await retrySteps() }
             } label: {
@@ -1028,7 +1028,7 @@ struct LedgerDetailView: View {
             if sessionTarget != nil {
                 Text("也可以点下方「打开会话」看现场流水。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -1124,7 +1124,7 @@ struct LedgerDetailView: View {
         } label: {
             Text("显示之前的 \(count) 个步骤")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.tintSkyInk)
+                .foregroundStyle(DesignTokens.accent)
         }
         .buttonStyle(.plain)
         .padding(.bottom, OneDayMetrics.spacingS)
@@ -1169,7 +1169,7 @@ struct LedgerDetailView: View {
                 stepIcon(step.phase)
                 if !isLast {
                     Rectangle()
-                        .fill(Palette.hairline)
+                        .fill(DesignTokens.separator)
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
@@ -1187,19 +1187,19 @@ struct LedgerDetailView: View {
                                     ? .semibold : .regular
                             )
                         )
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     NumberText(
                         LedgerClock.timeWithSeconds(step.at),
                         font: .caption
                     )
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if let subline = stepSubline(step) {
                     Text(subline)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if step.corrected {
                     tag("已纠正")
@@ -1209,7 +1209,7 @@ struct LedgerDetailView: View {
                 if let note = step.note, !note.isEmpty {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.bottom, isLast ? 0 : OneDayMetrics.spacingSM)
@@ -1228,14 +1228,14 @@ struct LedgerDetailView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(
                     segment.isDelegation
-                        ? Palette.tintLavenderInk
-                        : Palette.inkSecondary
+                        ? DesignTokens.systemPurple
+                        : DesignTokens.secondaryText
                 )
             if !segment.title.isEmpty,
                segment.title != current.title {
                 Text(segment.title)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -1254,7 +1254,7 @@ struct LedgerDetailView: View {
                 museStepIcon(phase: row.phase)
                 if !isLast {
                     Rectangle()
-                        .fill(Palette.hairline)
+                        .fill(DesignTokens.separator)
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
@@ -1272,24 +1272,24 @@ struct LedgerDetailView: View {
                                     ? .semibold : .medium
                             )
                         )
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 0)
                 }
                 if let note = row.note, !note.isEmpty {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 } else if let preview = row.preview, !preview.isEmpty {
                     Text(preview)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 } else if let subline = threadStepSubline(row) {
                     Text(subline)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.bottom, isLast ? 0 : OneDayMetrics.spacingSM)
@@ -1335,29 +1335,29 @@ struct LedgerDetailView: View {
         case .done:
             Image(systemName: "checkmark.circle.fill")
                 .font(.body)
-                .foregroundStyle(Palette.successText)
+                .foregroundStyle(DesignTokens.successText)
                 .frame(width: 20, height: 20)
         case .failed:
             Image(systemName: "xmark.circle.fill")
                 .font(.body)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .frame(width: 20, height: 20)
         case .cancelled:
             Image(systemName: "minus.circle.fill")
                 .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 20, height: 20)
         case .stale:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(width: 20, height: 20)
         case .current:
             ZStack {
                 Circle()
-                    .strokeBorder(Palette.primary, lineWidth: 2)
+                    .strokeBorder(DesignTokens.accent, lineWidth: 2)
                 Circle()
-                    .fill(Palette.primary)
+                    .fill(DesignTokens.accent)
                     .padding(5)
             }
             .frame(width: 18, height: 18)
@@ -1373,11 +1373,11 @@ struct LedgerDetailView: View {
         ) {
             Text("失败原因 · \(reason.category)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
             if let excerpt = reason.excerpt, !excerpt.isEmpty {
                 Text(excerpt)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
             }
         }
@@ -1419,7 +1419,7 @@ struct LedgerDetailView: View {
         return Text(parts.joined(separator: " · "))
             .font(.caption)
             .monospacedDigit()
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
     /// Muse 状态徽章：进行中＝黑底白字；完成＝绿；失败＝红
@@ -1437,32 +1437,32 @@ struct LedgerDetailView: View {
 
     private var statusChipBackground: Color {
         switch current.status {
-        case .completed: return Palette.successText.opacity(0.12)
-        case .failed: return Palette.danger.opacity(0.12)
+        case .completed: return DesignTokens.successText.opacity(0.12)
+        case .failed: return DesignTokens.danger.opacity(0.12)
         case .running, .queued, .blockedApproval:
-            return Palette.ink
+            return DesignTokens.primaryText
         case .cancelled, .stale, .other:
-            return Palette.fillSecondary
+            return DesignTokens.cardSurface
         }
     }
 
     private var statusChipForeground: Color {
         switch current.status {
-        case .completed: return Palette.successText
-        case .failed: return Palette.danger
+        case .completed: return DesignTokens.successText
+        case .failed: return DesignTokens.danger
         case .cancelled, .stale, .other:
-            return Palette.inkSecondary
+            return DesignTokens.secondaryText
         default:
-            return .white
+            return DesignTokens.highlightWhite
         }
     }
 
     private var statusTint: Color {
         switch current.status {
-        case .completed: return Palette.successText
-        case .failed: return Palette.danger
-        case .running, .queued, .blockedApproval: return Palette.primary
-        case .cancelled, .stale, .other: return Palette.inkSecondary
+        case .completed: return DesignTokens.successText
+        case .failed: return DesignTokens.danger
+        case .running, .queued, .blockedApproval: return DesignTokens.accent
+        case .cancelled, .stale, .other: return DesignTokens.secondaryText
         }
     }
 
@@ -1473,7 +1473,7 @@ struct LedgerDetailView: View {
     private func tag(_ text: String) -> some View {
         Text(text)
             .font(.caption2)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
 }

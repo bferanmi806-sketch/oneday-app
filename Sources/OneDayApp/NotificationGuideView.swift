@@ -46,10 +46,10 @@ struct NotificationGuideView: View {
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: "bell")
                 .font(.system(size: FrameworkIcon.largeGlyphSize))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .frame(width: 70, height: 70)
                 .background(
-                    Palette.primaryPale,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.containerCorner,
                         style: .continuous
@@ -59,10 +59,10 @@ struct NotificationGuideView: View {
                 .accessibilityHidden(true)
             Text(NotificationGuideSegment.title())
                 .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(NotificationGuideSegment.intro())
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, OneDayMetrics.spacingS)
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
@@ -73,17 +73,17 @@ struct NotificationGuideView: View {
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
                         Image(systemName: use.symbol)
                             .font(.system(size: FrameworkIcon.fileGlyphSize))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         VStack(
                             alignment: .leading,
                             spacing: OneDayMetrics.spacingMicro
                         ) {
                             Text(use.title)
                                 .font(.callout.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(use.detail)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
@@ -94,10 +94,10 @@ struct NotificationGuideView: View {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: FrameworkIcon.actionGlyphSize))
-                        .foregroundStyle(Palette.success)
+                        .foregroundStyle(DesignTokens.success)
                     Text(NotificationGuideSegment.enabledNote())
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .padding(.top, OneDayMetrics.spacingL)
             }
@@ -123,14 +123,14 @@ struct NotificationGuideView: View {
                     Text(NotificationGuideSegment.skipTitle())
                 }
                 .font(.callout)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.minTapTarget)
             }
 
             Text(NotificationGuideSegment.finePrint())
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.top, OneDayMetrics.spacingM)
         }
     }
