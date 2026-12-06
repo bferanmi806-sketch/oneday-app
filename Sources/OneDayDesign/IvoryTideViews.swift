@@ -17,6 +17,9 @@ public struct TideBackgroundView: View {
     /// 潮高占屏高比例（0–0.5，原文禁令：不许爬过一半）。
     public let heightFraction: CGFloat
 
+    /// H4：减弱动效开启时潮汐换色直接切色，不走 0.6s 渐变。
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     public init(state: IvoryTideState, heightFraction: CGFloat) {
         self.state = state
         self.heightFraction = min(max(heightFraction, 0), 0.5)
@@ -46,7 +49,7 @@ public struct TideBackgroundView: View {
             }
             .frame(height: height, alignment: .bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .animation(IvoryTideMotion.tideHue, value: state)
+			.animation(reduceMotion ? nil : IvoryTideMotion.tideHue, value: state)
         }
     }
 }
