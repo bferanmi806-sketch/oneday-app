@@ -168,27 +168,31 @@ struct AllConversationsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("分区", selection: $segment) {
-                    ForEach(visibleSegments, id: \.self) { seg in
-                        Text(seg.rawValue).tag(seg)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, OneDayMetrics.spacingM)
-                .padding(.vertical, OneDayMetrics.spacingS)
+                IvoryPageHeader(title: "全部对话", meta: nil)
+                    .padding(.top, 8)
+                IvoryFilterRow(
+                    options: visibleSegments.map { (title: $0.rawValue, value: $0) },
+                    selection: $segment
+                )
+                .padding(.vertical, 12)
                 .disabled(isSearching)
                 content
             }
-            .background(Palette.pageBG)
+            .background {
+                ZStack(alignment: .bottom) {
+                    IvoryTideColors.paper
+                        .ignoresSafeArea()
+                    TideBackgroundView(state: .idle, heightFraction: 0.16)
+                }
+                .ignoresSafeArea()
+            }
             .pageSelectionMotion(segment)
-            .navigationTitle("全部对话")
             // OpenBot 样式采纳包（2026-11-20）：标题改
             // 系统大标题呈现（.large＝34pt bold 本体、
             // 滚动态栏内自动收小标题——与 OpenBot 首页
             // 「大标题＋滚过收小题」同形态，标题内容
             // 「全部对话」口径不动）；顶栏改透明（去栏
             // 自有底、透出页面底 pageBG）
-            .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -404,6 +408,7 @@ struct AllConversationsView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         // OpenBot 样式采纳包：本页全面去分隔线、靠
         // 留白分行（各段 List 同口径，逐个落）
         .listRowSeparator(.hidden)
@@ -429,6 +434,7 @@ struct AllConversationsView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -458,6 +464,7 @@ struct AllConversationsView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -574,6 +581,7 @@ struct AllConversationsView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -597,6 +605,7 @@ struct AllConversationsView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -681,17 +690,25 @@ struct AllConversationsView: View {
 
     /// 行面：标题（统一管线）＋置顶标＋人话副题
     private func rowLabel(_ session: ServerSession) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
+        HStack(spacing: 14) {
+            LinearGradient(
+                colors: [
+                    IvoryTideColors.tideListeningCrest,
+                    IvoryTideColors.tideListeningDeep,
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(width: 3)
+            .clipShape(Capsule())
+            VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
             HStack(spacing: OneDayMetrics.rowInnerGap) {
                 Text(rowTitle(session))
-                    // 0.23.0（审计 M1）：会话行升内容行档
-                    // ——题 rowTitle（0.24.0 起 Body 17
-                    // regular，角色改档）、副/时间
-                    // meta（15），与点子/目标/总览会话行同尺
-                    .font(.rowTitle)
-                    .foregroundStyle(Palette.ink)
+                    // Ivory Tide：行题改 19pt 衬线 medium，行数放宽至 2 行。
+                    .font(.ivoryListLine)
+                    .foregroundStyle(IvoryTideColors.ink)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数
-                    .a11yLineLimit(1, ax: 2)
+                    .a11yLineLimit(2, ax: 2)
                 if session.isPinned == true {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
@@ -699,10 +716,16 @@ struct AllConversationsView: View {
                 }
             }
             Text(session.humanSubtitle(now: Date()))
-                .font(.meta)
-                .foregroundStyle(Palette.inkSecondary)
+                .font(.ivoryMeta)
+                .foregroundStyle(IvoryTideColors.secondary)
                 // 0.43.0（A11Y-D3）：AX 档放宽行数
                 .a11yLineLimit(1, ax: 2)
+            }
+        }
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) {
+            IvoryTideColors.hairline
+                .frame(height: 1)
         }
         // OpenBot 样式采纳包：去线后靠留白分行——行
         // 最小高走 sessionListRowMinHeight 68（定值
