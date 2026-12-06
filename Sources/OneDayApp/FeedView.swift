@@ -870,58 +870,35 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
             postMetaLine(post)
 
-            SharedElementCard(
-                accessibilityLabel: post.title
-            ) {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                    Text(post.title)
-                        .font(.contentListTitle)
-                        .foregroundStyle(Palette.ink)
-                        .multilineTextAlignment(.leading)
-                        .a11yLineLimit(3, ax: 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    // 正文＋图集只在此处渲染一次（卡外旧的一套已删，见下）
-                    ArticleBody(
-                        post: post, compact: true,
-                        onOpen: { session in
-                            markRead(post)
-                            imageViewerSession = session
-                        },
-                        onOpenArticle: nil,
-                        onOpenSingleImage: { item in
-                            markRead(post)
-                            openSingleImage(item)
-                        }
-                    )
-                    if !post.refs.isEmpty { refsRow(post) }
-                }
-            } detail: { dismiss in
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                    Text(post.title)
-                        .font(.contentListTitle)
-                        .foregroundStyle(Palette.ink)
-                        .multilineTextAlignment(.leading)
-                    ArticleBody(
-                        post: post, compact: false,
-                        onOpen: { session in
-                            dismiss()
-                            Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: 600_000_000)
-                                imageViewerSession = session
-                            }
-                        },
-                        onOpenArticle: { dismiss(); openPost(post) }
-                    )
-                    if !post.refs.isEmpty { refsRow(post) }
-                    Button("查看详情") {
-                        dismiss()
-                        openPost(post)
+            // 2026-12-06 展开卡退役：点帖直接走原生推页（.post → FeedPostDetailView），
+            // 不再弹自定义展开卡。卡内图是 Button，整行包 Button 会嵌套点按错乱，故沿用卡片
+            // 同款 onTapGesture（内层图钮优先，点正文/标题进详情）。
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                Text(post.title)
+                    .font(.contentListTitle)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .a11yLineLimit(3, ax: 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // 正文＋图集只在此处渲染一次（卡外旧的一套已删）
+                ArticleBody(
+                    post: post, compact: true,
+                    onOpen: { session in
+                        markRead(post)
+                        imageViewerSession = session
+                    },
+                    onOpenSingleImage: { item in
+                        markRead(post)
+                        openSingleImage(item)
                     }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-                .padding(.vertical, OneDayMetrics.spacingSM)
+                )
+                if !post.refs.isEmpty { refsRow(post) }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { openPost(post) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text(post.title))
+            .accessibilityHint(Text("查看详情"))
             .buttonStyle(.odPressable)
 
             if expandedAboutID == post.id { aboutSection(post) }
@@ -1660,7 +1637,6 @@ struct ArticleBody: View {
     /// Subheadline 放大阅读密度，正文全文不读本值）
     var summaryFont: Font = .footnote
     var onOpen: ((ImageViewerSession) -> Void)?
-    var onOpenArticle: (() -> Void)?
     /// 单张照片快看回调（nil＝未接，单张也走图库）
     var onOpenSingleImage: ((ChatImageViewerItem) -> Void)?
 
@@ -1676,12 +1652,10 @@ struct ArticleBody: View {
 
     init(post: BridgeFeedPost, compact: Bool,
          onOpen: @escaping (ImageViewerSession) -> Void,
-         onOpenArticle: (() -> Void)? = nil,
          onOpenSingleImage: ((ChatImageViewerItem) -> Void)? = nil) {
         text = post.body
         self.compact = compact
         self.onOpen = onOpen
-        self.onOpenArticle = onOpenArticle
         self.onOpenSingleImage = onOpenSingleImage
         attachments = post.images.filter { image in
             !compact || image.sourceUrl.isEmpty ||
@@ -1702,17 +1676,16 @@ struct ArticleBody: View {
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                 } else if compact {
-                    Button { onOpenArticle?() } label: {
-                        // §392：行内解析走 Core 管线（articleAttributed 整篇块拼装），App 层不再自带系统解析
-                        Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(3)
-                            .lineSpacing(2)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
+                    // 2026-12-06 展开卡退役：摘要不再包一层空动作 Button（旧 Button 会吞掉点按，
+                    // 摘要区点不开帖）；纯文本，点按走外层 onTapGesture 进原生详情。
+                    // §392：行内解析走 Core 管线（articleAttributed 整篇块拼装），App 层不再自带系统解析
+                    Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(3)
+                        .lineSpacing(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MarkdownText(text, showsInlineImages: false)
                 }

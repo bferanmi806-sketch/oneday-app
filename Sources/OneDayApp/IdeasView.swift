@@ -549,40 +549,17 @@ struct IdeasView: View {
     }
 
     private func rowButton(for idea: BridgeIdea) -> some View {
-        SharedElementCard(
-            accessibilityLabel: idea.title
-        ) {
+        // 2026-12-06 展开卡退役：点行直接开原生详情 sheet（selectedIdeaID → IdeaDetailView），
+        // 不再弹自定义展开卡。卡里详情（标题＋正文＋时间）本就是详情页里已有的内容，卡面纯重复。
+        Button {
+            selectedIdeaID = idea.id
+        } label: {
             IdeaRowView(
                 idea: idea,
                 note: store.notes[idea.id]
             )
-        } detail: { dismiss in
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                Text(idea.title)
-                    .font(.contentListTitle)
-                    .foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.leading)
-                if !idea.detail.isEmpty {
-                    ArticleBody(
-                        idea.detail, summaryLines: nil,
-                        summaryFont: .subheadline
-                    )
-                }
-                if idea.createdAt > 0 {
-                    Text(IdeasView.dayTimeText(idea.createdAt))
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkMuted)
-                        .monospacedDigit()
-                }
-                Button("查看详情") {
-                    dismiss()
-                    selectedIdeaID = idea.id
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.vertical, OneDayMetrics.spacingSM)
         }
+        .accessibilityHint(Text("查看详情"))
         // 手感 A 档（全 App 普查 B1a）：整行补按压
         // 反馈——与目标页同式走公用按压件；行点击
         // 按表 D 防腻清单不配触感

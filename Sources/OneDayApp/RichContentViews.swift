@@ -1157,38 +1157,14 @@ struct FileChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            SharedElementCard(
-                accessibilityLabel: name
-            ) {
-                cardBody
-            } detail: { dismiss in
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                    HStack(alignment: .center, spacing: FileCardMetrics.columnSpacing) {
-                        visualSlot
-                        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                            Text(name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(2)
-                            Text(subtitle)
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Button("打开") {
-                        dismiss()
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 600_000_000)
-                            tap()
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-                .padding(.vertical, OneDayMetrics.spacingSM)
-            }
+            // 2026-12-06 展开卡退役：点文件卡直接走点按分流（tap()：下载中点按取消／就绪打开／
+            // 未下载先下后开），不再弹自定义展开卡（卡里详情只是把文件名＋副行又贴了一遍＋一个
+            // “打开”钮，还多等 600ms）。cardBody 本身无内层 Button，onTapGesture 与卡片同款手势。
+            cardBody
+                .onTapGesture { tap() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(Text(name))
+                .accessibilityHint(Text("打开"))
             .contextMenu {
                 actionItems
             }
