@@ -70,7 +70,7 @@ struct ProcessInlineStep: Identifiable {
     /// 直播部件 → 过程步：思考／工具按到达序。
     /// 322：旁白不进过程区（正文段是气泡，已在
     /// 流内另行呈现，不在此重复）；思考步仍取，
-    /// 流式期由 hideThoughtText 隐去原文只留占位
+    /// 流式期只出占位行（保行位与步序、不露原文）
     static func liveSteps(
         from parts: [TurnPart]
     ) -> [ProcessInlineStep] {
@@ -103,7 +103,9 @@ struct ProcessInlineStep: Identifiable {
                 let text = part.text.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 )
-                guard !text.isEmpty else { return nil }
+                // 整轮常驻：思考步原文未到也出步——
+                // 占位行先占住行位与步序，渲染端只出
+                // 占位、不露原文（步块按形态选渲染）
                 return ProcessInlineStep(
                     id: part.id,
                     kind: .thought,
@@ -228,21 +230,24 @@ struct ProcessInlineContentView: View {
         }
         return total
     }
-    /// H3：流式期隐藏思考原文。true 时思考步不
-    /// 渲染原文，只留占位（emptyText）；工具步照
-    /// 常（旁白段已不进过程区）。落定行默认
+    /// H3：流式期隐藏思考原文。true 时思考步只出
+    /// 占位行（保留行位与步序、不露原文）；工具步
+    /// 照常（旁白段已不进过程区）。落定行默认
     /// false——用户主动点开且摘要缺失时才显原文。
     var hideThoughtText: Bool = false
 
-    /// 摘要替思考原文后，工具步仍同列原序（旁白段
-    /// 已不进过程区）
+    /// 摘要分支专用：摘要即思考的呈现，工具步仍
+    /// 同列原序（旁白段已不进过程区），思考步不
+    /// 在此重复出
     private var progressSteps: [ProcessInlineStep] {
         steps.filter { $0.kind != .thought }
     }
 
-    /// 流式期可见步：思考步整段隐去（不露原文）。
+    /// 可见步：全步同列——思考步在直播态由步块渲
+    /// 染成占位行，不再整段过滤（整轮常驻口径：
+    /// 行位不许随相位消失）
     private var visibleSteps: [ProcessInlineStep] {
-        hideThoughtText ? progressSteps : steps
+        steps
     }
 
     var body: some View {
@@ -339,7 +344,10 @@ struct ProcessInlineContentView: View {
                     spacing: OneDayMetrics.spacingM
                 ) {
                     ForEach(visibleSteps) { step in
-                        ProcessInlineStepBlock(step: step)
+                        ProcessInlineStepBlock(
+                            step: step,
+                            thoughtAsPlaceholder: hideThoughtText
+                        )
                     }
                 }
             }
@@ -435,6 +443,9 @@ private struct ProcessSummarySectionBlock: View {
 /// 不标红（既有口径）。
 struct ProcessInlineStepBlock: View {
     let step: ProcessInlineStep
+    /// 直播占位形态：思考步只出一行占位（保行位、
+    /// 不露原文）；落定/原文形态为 false
+    var thoughtAsPlaceholder: Bool = false
 
     static func paragraphs(_ text: String) -> [String] {
         text.components(separatedBy: "\n\n")
@@ -447,17 +458,35 @@ struct ProcessInlineStepBlock: View {
     var body: some View {
         switch step.kind {
         case .thought:
-            // 思考段前置圆点（DeepSeek 同式），段内多段落共用一点
-            HStack(
-                alignment: .firstTextBaseline,
-                spacing: Self.bulletSpacing
-            ) {
-                Text(verbatim: "•")
-                    .font(.subheadline)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .frame(width: Self.bulletWidth)
-                    .accessibilityHidden(true)
-                paragraphsView
+            if thoughtAsPlaceholder {
+                // 直播占位行：圆点＋「思考中」一行——
+                // 行位与步序在，原文不露（H3 口径）
+                HStack(
+                    alignment: .firstTextBaseline,
+                    spacing: Self.bulletSpacing
+                ) {
+                    Text(verbatim: "•")
+                        .font(.subheadline)
+                        .foregroundStyle(DesignTokens.secondaryText)
+                        .frame(width: Self.bulletWidth)
+                        .accessibilityHidden(true)
+                    Text(L10n.string("思考中"))
+                        .font(.subheadline)
+                        .foregroundStyle(DesignTokens.secondaryText)
+                }
+            } else {
+                // 思考段前置圆点（DeepSeek 同式），段内多段落共用一点
+                HStack(
+                    alignment: .firstTextBaseline,
+                    spacing: Self.bulletSpacing
+                ) {
+                    Text(verbatim: "•")
+                        .font(.subheadline)
+                        .foregroundStyle(DesignTokens.secondaryText)
+                        .frame(width: Self.bulletWidth)
+                        .accessibilityHidden(true)
+                    paragraphsView
+                }
             }
         case .narration:
             paragraphsView
@@ -708,8 +737,8 @@ struct LiveActivityRowView: View {
     let onToggle: (() -> Void)?
 
     /// 文案派生：活动状态由有序部件单源派生
-    /// （Core `OrderedTurnParts.activity`：工具期
-    /// 短语优先、正文在流 replying、滚动标题替思考
+    /// （Core `OrderedTurnParts.activity`：工具短
+    /// 语只在无思考步时上表头、正文在流 replying、滚动标题替思考
     /// 尾巴、无标题回落最新思考段尾巴、再否则相
     /// 位）；本处只把活动翻译成行文案。replying
     /// 不成行（行构建按 activity.rendersAsRow 判），
@@ -728,6 +757,18 @@ struct LiveActivityRowView: View {
         case .replying:
             return .replying
         case .tool(let partID):
+            // 整轮常驻：工具运行不再整行替换表头——
+            // 思考在场时表头保留思考形态（正文已出则
+            // 回落「已思考」），工具的运行状态看步列
+            // 表里那一行；纯工具轮（无思考步）才沿用
+            // 工具短语表头
+            if parts.contains(where: { $0.kind == .thinking }) {
+                if !publishedTextEmpty { return .replying }
+                if let liveTitle, !liveTitle.isEmpty {
+                    return .title(liveTitle)
+                }
+                return .thinking
+            }
             let tool = parts.first { $0.id == partID }
             return .tool(
                 ToolCardClassifier.capsuleStatusPhrase(
@@ -895,8 +936,8 @@ private struct LiveProcessScrollView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    // H3：直播区思考原文流式期不显，只
-                    // 留「思考中」占位＋工具步。
+                    // H3：直播区思考原文流式期不显，思
+                    // 考步只出占位行（保行位）＋工具步。
                     ProcessInlineContentView(
                         steps: steps,
                         summarySections: nil,
