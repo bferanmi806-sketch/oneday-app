@@ -23,7 +23,6 @@ final class ServerPageCrashProbeTests: XCTestCase {
         // 测试日志里会带 crash 报告路径。
         let serverBar = app.navigationBars["服务器"]
         let appeared = serverBar.waitForExistence(timeout: 10)
-        print("DIAG_SERVER_BAR appeared=\(appeared) state=\(app.state.rawValue) bars=\(app.navigationBars.allElementsBoundByIndex.map(\\.identifier))")
         XCTAssertTrue(appeared, "点「服务器」后 10 秒未见「服务器」导航栏（可能已闪退）")
         XCTAssertGreaterThan(app.cells.count, 0, "服务器页打开但无任何行")
         print("DIAG_SERVER_PAGE cells=\(app.cells.count)")
