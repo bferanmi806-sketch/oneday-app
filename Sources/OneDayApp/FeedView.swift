@@ -297,7 +297,8 @@ struct FeedView: View {
             }
         }
         // §233：点赞乐观翻心被后台否掉的轻提醒
-        // （心已恢复原状，这里只告知一声）
+        // （心已恢复原状，这里只告知一声；此通道
+        // 只装点赞失败，删除失败走下面的 deleteNotice）
         .alert(
             "点赞没成功，请稍后再试。",
             isPresented: Binding(
@@ -307,6 +308,19 @@ struct FeedView: View {
         ) {
             Button("好", role: .cancel) {
                 store.clearLikeNotice()
+            }
+        }
+        // 2026-12-06 删除失败轻提醒：与点赞通道分开
+        // ——删失败只报删除失败，不许再顶「点赞没成功」
+        .alert(
+            "删除没成功，请稍后再试。",
+            isPresented: Binding(
+                get: { store.deleteNotice != nil },
+                set: { if !$0 { store.clearDeleteNotice() } }
+            )
+        ) {
+            Button("好", role: .cancel) {
+                store.clearDeleteNotice()
             }
         }
         .task {
