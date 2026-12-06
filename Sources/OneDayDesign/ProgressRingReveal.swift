@@ -182,20 +182,10 @@ private func progressRingDynamicColor(
     light: UInt32, dark: UInt32
 ) -> Color {
     let l = progressRingHex(light), d = progressRingHex(dark)
-    #if os(iOS)
     return Color(
         UIColor { traits in
             let v = traits.userInterfaceStyle == .dark ? d : l
             return UIColor(red: v.0, green: v.1, blue: v.2, alpha: 1)
         }
     )
-    #else
-    return Color(
-        NSColor(name: nil) { appearance in
-            let v = appearance.bestMatch(from: [.darkAqua, .aqua])
-                == .darkAqua ? d : l
-            return NSColor(red: v.0, green: v.1, blue: v.2, alpha: 1)
-        }
-    )
-    #endif
 }

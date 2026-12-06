@@ -39,7 +39,6 @@
 Sources/OneDayApp     SwiftUI App：连接、聊天、中枢、动态/点子、文件、设置
 Sources/OneDayCore    API 模型、SSE/run 事件、传输、部署包解析
 Sources/OneDayDesign  设计令牌与共享组件
-Sources/OneDayMac     macOS 伴侣壳
 Sources/OneDayWidgets 小组件
 App/Resources         资产目录＋部署包 zip
 hermes-native-skills-cn/  部署包母本（技能、提示词）

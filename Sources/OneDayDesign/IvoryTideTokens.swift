@@ -1,9 +1,6 @@
 import OneDayCore
 import SwiftUI
 
-#if os(macOS)
-import AppKit
-#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -31,40 +28,22 @@ private extension UIColor {
 
 /// 浅/暗双值动态平台色（iOS 走 traits，macOS 走 appearance）。
 private func ivoryDynamicPlatformColor(light: UInt32, dark: UInt32) -> UIColor {
-    #if os(macOS)
-    return NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? UIColor(ivoryRGB: dark) : UIColor(ivoryRGB: light)
-    }
-    #else
     return UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(ivoryRGB: dark) : UIColor(ivoryRGB: light)
     }
-    #endif
 }
 
 private func ivoryColor(light: UInt32, dark: UInt32) -> Color {
-    #if os(macOS)
-    return Color(nsColor: ivoryDynamicPlatformColor(light: light, dark: dark))
-    #else
     return Color(uiColor: ivoryDynamicPlatformColor(light: light, dark: dark))
-    #endif
 }
 
 /// 潮汐三态色（DESIGN.md §2）：浅/暗同一 hex，暗态 α0.7（令牌层承担，视图层不再叠加 opacity）。
 private func ivoryTideColor(hex: UInt32) -> Color {
-    #if os(macOS)
-    return Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? UIColor(ivoryRGB: hex, alpha: 0.7) : UIColor(ivoryRGB: hex)
-    })
-    #else
     return Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(ivoryRGB: hex, alpha: 0.7) : UIColor(ivoryRGB: hex)
     })
-    #endif
 }
 
 public enum IvoryTideColors {
@@ -85,19 +64,11 @@ public enum IvoryTideColors {
 
     /// 胶囊壳（浅白 42% / 暗白 8%）＋ 1pt 白 70% 描边（见 IvoryCapsule）。
     public static let capsuleShell: Color = {
-        #if os(macOS)
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? .white.withAlphaComponent(0.08)
-                : .white.withAlphaComponent(0.42)
-        })
-        #else
         return Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? .white.withAlphaComponent(0.08)
                 : .white.withAlphaComponent(0.42)
         })
-        #endif
     }()
     /// 胶囊侧钮（浅 #FFFFFF / 暗 #2A2928）。
     public static let capsuleButton = ivoryColor(light: 0xFFFFFF, dark: 0x2A2928)
