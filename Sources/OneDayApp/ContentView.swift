@@ -139,6 +139,11 @@ struct ContentView: View {
         var value: MainTab = .chat
     }
     @State private var tabSelection = TabSelection()
+    /// 底栏 morph 引擎（Stringers 参考落点）：持有五格弹簧状态，
+    /// 由下方 onChange(of: selection)／onAppear 驱动选中、由点按
+    /// 绑定驱动按压脉冲；图标侧经 TabBarMorphIcon 逐帧读取。
+    /// 原生 TabView 结构不动。
+    @State private var tabBarMorphEngine = TabBarMorphEngine()
     private var selection: MainTab {
         get { tabSelection.value }
         nonmutating set { tabSelection.value = newValue }
@@ -451,6 +456,17 @@ struct ContentView: View {
         }
     }
 
+    /// MainTab → morph 引擎格 id（与 TabBarSymbols id 同值）。
+    private func tabID(for tab: MainTab) -> String {
+        switch tab {
+        case .chat: return TabBarSymbols.chat.id
+        case .feed: return TabBarSymbols.feed.id
+        case .ideas: return TabBarSymbols.ideas.id
+        case .goals: return TabBarSymbols.goals.id
+        case .files: return TabBarSymbols.files.id
+        }
+    }
+
     private var tabSelectionBinding: Binding<MainTab> {
         Binding(
             get: { selection },
@@ -465,11 +481,13 @@ struct ContentView: View {
                     case .files: target = .files
                     }
                     appState.triggerTabRetap(target)
+                    tabBarMorphEngine.pulsePress(tabID(for: newTab))
                 } else {
                     #if DEBUG
                     ChatLagProbe.beginNavigation("tab-\(newTab)")
                     #endif
                     selection = newTab
+                    tabBarMorphEngine.pulsePress(tabID(for: newTab))
                 }
             }
         )
@@ -607,6 +625,12 @@ struct ContentView: View {
         // tabLabel 本体（见 tabLabel 内 0.34.0 注），
         // 本行保留不动以保真机判读归因
         .environment(\.symbolVariants, .none)
+        // 底栏 morph（Stringers 参考落点）：选中变化驱动弹簧，
+        // 图标侧经 TabBarMorphIcon 逐帧取数；原生 TabView 不动。
+        .onAppear { tabBarMorphEngine.select(tabID(for: selection)) }
+        .onChange(of: selection) { _, newTab in
+            tabBarMorphEngine.select(tabID(for: newTab))
+        }
     }
 
     /// 底栏标签（0.4.1）：标题随 Label 进栏（原生形态），
@@ -665,10 +689,19 @@ struct ContentView: View {
             // 退役。结构钉测 TabBarTemplateAsset-
             // StructureTests 把守本处不得回归
             // Image(systemName:)。
-            if pair.asset.isEmpty {
-                Image(systemName: pair.normal)
-            } else {
-                Image(pair.asset)
+            // 底栏 morph（Stringers 参考落点）：选中图标按 sel 弹簧
+            // 做弹性位移＋抬升放大，未选中回落；按压走 plusPress。
+            // 只包图标本体，Label／标题／无障碍口径不动。
+            TabBarMorphIcon(
+                engine: tabBarMorphEngine,
+                tabID: pair.id,
+                accessibilityLabel: L10n.string(pair.title)
+            ) {
+                if pair.asset.isEmpty {
+                    Image(systemName: pair.normal)
+                } else {
+                    Image(pair.asset)
+                }
             }
         }
         .labelStyle(.iconOnly)
