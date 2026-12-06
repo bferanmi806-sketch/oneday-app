@@ -167,15 +167,17 @@ extension ChatView {
     /// 顶带（§449；2026-11-27 用户亲令改版）：
     /// 汉堡/查找/铃铛与居中身份区同带。
     /// 2026-11-27 改版：右侧查找/铃铛两按钮收进同一胶囊容器
+    /// 2026-12-06 顶栏归位：墨滴胶囊拆除，切换钮与铃铛各回右侧独立玻璃圆盘（铃铛最右，与 313 一致）。
     /// 左右按钮与头像顶缘由顶对齐容器直接对齐。
     var topBand: some View {
         ZStack(alignment: .top) {
             AnyView(headerIdentityHero)
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
-                themeCapsule
-                    .padding(.leading, OneDayMetrics.spacingS)
                 Spacer(minLength: OneDayMetrics.spacingS)
+                themeToggleButton
+                bellButton
+                    .padding(.leading, OneDayMetrics.spacingS)
             }
             // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -229,8 +231,7 @@ extension ChatView {
     }
 
     /// 右钮：铃铛＋角标（角标＝未读通知＋待审批，总览桥聚合；2026-11-27 改版）
-    /// 2026-12-06 墨滴切换：铃铛本体拆出 bellButtonLabel 供左上胶囊复用，
-    /// 本钮保留独立玻璃圆盘形态，顶带改用 themeCapsule。
+    /// 2026-12-06 顶栏归位：铃铛回右侧独立玻璃圆盘（313 原位）。
     var bellButton: some View {
         Button {
             showNotifications = true
@@ -242,7 +243,7 @@ extension ChatView {
         .accessibilityLabel(bellAccessibilityLabel)
     }
 
-    /// 铃铛标（钮内图形＋角标，不含玻璃容器）：顶带胶囊与独立圆钮共用。
+    /// 铃铛标（钮内图形＋角标，不含玻璃容器）。
     var bellButtonLabel: some View {
         ZStack(alignment: .topTrailing) {
             Image(systemName: "bell")
@@ -281,29 +282,9 @@ extension ChatView {
             : "通知"
     }
 
-    /// 左上胶囊（墨滴切换＋通知）：切换钮与铃铛收进同一胶囊容器，
-    /// 与 2026-11-27 改版「右侧查找／铃铛收进同一胶囊」同口径；
-    /// 胶囊本身挂玻璃，内两钮不再各挂圆盘，避免双层玻璃。
-    var themeCapsule: some View {
-        HStack(spacing: 0) {
-            themeToggleButton
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(width: 1, height: 24)
-            Button {
-                showNotifications = true
-            } label: {
-                bellButtonLabel
-            }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel(bellAccessibilityLabel)
-        }
-        .frame(height: HeaderButtonSpec.diameter)
-        .glassEffect(.regular, in: Capsule())
-    }
-
     /// 墨滴切换钮：点按触发墨滴破屏翻页；图标映当前外观（深色月／浅色日，
     /// 与参考实现同口径）；中心经 inkDropRoot 坐标系量测，供墨滴原点。
+    /// 2026-12-06 顶栏归位：右置独立玻璃圆盘（与铃铛同形），墨滴原点随钮实测中心走。
     var themeToggleButton: some View {
         Button {
             inkFlipController.requestFlip()
@@ -321,6 +302,7 @@ extension ChatView {
                 }
         }
         .buttonStyle(.odPressable)
+        .glassEffect(.regular, in: Circle())
         .accessibilityLabel(
             inkFlipController.isDarkNow
                 ? L10n.string("切换到浅色模式")
