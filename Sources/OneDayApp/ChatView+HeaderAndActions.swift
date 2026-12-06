@@ -19,37 +19,45 @@ extension ChatView {
     }
 
     /// D9：对话内查找栏（对标 iOS Messages）
+    /// 字段行＝ExpandingSearchPill（2026-12-06 落码，
+    /// Stringers morphing-search-filter-pill：无筛选，只留搜索钮＋×）。
     var findBar: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .accessibilityHidden(true)
+            // 搜索框展开（Stringers morphing-search-filter-pill 落码）：
+            // 点搜索钮，输入框从图标处长出来；× 只收起（query 保留），
+            // 整栏关闭仍走末尾「关闭搜索」钮（closeFind 清空 query）。
+            // 命中计数与清除词钮是查找专属件，留在 pill 外、行为不动。
+            ExpandingSearchPill(
+                query: $findController.query,
+                placeholder: "在对话中搜索",
+                initiallyExpanded: true,
+                expandAccessibilityLabel: "搜索",
+                collapseAccessibilityLabel: "收起",
+                onSubmit: { performFind() }
+            )
 
-                TextField("在对话中搜索", text: $findController.query)
-                    .font(.callout)
-                    .foregroundStyle(Palette.ink)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                    .focused($findFieldFocused)
-                    .onSubmit {
-                        performFind()
-                    }
+            if !findController.trimmedQuery.isEmpty {
+                Text(
+                    findController.session.matches.isEmpty
+                        ? "无结果"
+                        : "\(findController.session.currentIndex + 1)/\(findController.session.matches.count)"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Palette.inkSecondary)
+                .monospacedDigit()
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.fieldFill, in: Capsule())
+            }
 
-                if !findController.trimmedQuery.isEmpty {
-                    Text(
-                        findController.session.matches.isEmpty
-                            ? "无结果"
-                            : "\(findController.session.currentIndex + 1)/\(findController.session.matches.count)"
-                    )
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Palette.fieldFill, in: Capsule())
+            if !findController.query.isEmpty {
+                Button {
+                    findController.query = ""
+                    findController.clearMatches()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.inkMuted)
                 }
 
                 if !findController.query.isEmpty {
@@ -124,9 +132,6 @@ extension ChatView {
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .padding(.vertical, OneDayMetrics.spacingXS)
         .transition(.move(edge: .top).combined(with: .opacity))
-        .onAppear {
-            findFieldFocused = true
-        }
         .task(id: findController.query) {
             guard findController.isPresented else { return }
             guard findController.normalizedQuery != nil else {
