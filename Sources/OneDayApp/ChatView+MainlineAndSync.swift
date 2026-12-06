@@ -1844,7 +1844,7 @@ extension ChatView {
         // 原模式，新发取输入区当前选择
         let busyMode = BusyModeStore.entryMode(userEntry.id)
             ?? BusyModeStore.consumeOneShotOverride()
-            ?? BusyModeStore.selectedMode
+            ?? BusyInputMode.default
         BusyModeStore.setEntryMode(busyMode, for: userEntry.id)
         submitJobs[userEntry.id] = SubmitJob(
             thread: thread, userEntry: userEntry, text: text,

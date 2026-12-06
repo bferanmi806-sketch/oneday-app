@@ -1,13 +1,13 @@
 import Foundation
 import OneDayCore
 
-/// 忙时三选的本地账（2026-12-05）：模式选择持久化
-/// （输入区开关写、发送链读，键与 @AppStorage 共用
-/// BusyInputMode.storageKey）、每条消息发送时捕获的
-/// 模式（进程重启后排队条目仍按原模式处置）、气泡
-/// 徽标（已注入／已降级排队／已打断上一轮）。全走
-/// UserDefaults 小账——条目本体不加 SwiftData 字段、
-/// 不动 schema；账丢了只丢徽标与模式记忆，不丢消息。
+/// 忙时三选的本地账（2026-12-05；323 改单次生效）：
+/// 模式不持久化——输入区分段开关与长按菜单都只写
+/// 单次覆盖，下一条发送时消费即清、回默认转向；
+/// 每条消息发送时捕获的模式（进程重启后排队条目仍
+/// 按原模式处置）、气泡徽标（已注入／已降级排队／
+/// 已打断上一轮）。全走 UserDefaults 小账——条目本体不加
+/// SwiftData 字段、不动 schema；账丢了只丢徽标与模式记忆，不丢消息。
 enum BusyModeStore {
     private static let entryModesKey = "busyMode.entryModes"
     private static let badgesKey = "busyMode.badges"
@@ -19,25 +19,10 @@ enum BusyModeStore {
         case interrupted
     }
 
-    static var selectedMode: BusyInputMode {
-        get {
-            BusyInputMode(
-                rawValue: UserDefaults.standard.string(
-                    forKey: BusyInputMode.storageKey
-                ) ?? ""
-            ) ?? .default
-        }
-        set {
-            UserDefaults.standard.set(
-                newValue.rawValue,
-                forKey: BusyInputMode.storageKey
-            )
-        }
-    }
-
-    /// 单次覆盖（发送键长按菜单写入、下一条发送时
-    /// 消费即清）：忙时模式不再靠常驻开关，默认动作
-    /// 走 selectedMode，另两种从长按菜单单次选
+    /// 单次覆盖（长按菜单与输入区分段开关写入、
+    /// 下一条发送时消费即清）：忙时模式不靠常驻开关，
+    /// 默认动作走 .default（转向），另两种从长按菜单或分段
+    /// 开关单次选
     @MainActor static var oneShotOverride: BusyInputMode?
 
     @MainActor static func consumeOneShotOverride() -> BusyInputMode? {

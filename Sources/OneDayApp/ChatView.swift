@@ -51,10 +51,6 @@ struct ChatView: View {
     @State var mentionRosterProfiles: [ProfileItem] = []
     @State var isLoadingMentionRoster = false
     @State var queuedFollowUpMessages: [String] = []
-    /// 忙时三选模式（转向默认）：输入区开关写、
-    /// 发送链经 BusyModeStore 读同一键
-    @AppStorage(BusyInputMode.storageKey)
-    var busyModeRaw = BusyInputMode.default.rawValue
     /// pending_steer 已回队的 run 集（防终态状态多
     /// 次轮询重复回队）
     @State var replayedPendingSteerRunIDs: Set<String> = []
@@ -6503,7 +6499,8 @@ struct ChatView: View {
     }
 
     /// 忙时三选开关（转向/排队/打断，默认转向、
-    /// 持久化）：忙时发送按此处置，界面明示不静默
+    /// 单次生效）：选一次只管下一条，发完回默认
+    /// 转向，不留常驻开关
     var busyModeBar: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text(L10n.string("忙时发送"))
@@ -6513,11 +6510,10 @@ struct ChatView: View {
                 L10n.string("忙时发送"),
                 selection: Binding(
                     get: {
-                        BusyInputMode(rawValue: busyModeRaw)
-                            ?? .default
+                        BusyModeStore.oneShotOverride ?? .default
                     },
                     set: { mode in
-                        busyModeRaw = mode.rawValue
+                        BusyModeStore.oneShotOverride = mode
                         Haptics.selection()
                     }
                 )

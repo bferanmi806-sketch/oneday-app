@@ -336,7 +336,7 @@ extension ChatView {
             context: [parts.outgoing],
             frameStartedAt: nil,
             busyMode: BusyModeStore.entryMode(entry.id)
-                ?? BusyModeStore.selectedMode
+                ?? BusyInputMode.default
         )
     }
 
@@ -459,7 +459,7 @@ extension ChatView {
                 // 醒钟兜底（App 级落定不经本页时）
                 let holdMode = submitJobs[entryID]?.busyMode
                     ?? BusyModeStore.entryMode(entryID)
-                    ?? BusyModeStore.selectedMode
+                    ?? BusyInputMode.default
                 if holdMode == .queue,
                    appState.runLedger.entries(
                        forThreadID: thread.id
