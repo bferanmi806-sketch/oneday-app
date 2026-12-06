@@ -128,6 +128,7 @@ extension ChatView {
     /// 用户点「取消」：强制清账本/泵态并删除本地条目，禁止静默失败。
     func forceCancelOutboxEntry(_ entry: ChatEntry) {
         Haptics.selection()
+        ensureChatUndoManager()
         let entryID = entry.id
         appState.runLedger.remove(userEntryID: entryID)
         pumpInFlightEntryIDs.remove(entryID)
@@ -141,12 +142,19 @@ extension ChatView {
         try? stagedSendStore.remove(entryID: entryID)
         appState.outboxRetry.clear(entryID: entryID)
         let thread = entry.thread ?? currentThread
+        // H3 系统 Undo：删条进撤销组（组名「撤回发送」，
+        // 供提示条「撤销」钮按名核对栈顶、不错撤）。
+        modelContext.undoManager?.beginUndoGrouping()
         modelContext.delete(entry)
         try? modelContext.save()
+        modelContext.undoManager?.setActionName(
+            Self.withdrawUndoActionName
+        )
+        modelContext.undoManager?.endUndoGrouping()
         if let thread {
             kickSubmitPump(thread: thread)
         }
-        showNotice("已取消发送")
+        showNotice("已取消发送", action: .undo)
     }
 
     /// 编辑未发送条目（台账 154；§414 改判原位）：
