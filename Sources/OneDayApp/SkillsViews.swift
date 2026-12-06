@@ -197,6 +197,7 @@ struct SkillsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.inkMuted)
                 }
+                .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
             }
         }
@@ -472,6 +473,7 @@ struct SkillsView: View {
             } label: {
                 catalogRowContent(skill, isInstalled: false)
             }
+            .accessibilityLabel(L10n.string("查看"))
             .buttonStyle(.plain)
         }
     }
@@ -866,6 +868,7 @@ private struct SkillCategoryDetailView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
                     }
                 }

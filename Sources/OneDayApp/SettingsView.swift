@@ -1996,6 +1996,8 @@ struct SettingsEmptyStateCard: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .frame(maxWidth: .infinity)

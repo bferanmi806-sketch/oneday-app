@@ -322,12 +322,16 @@ struct ChatView: View {
                 }
                 .font(.callout)
                 .foregroundStyle(Palette.inkSecondary)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 Button("去设置") {
                     appState.router.pendingSettingsRoute = .models
                     appState.router.settingsSheetRequested = true
                 }
                 .font(.callout)
                 .foregroundStyle(Palette.primary)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -6241,6 +6245,7 @@ struct ChatView: View {
                 } label: {
                     row
                 }
+                .accessibilityLabel(L10n.string("刷新"))
                 .buttonStyle(.odPressable)
             } else {
                 row

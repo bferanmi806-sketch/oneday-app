@@ -157,6 +157,8 @@ struct ChatApprovalZone: View {
             .buttonStyle(.plain)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.primary)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .frame(height: 44)
@@ -184,6 +186,8 @@ struct ChatApprovalZone: View {
             .buttonStyle(.plain)
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Palette.primary)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingS)

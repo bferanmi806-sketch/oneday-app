@@ -1015,6 +1015,8 @@ struct MarkdownInlineImageView: View {
             }
             .accessibilityLabel(image.alt.isEmpty ? L10n.string("图片") : image.alt)
             .accessibilityHint(L10n.string("查看大图"))
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         } else {
             content()
         }
@@ -1299,6 +1301,8 @@ private struct InlineWebCodeBlockCard: View {
                         .background(Palette.surface, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 Button {
                     Haptics.selection()
@@ -1312,6 +1316,8 @@ private struct InlineWebCodeBlockCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("全屏预览")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 CopyButton(text: code)
             }

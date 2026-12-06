@@ -99,6 +99,8 @@ struct FileSearchField: View {
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("清空搜索")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
@@ -849,6 +851,8 @@ struct FilesBrowserView: View {
                     }
                     .buttonStyle(.odPressable)
                     .disabled(index == crumbs.count - 1)
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 }
             }
         }

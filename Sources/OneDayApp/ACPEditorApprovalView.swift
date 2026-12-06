@@ -200,6 +200,8 @@ struct ACPEditorApprovalView: View {
                     .padding(.vertical, 6)
                     .background(Palette.danger.opacity(0.12), in: Capsule())
                     .buttonStyle(.odPressable)
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                     Button("批准写入") {
                         Haptics.success()
@@ -212,6 +214,8 @@ struct ACPEditorApprovalView: View {
                     .padding(.vertical, 6)
                     .background(Palette.primary, in: Capsule())
                     .buttonStyle(.odPressable)
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 }
             }
         }

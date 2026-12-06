@@ -54,6 +54,7 @@ struct MacSessionListView: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
+                    .accessibilityLabel(L10n.string("清除"))
                     .buttonStyle(.borderless)
                 }
             }
@@ -75,16 +76,19 @@ struct MacSessionListView: View {
                         ? "tray.full" : "archivebox"
                 )
             }
+            .accessibilityLabel(L10n.string("显示或隐藏已归档"))
             .help(listStore.showArchived ? "看未归档" : "看已归档")
             Button {
                 Task { await listStore.load(from: session) }
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
+            .accessibilityLabel(L10n.string("刷新"))
             .help("刷新")
             Button(action: onNew) {
                 Image(systemName: "square.and.pencil")
             }
+            .accessibilityLabel(L10n.string("编辑"))
             .help("新对话")
         }
         .padding(10)

@@ -223,6 +223,7 @@ struct ConnectorsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.inkMuted)
                 }
+                .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
             }
         }
@@ -255,6 +256,8 @@ struct ConnectorsView: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .padding(4)
@@ -2248,6 +2251,7 @@ private struct ConnectorCategoryDetailView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
                     }
                 }

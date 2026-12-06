@@ -149,6 +149,8 @@ struct ClarifyPromptCardView: View {
                             }
                         }
                         .buttonStyle(.odPressable)
+                        .contentShape(Rectangle())
+                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
                 }
             }
