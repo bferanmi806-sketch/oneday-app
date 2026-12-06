@@ -6245,7 +6245,7 @@ struct ChatView: View {
                 } label: {
                     row
                 }
-                .accessibilityLabel("刷新")
+                .accessibilityLabel(L10n.string("刷新"))
                 .buttonStyle(.odPressable)
             } else {
                 row

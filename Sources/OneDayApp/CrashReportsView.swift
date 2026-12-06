@@ -158,14 +158,14 @@ struct CrashReportsView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("刷新")
+                .accessibilityLabel(L10n.string("刷新"))
 
                 Button(role: .destructive) {
                     showClearConfirm = true
                 } label: {
                     Image(systemName: "trash")
                 }
-                .accessibilityLabel("删除")
+                .accessibilityLabel(L10n.string("删除"))
                 .disabled(records.isEmpty)
             }
         }

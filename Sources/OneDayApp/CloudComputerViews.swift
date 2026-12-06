@@ -515,7 +515,7 @@ struct CloudComputerDetailView: View {
                                             .font(.caption)
                                             .foregroundStyle(Palette.inkSecondary)
                                     }
-                                    .accessibilityLabel("显示或隐藏密钥")
+                                    .accessibilityLabel(L10n.string("显示或隐藏密钥"))
                                     .buttonStyle(.plain)
                                 }
                             }
@@ -1000,7 +1000,7 @@ struct CredentialFormView: View {
                                 .font(.body)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
-                        .accessibilityLabel("显示或隐藏")
+                        .accessibilityLabel(L10n.string("显示或隐藏"))
                         .buttonStyle(.plain)
                     }
                     TextField("自定义 MCP 地址（可选，默认官方）", text: $mcpUrl)

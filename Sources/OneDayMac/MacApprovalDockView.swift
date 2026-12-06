@@ -128,7 +128,7 @@ struct MacApprovalDockView: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .accessibilityLabel("关闭")
+            .accessibilityLabel(L10n.string("关闭"))
             .buttonStyle(.borderless)
         }
         .padding(.horizontal, 10)

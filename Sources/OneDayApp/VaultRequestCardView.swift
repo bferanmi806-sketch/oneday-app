@@ -851,7 +851,7 @@ private struct VaultCredentialSheet: View {
                         .font(.caption)
                         .foregroundStyle(Palette.inkMuted)
                 }
-                .accessibilityLabel("显示或隐藏")
+                .accessibilityLabel(L10n.string("显示或隐藏"))
                 .buttonStyle(.plain)
             }
         }

@@ -214,7 +214,7 @@ struct ChatLiveRunDockView: View {
                                             .font(.caption)
                                             .foregroundStyle(Palette.inkMuted)
                                     }
-                                    .accessibilityLabel("清除")
+                                    .accessibilityLabel(L10n.string("清除"))
                                     .buttonStyle(.plain)
                                     .contentShape(Rectangle())
                                     .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)

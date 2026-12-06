@@ -197,7 +197,7 @@ struct ChatImagePickCardView: View {
                                     )
                             }
                         }
-                        .accessibilityLabel("选择图片")
+                        .accessibilityLabel(L10n.string("选择图片"))
                         .buttonStyle(.plain)
                         .disabled(locked && !card.allowMultiple)
                     }

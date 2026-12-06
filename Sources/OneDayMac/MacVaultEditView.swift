@@ -81,7 +81,7 @@ struct MacVaultEditView: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                             }
-                            .accessibilityLabel("移除")
+                            .accessibilityLabel(L10n.string("移除"))
                             .buttonStyle(.borderless)
                         }
                     }

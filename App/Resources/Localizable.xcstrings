@@ -2,6 +2,78 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "固定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Pin" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Épingler" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "固定" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "固定" } }
+      }
+    },
+    "显示或隐藏密钥": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide password" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer le mot de passe" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏密钥" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏密鑰" } }
+      }
+    },
+    "显示或隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏" } }
+      }
+    },
+    "确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Confirm" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Confirmer" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "确认" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "確認" } }
+      }
+    },
+    "选择图片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose image" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisir une image" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选择图片" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選擇圖片" } }
+      }
+    },
+    "上一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Previous" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Précédent" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "上一个" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "上一個" } }
+      }
+    },
+    "下一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Next" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Suivant" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "下一个" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "下一個" } }
+      }
+    },
+    "显示或隐藏已归档": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide archived" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer les archives" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏已归档" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏已歸檔" } }
+      }
+    },
     "已处理": {
       "extractionState": "manual",
       "localizations": {

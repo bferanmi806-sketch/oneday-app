@@ -201,7 +201,7 @@ struct ProviderOAuthPortalView: View {
                             Image(systemName: "doc.on.doc")
                                 .foregroundStyle(Palette.primary)
                         }
-                        .accessibilityLabel("复制")
+                        .accessibilityLabel(L10n.string("复制"))
                         .buttonStyle(.plain)
                         .frame(minWidth: 36, minHeight: 36)
                     }

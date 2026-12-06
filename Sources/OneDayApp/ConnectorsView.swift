@@ -223,7 +223,7 @@ struct ConnectorsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.inkMuted)
                 }
-                .accessibilityLabel("清除")
+                .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
             }
         }
@@ -2251,7 +2251,7 @@ private struct ConnectorCategoryDetailView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Palette.inkMuted)
                         }
-                        .accessibilityLabel("清除")
+                        .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
                     }
                 }
