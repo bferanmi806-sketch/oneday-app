@@ -3767,7 +3767,7 @@ struct ChatView: View {
                             textStyle: style, category: category, boldText: isBold
                         )
                     },
-                    textColor: DesignTokens.UI.primaryText,
+                    textColor: DesignTokens.UI.userBubbleText,
                     dimmedColor: DesignTokens.UI.secondaryText,
                 )
             }
@@ -3857,7 +3857,7 @@ struct ChatView: View {
                         textStyle: style, category: category, boldText: isBold
                     )
                 },
-                textColor: DesignTokens.UI.secondaryText,
+                textColor: DesignTokens.UI.aiMessageText,
                 dimmedColor: DesignTokens.UI.secondaryText,
             )
         }

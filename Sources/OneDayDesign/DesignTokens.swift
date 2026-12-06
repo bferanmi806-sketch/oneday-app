@@ -429,6 +429,16 @@ public enum DesignTokens {
         public static let separator = UIColor.separator
         public static let pageBackground = UIColor.systemBackground
         public static let cardSurface = UIColor.secondarySystemBackground
+        /// 用户泡底（UIKit 镜像）。
+        public static let userBubbleFill = UIColor.secondarySystemBackground
+        /// 用户泡字（UIKit 镜像）。
+        public static let userBubbleText = UIColor.label
+        /// AI 泡底（UIKit 镜像）。
+        public static let aiMessageBackground = UIColor.clear
+        /// AI 正文（UIKit 镜像）：主色 label。
+        public static let aiMessageText = UIColor.label
+        /// 聊天页底（UIKit 镜像）。
+        public static let chatBackground = UIColor.systemBackground
     }
 
     // MARK: - 私有构造

@@ -40,6 +40,12 @@ public enum AvatarSizeTier: String, CaseIterable, Identifiable, Sendable {
         case .large: return 34
         }
     }
+
+    /// 聊天空态形象边长：胶囊档的等比放大呈现
+    /// （×2，同源同比例；随 ChatTheme 误删、323 接回）
+    public var emptyStatePointSize: CGFloat {
+        capsulePointSize * 2
+    }
 }
 
 /// 外观偏好读口（单套令牌后仅留模式／头像档／气泡形状／文字大小档）。

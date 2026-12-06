@@ -784,8 +784,8 @@ private struct LiveStreamWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = false
-        webView.backgroundColor = DesignTokens.scrimBlack
-        webView.scrollView.backgroundColor = DesignTokens.scrimBlack
+        webView.backgroundColor = UIColor(DesignTokens.scrimBlack)
+        webView.scrollView.backgroundColor = UIColor(DesignTokens.scrimBlack)
         webView.allowsBackForwardNavigationGestures = false
         context.coordinator.lastToken = reloadToken
         context.coordinator.lastURL = url
