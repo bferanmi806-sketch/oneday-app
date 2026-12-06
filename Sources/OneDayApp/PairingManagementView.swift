@@ -68,7 +68,7 @@ struct PairingManagementView: View {
         List {
             SettingsHeroCard(
                 symbol: "person.badge.key.fill",
-                tint: Color(hex: 0x5856D6),
+                tint: Palette.accent,
                 title: "配对",
                 subtitle: "审批外部平台的访问。",
                 statusText: pairingStatusSummary?.text,

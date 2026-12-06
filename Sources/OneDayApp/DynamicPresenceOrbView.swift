@@ -52,16 +52,16 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
     /// 环境光晕基色（白天暖金、夜间深蓝光晕由视图按 colorScheme 分流）
     var primaryGlow: Color {
         switch self {
-        case .auto, .sun: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 暖阳金
-        case .moon: return Color(red: 0.961, green: 0.686, blue: 0.098) // #F5AF19 暖月金
-        case .star: return Color(red: 1.000, green: 0.757, blue: 0.145) // #FFC125 星芒金
+        case .auto, .sun: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
+        case .moon: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
+        case .star: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
         }
     }
 
     var nightGlow: Color {
         switch self {
         case .auto, .moon: return Color(red: 0.149, green: 0.435, blue: 0.910)
-        case .sun: return GhostGlyph.Color.signal // Ghost Glyph 信号蓝
+        case .sun: return IvoryTideColors.accent // Ivory Tide 强调蓝
         case .star: return Color(red: 0.094, green: 0.451, blue: 0.961)
         }
     }
@@ -166,9 +166,9 @@ struct DynamicPresenceOrbView: View {
     private var activeTint: Color {
         switch motion {
         case .waiting:
-            return Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B 琥珀提醒
+            return Palette.warning // 琥珀提醒
         case .milestone:
-            return Color(red: 0.063, green: 0.725, blue: 0.506) // #10B981 达成绿
+            return Palette.success // 达成绿
         default:
             return glowColor(day: !isNight)
         }

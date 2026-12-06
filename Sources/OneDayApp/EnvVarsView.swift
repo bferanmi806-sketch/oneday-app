@@ -25,7 +25,7 @@ struct EnvVarsView: View {
         List {
             SettingsHeroCard(
                 symbol: "key.fill",
-                tint: Color(hex: 0xFF9F0A),
+                tint: Palette.warning,
                 title: "凭证库",
                 subtitle: "密钥只放在你的服务器上。",
                 statusText: entries.isEmpty ? nil : "已配置 \(setCount) 项",
