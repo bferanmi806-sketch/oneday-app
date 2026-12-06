@@ -531,6 +531,13 @@ private struct LocalStoreUnavailableView: View {
 /// 已经打开的设置页都跟着系统走，不再另挂
 /// preferredColorScheme（nil 清不掉上一档深色）。
 enum AppearanceWindowStyle {
+    /// H1：强制覆盖只在用户显式选浅/深时生效。跟随系统
+    /// 时不写任何窗口——从未写过的窗口保持系统继承；
+    /// 只清掉此前显式选浅/深留下的旧强制值（切回系统
+    /// 必须清，否则窗口会一直钉在旧档上）。此前每次
+    /// 启动（initial: true）与每次变更都全量写一遍
+    /// （含 .unspecified），是 App 级开关与系统外观
+    /// 打架的写侧根源。
     static func apply(_ raw: String) {
         let style: UIUserInterfaceStyle
         switch AppearanceMode(rawValue: raw) {
@@ -541,7 +548,14 @@ enum AppearanceWindowStyle {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
-                window.overrideUserInterfaceStyle = style
+                if style == .unspecified {
+                    // 跟随系统：只清旧强制值，不动未写过的窗口。
+                    if window.overrideUserInterfaceStyle != .unspecified {
+                        window.overrideUserInterfaceStyle = .unspecified
+                    }
+                } else {
+                    window.overrideUserInterfaceStyle = style
+                }
             }
         }
     }
