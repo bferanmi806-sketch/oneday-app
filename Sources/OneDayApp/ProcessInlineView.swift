@@ -67,11 +67,13 @@ struct ProcessInlineStep: Identifiable {
         }
     }
 
-    /// 直播部件 → 过程步：思考与工具按到达序
+    /// 直播部件 → 过程步：思考／工具／旁白按到达序
+    /// （2026-12-06 先生亲令：旁白一律进思考折叠，
+    /// 直播展开区与落定折叠同列旁白）
     static func liveSteps(
         from parts: [TurnPart]
     ) -> [ProcessInlineStep] {
-        steps(from: parts, includeNarration: false)
+        steps(from: parts, includeNarration: true)
     }
 
     /// 落定折叠部件 → 过程步：思考/旁白/工具同列原序
@@ -667,8 +669,12 @@ struct LiveActivityRowView: View {
         // 过程代次触碰：思考原文增长只抬它，展开区
         // 据此重绘（部件本体不进观察面）
         _ = store.processGeneration
+        // 2026-12-06 先生亲令：旁白同列折叠——纯旁
+        // 白轮次亦有折叠可点（表头一行状态、点开见
+        // 全文），不许因无思考／工具而无折叠
         return store.structureParts.contains {
             $0.kind == .thinking || $0.kind == .tool
+                || $0.kind == .narration
         }
     }
 
