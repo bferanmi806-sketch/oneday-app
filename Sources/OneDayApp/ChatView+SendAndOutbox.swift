@@ -2537,8 +2537,8 @@ extension ChatView {
             where: { $0.id == cardID }
         ) else { return }
         // 0.36.10（诊断 D3-3/D3-4）：标题回落改中文类
-        // 名（旧实现英文短名直出卡面）；摘要过净化与
-        // 落定同口径。events 通道不带参数分片，靠参数
+        // 名（旧实现英文短名直出卡面）；摘要流式期留
+        // 空（骨架态，H3）。events 通道不带参数分片，靠参数
         // 分形的标题（memory/skill 动作形）直播期用泛
         // 称、落定以 transcript 真参数重建修正——两期
         // 形态差异只在标题粒度，落定为准
@@ -2551,7 +2551,10 @@ extension ChatView {
                 forToolName: name
             ),
             title: title,
-            summary: ToolCardClassifier.sanitizedSummary(preview),
+            // H3 骨架态：流式期只建骨架卡（标题＋
+            // 「进行中」），preview（命令/代码原文）
+            // 不上屏；摘要待 tool.completed 再填。
+            summary: "",
             result: nil, resultFailed: false
         )
         // 普通工具也是正文段边界：已到达的旁白先封成独立气泡，
@@ -2590,7 +2593,10 @@ extension ChatView {
         let completed = ToolCard(
             id: old.id, toolName: old.toolName,
             category: old.category, title: old.title,
-            summary: old.summary, result: unwrapped.text,
+            // H3：完成时才填摘要（completed preview
+            // 过净化、90 字截断，与落定同口径）。
+            summary: ToolCardClassifier.sanitizedSummary(preview),
+            result: unwrapped.text,
             resultFailed: failed || unwrapped.failed
         )
         if !Self.isUserFacingInteractiveToolCard(old) && Self.isUserFacingInteractiveToolCard(completed) {
