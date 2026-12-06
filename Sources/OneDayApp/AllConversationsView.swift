@@ -800,21 +800,12 @@ struct AllConversationsView: View {
 
     /// 主线行（钦定保护）：纯打开按钮、无长按菜单
     private func mainRowButton(_ session: ServerSession) -> some View {
-        SharedElementCard(
-            accessibilityLabel: rowTitle(session)
-        ) {
+        // 2026-12-06 展开卡退役：主线行点按直接开对话（onOpenSession），不再弹自定义展开卡。
+        // 卡里详情只是把行面又贴了一遍＋一个“打开对话”钮，纯重复。
+        Button {
+            onOpenSession(session.id)
+        } label: {
             rowLabel(session)
-        } detail: { dismiss in
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                rowLabel(session)
-                Button("打开对话") {
-                    dismiss()
-                    onOpenSession(session.id)
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.vertical, OneDayMetrics.spacingSM)
         }
         .accessibilityLabel(L10n.string("固定"))
         .buttonStyle(.odPressable)
