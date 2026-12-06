@@ -113,6 +113,16 @@ enum SpringSwipeMotion {
     static let commitToAction: Double = 2.20 - 1.86
     /// 松手打开阈值（参考 dragEnd v > 72）
     static let openThreshold: CGFloat = 72
+    /// 关方向单独阈值（新规则，2026-12-06 先生亲裁「关方向单独设低阈值」；
+    /// 不在 Stringers E18 原文里——原文只定开阈值 72，关靠点行本体 tapRow，
+    /// 3 动作行无口径）：行已打开时往右拉回的距离达到此值即松手关上。
+    /// 取 open 的三成、下限 24pt：开用 open×0.6 的比例，关取其一半，
+    /// 关永远比开便宜；下限防最小行（open 62）关得太灵敏。
+    /// pending 行（open 234.5）：拉回 70.4pt 即关（原需 162.5pt）；
+    /// 单动作窄行（open 81.5）：拉回 24.5pt（原需 32.6pt，不变坏）。
+    static func closeDragThreshold(open: CGFloat) -> CGFloat {
+        max(24, open * 0.3)
+    }
     /// 全滑执行：越过 open 后再拉的距离
     static let fullSwipeOvershoot: CGFloat = 80
 }
@@ -258,9 +268,9 @@ private struct SpringSwipeRowModifier: ViewModifier {
     }
 
     private func panEnded() {
-        guard dragBase != nil else { return }
+        guard let base = dragBase else { return }
         dragBase = nil
-        release()
+        release(from: base)
     }
 
     /// 两侧各自走参考橡皮筋（越过该侧 open ×0.5、该侧无动作 ×0.15）
@@ -274,7 +284,10 @@ private struct SpringSwipeRowModifier: ViewModifier {
         }
     }
 
-    private func release() {
+    /// 松手裁决。from 是本次手势起点的拉开量：0＝从合着的行打开，
+    /// ≠0＝从已打开的行关回。关方向走单独的低阈值（拉回距离），
+    /// 开方向沿用原规则（min(72, open×0.6)）不动。
+    private func release(from dragBase: CGFloat) {
         let side = reveal >= 0 ? trailing : leading
         let open = SpringSwipeGeometry.openStop(side)
         let magnitude = abs(reveal)
@@ -282,6 +295,18 @@ private struct SpringSwipeRowModifier: ViewModifier {
            magnitude > open + SpringSwipeMotion.fullSwipeOvershoot * 0.5 {
             // 超拉 80pt（橡皮筋后 ×0.5＝40）：直接执行首个动作
             tap(first)
+            return
+        }
+        if abs(dragBase) > 0 {
+            // 关方向：拉回距离够了即关，不够弹回打开
+            if abs(dragBase) - magnitude >= SpringSwipeMotion.closeDragThreshold(open: open) {
+                close()
+            } else {
+                Haptics.selection()
+                withAnimation(anim(SpringSwipeMotion.open)) {
+                    reveal = reveal >= 0 ? open : -open
+                }
+            }
             return
         }
         if magnitude > min(SpringSwipeMotion.openThreshold, open * 0.6), !side.isEmpty {
