@@ -512,7 +512,7 @@ private struct AppearancePreviewCard: View {
                         .accessibilityHidden(true)
                     previewDetailRow(icon: "bookmark", text: L10n.string("已保存 1 条记忆"))
                 }
-                .padding(16)
+                .padding(12)
                 .frame(
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: .bottomLeading
@@ -526,10 +526,10 @@ private struct AppearancePreviewCard: View {
             textSizeTier.fixedDynamicTypeSize ?? systemTypeSize
         )
         .clipShape(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
         }
         .accessibilityElement(children: .ignore)

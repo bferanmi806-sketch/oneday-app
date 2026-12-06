@@ -962,11 +962,11 @@ struct ProactiveConsentSheet: View {
                         }
                     }
                     .tint(Palette.primary)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 14)
                     .background(
                         Palette.settingsBG,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
 
                     // 底部细分隔线 + 隐私与控制权说明（同连接器页）
@@ -1111,7 +1111,7 @@ struct ProactiveGeneratingEmptyCard: View {
                         }
                         .foregroundStyle(Palette.primary)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: OneDayMetrics.minTapTarget)
+                        .frame(minHeight: 36)
                         .background(Palette.primaryTint, in: Capsule())
                     }
                     .buttonStyle(.odPressable)
@@ -1121,19 +1121,19 @@ struct ProactiveGeneratingEmptyCard: View {
                         Text("定时设置")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
-                            .frame(minHeight: OneDayMetrics.minTapTarget)
-                            .padding(.horizontal, 16)
+                            .frame(minHeight: 36)
+                            .padding(.horizontal, 12)
                     }
                     .buttonStyle(.odPressable)
                 }
             }
-            .padding(OneDayMetrics.spacingM)
+            .padding(OneDayMetrics.spacingSM)
             .background(
                 Palette.surface,
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
@@ -1180,11 +1180,11 @@ struct ProactiveGeneratingBanner: View {
                 .foregroundStyle(Palette.primary)
                 .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(
             Palette.primaryTint,
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .padding(.horizontal, OneDayMetrics.pageGutter)
     }

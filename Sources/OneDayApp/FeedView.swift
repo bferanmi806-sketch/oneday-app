@@ -1492,7 +1492,7 @@ struct ArticleBody: View {
                         .overlay {
                             if compact && index == 2 && photos.count > visiblePhotos.count {
                                 Text("+\(photos.count - visiblePhotos.count)")
-                                    .font(.title3.weight(.semibold))
+                                    .font(.headline.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     .background(.black.opacity(0.46))
@@ -1740,7 +1740,7 @@ struct FeedLinkPreviewCard: View {
                         .lineLimit(1)
                 }
                 Text(link.title)
-                    .font(.title3.weight(.semibold))
+                    .font(.headline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

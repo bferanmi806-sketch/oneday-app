@@ -981,7 +981,7 @@ struct MarkdownInlineImageView: View {
                     }
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondaryOnFill)
-                    .padding(OneDayMetrics.spacingM)
+                    .padding(OneDayMetrics.spacingSM)
                     .background(
                         Palette.bubbleFill,
                         in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)

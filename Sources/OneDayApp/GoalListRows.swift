@@ -161,7 +161,7 @@ struct GoalCategoryRowsView: View {
                             .foregroundStyle(Palette.inkMuted)
                     }
                     .contentShape(Rectangle())
-                    .padding(.horizontal, OneDayMetrics.spacingM)
+                    .padding(.horizontal, OneDayMetrics.spacingSM)
                     .padding(.vertical, OneDayMetrics.spacingSM)
                 }
                 .buttonStyle(.odPressable)

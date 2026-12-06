@@ -341,7 +341,7 @@ struct ChatLetterCardView: View {
         MuseCardChrome(corner: 4) {
             VStack(alignment: .leading, spacing: 10) {
                 if !card.subject.isEmpty {
-                    Text(card.subject).font(.title3.weight(.semibold)).lineLimit(2)
+                    Text(card.subject).font(.headline.weight(.semibold)).lineLimit(2)
                 }
                 if let salutation = card.salutation, !salutation.isEmpty {
                     Text(salutation).foregroundStyle(Palette.inkSecondary).lineLimit(1)
@@ -354,7 +354,7 @@ struct ChatLetterCardView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("chat.letter.open")
             }
-            .padding(20)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [Palette.surface, Palette.primaryTint.opacity(0.25)],
                                        startPoint: .top, endPoint: .bottom))
@@ -384,7 +384,7 @@ struct ChatLetterReader: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(12)
             }
             .accessibilityIdentifier("chat.letter.reader")
             .navigationTitle(card.subject.isEmpty ? L10n.string("简报") : card.subject)

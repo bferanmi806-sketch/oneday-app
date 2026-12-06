@@ -392,16 +392,16 @@ struct FirstRunOnboardingView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, OneDayMetrics.spacingM)
+                    .padding(.horizontal, OneDayMetrics.spacingSM)
                     .padding(.vertical, 14)
                 }
             }
             .background(
                 Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
         }
@@ -620,13 +620,13 @@ struct FirstRunOnboardingView: View {
                     }
                 }
             }
-            .padding(OneDayMetrics.spacingM)
+            .padding(OneDayMetrics.spacingSM)
             .background(
                 Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
         }

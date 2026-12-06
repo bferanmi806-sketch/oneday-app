@@ -67,7 +67,7 @@ public struct FloatingToastView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("关闭提示")
         }
-        .padding(.leading, OneDayMetrics.spacingM)
+        .padding(.leading, OneDayMetrics.spacingSM)
         .padding(.trailing, OneDayMetrics.spacingS)
         .padding(.vertical, 10)
         .glassEffect(.regular, in: Capsule())

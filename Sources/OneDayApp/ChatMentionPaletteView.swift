@@ -193,7 +193,7 @@ struct ChatMentionPaletteView: View {
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
-                        .padding(.horizontal, OneDayMetrics.spacingM)
+                        .padding(.horizontal, OneDayMetrics.spacingSM)
                         .padding(.vertical, 12)
                     } else if filteredProfiles.isEmpty && !showsAllMembersRow {
                         emptyMatchRow

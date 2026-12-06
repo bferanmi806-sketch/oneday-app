@@ -492,7 +492,7 @@ struct ConnectView: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.88),
@@ -518,7 +518,7 @@ struct ConnectView: View {
                 .foregroundStyle(Palette.inkSecondary)
                 .lineSpacing(2)
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             indigoAccent.opacity(colorScheme == .dark ? 0.14 : 0.06),
@@ -677,7 +677,7 @@ struct ConnectView: View {
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(OneDayMetrics.spacingM)
+            .padding(OneDayMetrics.spacingSM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.85),

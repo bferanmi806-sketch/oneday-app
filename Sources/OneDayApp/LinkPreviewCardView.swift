@@ -26,7 +26,7 @@ struct LinkPreviewCardView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("移除链接预览")
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

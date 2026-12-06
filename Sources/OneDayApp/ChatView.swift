@@ -331,7 +331,7 @@ struct ChatView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .odGroup()
     }
     // （0.4.5 迁出：抽屉开合/跟手/搜索/重命名/服务端会

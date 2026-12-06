@@ -189,12 +189,12 @@ struct ToolCardView: View {
                     .padding(.top, OneDayMetrics.spacingS)
             }
         }
-        .padding(plain ? 0 : 15)
+        .padding(plain ? 0 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if !plain {
                 RoundedRectangle(
-                    cornerRadius: OneDayMetrics.bubbleCorner
+                    cornerRadius: OneDayMetrics.radiusCard
                 )
                 .fill(Palette.surface)
             }
@@ -202,7 +202,7 @@ struct ToolCardView: View {
         .overlay {
             if !plain {
                 RoundedRectangle(
-                    cornerRadius: OneDayMetrics.bubbleCorner
+                    cornerRadius: OneDayMetrics.radiusCard
                 )
                 .stroke(Palette.hairline, lineWidth: 1)
             }
@@ -484,17 +484,17 @@ struct ToolCardGroupView: View {
                 .padding(.top, OneDayMetrics.spacingS)
             }
         }
-        .padding(15)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             Palette.surface,
             in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.bubbleCorner
+                cornerRadius: OneDayMetrics.radiusCard
             )
         )
         .overlay {
             RoundedRectangle(
-                cornerRadius: OneDayMetrics.bubbleCorner
+                cornerRadius: OneDayMetrics.radiusCard
             )
             .stroke(Palette.hairline, lineWidth: 1)
         }

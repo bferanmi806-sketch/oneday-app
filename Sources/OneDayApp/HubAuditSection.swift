@@ -89,7 +89,7 @@ struct HubAuditSection: View {
                     }
                     if let reason = record.statusCause { Text(reason) }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }.navigationTitle("审核详情").navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
             } else {
