@@ -512,8 +512,8 @@ struct HelpView: View {
     private var communitySection: some View {
         Section {
             linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
-            linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", subtitle: nil, url: "https://t.me/threedog03")
-            linkRow(icon: "at", color: Palette.ink, title: "X", subtitle: nil, url: "https://x.com/inkroot001")
+            brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
+            brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
             linkRow(icon: "text.bubble", color: Palette.ink, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
             linkRow(icon: "book.closed", color: Palette.ink, title: L10n.string("文档"), subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
         } header: {
@@ -567,6 +567,110 @@ struct HelpView: View {
 
 }
 
+
+// MARK: - 品牌标行图标（X / Telegram）
+
+/// X 与 Telegram 的真实品牌形：矢量路径手写（X 为官方 24×24 标志路径；
+/// Telegram 为纸飞机品牌形），单色填充行墨色，与 SF 符号行图标同槽（28×28、
+/// 形体约 20pt），不许彩色大 logo 破坏列表统一。不从网上拖图。
+private enum BrandMark {
+    case x
+    case telegram
+}
+
+/// X 官方标志（24×24 视口，几何取自品牌标志路径）。
+private struct XBrandShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let s = min(rect.width, rect.height) / 24
+        let ox = rect.minX + (rect.width - 24 * s) / 2
+        let oy = rect.minY + (rect.height - 24 * s) / 2
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+        path.move(to: p(18.244, 2.25))
+        path.addLine(to: p(21.552, 2.25))
+        path.addLine(to: p(14.325, 10.51))
+        path.addLine(to: p(22.827, 21.75))
+        path.addLine(to: p(16.17, 21.75))
+        path.addLine(to: p(10.956, 14.933))
+        path.addLine(to: p(4.99, 21.75))
+        path.addLine(to: p(1.68, 21.75))
+        path.addLine(to: p(9.41, 12.915))
+        path.addLine(to: p(1.254, 2.25))
+        path.addLine(to: p(8.08, 2.25))
+        path.addLine(to: p(12.793, 8.481))
+        path.closeSubpath()
+        path.move(to: p(17.083, 19.77))
+        path.addLine(to: p(18.916, 19.77))
+        path.addLine(to: p(7.084, 4.126))
+        path.addLine(to: p(5.117, 4.126))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Telegram 纸飞机品牌形（448×512 视口，几何取自品牌纸飞机剪影路径；
+/// 仅飞机本身，不带圆形底——小尺寸行图标里圆底会糊成实心盘）。
+private struct TelegramBrandShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let s = min(rect.width / 448, rect.height / 512)
+        let ox = rect.minX + (rect.width - 448 * s) / 2
+        let oy = rect.minY + (rect.height - 512 * s) / 2
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+        path.move(to: p(446.7, 98.6))
+        path.addLine(to: p(379.1, 417.4))
+        path.addCurve(to: p(341.8, 434.8), control1: p(374.0, 439.9), control2: p(360.7, 445.4))
+        path.addLine(to: p(238.8, 358.9))
+        path.addLine(to: p(189.1, 406.7))
+        path.addCurve(to: p(168.3, 416.8), control1: p(183.6, 412.2), control2: p(179.0, 416.8))
+        path.addLine(to: p(175.7, 311.9))
+        path.addLine(to: p(366.6, 139.4))
+        path.addCurve(to: p(353.7, 135.3), control1: p(374.9, 132.0), control2: p(364.8, 127.9))
+        path.addLine(to: p(117.8, 284.0))
+        path.addLine(to: p(16.2, 252.2))
+        path.addCurve(to: p(20.8, 219.5), control1: p(-5.9, 245.3), control2: p(-6.3, 230.1))
+        path.addLine(to: p(418.2, 1.2))
+        path.addCurve(to: p(446.7, 98.6), control1: p(436.7, -4.5), control2: p(448.2, 6.4))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct BrandMarkIcon: View {
+    let mark: BrandMark
+
+    var body: some View {
+        Group {
+            switch mark {
+            case .x: XBrandShape().frame(width: 20, height: 20)
+            case .telegram: TelegramBrandShape().frame(width: 20, height: 20)
+            }
+        }
+        .foregroundStyle(Palette.ink)
+        .frame(width: 28, height: 28)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 品牌标链接行：与同文件 linkRow 同形态（图标槽＋标题＋右上箭头），只把图标换成真实品牌形。
+private func brandLinkRow(mark: BrandMark, title: String, url: String) -> some View {
+    Link(destination: URL(string: url)!) {
+        HStack(spacing: OneDayMetrics.spacingSM) {
+            BrandMarkIcon(mark: mark)
+            Text(L10n.string(title))
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
+            Spacer()
+            Image(systemName: "arrow.up.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkMuted)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: - 关于
 
 /// 大厂级「关于 OneDay」页：旗舰品牌 Hero（点按复制完整版本与系统信息）+
@@ -588,18 +692,25 @@ struct AboutView: View {
                     Label(L10n.string("最新发布"), systemImage: "doc.text").foregroundStyle(Palette.ink)
                 }
                 ShareLink(item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!) {
-                    Label(L10n.string("分享 OneDay"), systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
+                    Label(L10n.string("分享 Hodie"), systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
                 }
             }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
             legalSection
             openSourceSection
             Section {
                 NavigationLink(value: SettingsRoute.help) { Label(L10n.string("帮助"), systemImage: "questionmark.circle") }
                 NavigationLink(value: SettingsRoute.feedback(.other)) { Label(L10n.string("意见反馈"), systemImage: "paperplane") }
             }.foregroundStyle(Palette.ink)
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
             creditsFooter
         }
         .settingsListLayout()
+        .listRowSeparatorTint(Palette.separator)
+        .toolbarBackground(Palette.pageBG, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("关于")
         .modifier(SettingsDetailTitle())
         .sheet(isPresented: $releaseCardPresented) {
@@ -612,7 +723,7 @@ struct AboutView: View {
             VStack(alignment: .center, spacing: 10) {
                 AppIconView(size: 68, cornerRadius: 17)
                 Text(OneDayVersionLabel.productName).font(.title.weight(.bold))
-                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(.secondary)
+                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(Palette.inkSecondary)
                 Button {
                     UIPasteboard.general.string = copyableVersionSummary
                     Haptics.success()
@@ -676,8 +787,8 @@ struct AboutView: View {
     private var openSourceSection: some View {
         Section {
             linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
-            linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", url: "https://t.me/threedog03")
-            linkRow(icon: "at", color: Palette.ink, title: "X", url: "https://x.com/inkroot001")
+            brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
+            brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
             linkRow(icon: "chevron.left.forwardslash.chevron.right", color: Palette.ink, title: L10n.string("OneDay 开源"), url: "https://github.com/yyyyymmmmm/oneday-app")
             linkRow(icon: "cpu", color: Palette.ink, title: L10n.string("Hermes 开源"), url: "https://github.com/NousResearch/hermes-agent")
         } header: {

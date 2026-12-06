@@ -137,31 +137,49 @@ struct DynamicPresenceOrbView: View {
         )
     }
 
-    private func coreColors(day: Bool) -> [Color] {
-        if day {
-            return [
-                tone(day: true, white: 0.62),
-                tone(day: true, white: 0.18),
-                tone(day: true, white: 0),
-            ]
-        }
-        return [
-            tone(day: false, white: 0.78),
-            tone(day: false, white: 0.38),
-            tone(day: false, white: 0.08),
-        ]
-    }
-
-    private func rayColors(day: Bool) -> [Color] {
-        if day {
-            return [tone(day: true, white: 0.46), tone(day: true, white: 0.04)]
-        }
-        return [tone(day: false, white: 0.70), tone(day: false, white: 0.20)]
-    }
-
     private func glowColor(day: Bool) -> Color {
         tone(day: day, white: day ? 0.12 : 0.42)
     }
+
+    /// 天体本色（固定身份色，与昼夜／主题强调色无关）：
+    /// 太阳恒暖金、月亮恒银蓝、星星恒暖金——昼夜只换形状，不换本色。
+    /// 旧口径（tone＋掺白量）会让同一天体白天蓝、夜间白，看着像两个头像，故退役。
+    private var sunCoreColors: [Color] {
+        [
+            Color(red: 1.00, green: 0.84, blue: 0.38),
+            IvoryTideColors.gold,
+            Color(red: 0.96, green: 0.62, blue: 0.00),
+        ]
+    }
+
+    private var sunRayColors: [Color] {
+        [IvoryTideColors.gold, Color(red: 0.98, green: 0.72, blue: 0.10)]
+    }
+
+    private var sunGlow: Color { IvoryTideColors.gold }
+
+    private var moonCoreColors: [Color] {
+        [
+            Color(red: 0.95, green: 0.97, blue: 1.00),
+            Color(red: 0.85, green: 0.91, blue: 1.00),
+            Color(red: 0.72, green: 0.86, blue: 1.00),
+        ]
+    }
+
+    private var moonGlow: Color { Color(red: 0.72, green: 0.86, blue: 1.00) }
+
+    private var starCoreColors: [Color] {
+        [
+            Color(red: 1.00, green: 0.87, blue: 0.50),
+            IvoryTideColors.gold,
+            Color(red: 0.98, green: 0.70, blue: 0.08),
+        ]
+    }
+
+    private var starGlow: Color { IvoryTideColors.gold }
+
+    /// 伴星微光：固定暖白，不跟昼夜走。
+    private var companionStarWhite: Color { .white }
 
     private var activeTint: Color {
         switch motion {
@@ -404,7 +422,7 @@ struct DynamicPresenceOrbView: View {
         }
     }
 
-    // MARK: - 3 款天体主角（白天透明底暖金黄 vs 夜间深空夜光，形状与动效完全一致）
+    // MARK: - 3 款天体主角（各有固定本色：太阳暖金／月亮银蓝／星星暖金；昼夜只换形状，不换本色）
 
     @ViewBuilder
     private func celestialHero(scale: CGFloat, goldenDayStyle: Bool) -> some View {
@@ -427,8 +445,8 @@ struct DynamicPresenceOrbView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                glowColor(day: false).opacity(0.58),
-                                glowColor(day: false).opacity(0.18),
+                                sunGlow.opacity(0.58),
+                                sunGlow.opacity(0.18),
                                 .clear,
                             ],
                             center: .center,
@@ -451,7 +469,7 @@ struct DynamicPresenceOrbView: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: rayColors(day: goldenDayStyle),
+                                colors: sunRayColors,
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -483,7 +501,7 @@ struct DynamicPresenceOrbView: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: coreColors(day: goldenDayStyle),
+                        colors: sunCoreColors,
                         center: UnitPoint(x: 0.36, y: 0.32),
                         startRadius: 0,
                         endRadius: d * 0.24
@@ -491,7 +509,7 @@ struct DynamicPresenceOrbView: View {
                 )
                 .frame(width: d * 0.38, height: d * 0.38)
                 .shadow(
-                    color: glowColor(day: goldenDayStyle).opacity(goldenDayStyle ? 0.36 : 0.65),
+                    color: sunGlow.opacity(0.5),
                     radius: d * 0.07
                 )
                 .scaleEffect(!reduceMotion && breathePhase ? 1.06 : 0.96)
@@ -512,8 +530,8 @@ struct DynamicPresenceOrbView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                glowColor(day: false).opacity(0.40),
-                                glowColor(day: false).opacity(0.10),
+                                moonGlow.opacity(0.40),
+                                moonGlow.opacity(0.10),
                                 .clear,
                             ],
                             center: .center,
@@ -533,14 +551,14 @@ struct DynamicPresenceOrbView: View {
             CrescentMoonShape()
                 .fill(
                     LinearGradient(
-                        colors: coreColors(day: goldenDayStyle),
+                        colors: moonCoreColors,
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .frame(width: d * 0.50, height: d * 0.50)
                 .shadow(
-                    color: glowColor(day: goldenDayStyle).opacity(goldenDayStyle ? 0.32 : 0.55),
+                    color: moonGlow.opacity(0.45),
                     radius: d * 0.07
                 )
                 .rotationEffect(.degrees(!reduceMotion ? (breathePhase ? 7 : -7) : -4))
@@ -555,7 +573,7 @@ struct DynamicPresenceOrbView: View {
             // 伴星 1
             FourPointStarShape()
                 .fill(
-                    glowColor(day: goldenDayStyle)
+                    moonGlow
                         .opacity(!reduceMotion && twinklePhase ? 0.96 : 0.42)
                 )
                 .frame(width: d * 0.16, height: d * 0.16)
@@ -571,7 +589,7 @@ struct DynamicPresenceOrbView: View {
             // 伴星 2
             FourPointStarShape()
                 .fill(
-                    tone(day: goldenDayStyle, white: goldenDayStyle ? 0.08 : 0.55)
+                    companionStarWhite
                         .opacity(!reduceMotion && twinklePhase ? 0.42 : 0.94)
                 )
                 .frame(width: d * 0.11, height: d * 0.11)
@@ -595,8 +613,8 @@ struct DynamicPresenceOrbView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                glowColor(day: false).opacity(0.45),
-                                glowColor(day: false).opacity(0.18),
+                                starGlow.opacity(0.45),
+                                starGlow.opacity(0.18),
                                 .clear,
                             ],
                             center: .center,
@@ -617,14 +635,14 @@ struct DynamicPresenceOrbView: View {
             FourPointStarShape()
                 .fill(
                     LinearGradient(
-                        colors: coreColors(day: goldenDayStyle),
+                        colors: starCoreColors,
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .frame(width: d * 0.52, height: d * 0.52)
                 .shadow(
-                    color: glowColor(day: goldenDayStyle).opacity(goldenDayStyle ? 0.35 : 0.65),
+                    color: starGlow.opacity(0.5),
                     radius: d * 0.07
                 )
                 .scaleEffect(!reduceMotion && breathePhase ? 1.09 : 0.94)
@@ -653,7 +671,7 @@ struct DynamicPresenceOrbView: View {
             // 右上辅星
             FourPointStarShape()
                 .fill(
-                    glowColor(day: goldenDayStyle)
+                    starGlow
                         .opacity(!reduceMotion && twinklePhase ? 0.96 : 0.40)
                 )
                 .frame(width: d * 0.18, height: d * 0.18)
@@ -669,7 +687,7 @@ struct DynamicPresenceOrbView: View {
             // 左下微星
             FourPointStarShape()
                 .fill(
-                    tone(day: goldenDayStyle, white: goldenDayStyle ? 0.08 : 0.55)
+                    companionStarWhite
                         .opacity(!reduceMotion && twinklePhase ? 0.38 : 0.92)
                 )
                 .frame(width: d * 0.12, height: d * 0.12)

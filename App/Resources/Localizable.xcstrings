@@ -102457,13 +102457,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "出口狀態暫時無法使用。" } }
       }
     },
-    "分享 OneDay" : {
+    "分享 Hodie" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Share Hodie" } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager Hodie" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分享 OneDay" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "分享 OneDay" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分享 Hodie" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "分享 Hodie" } }
       }
     },
     "分享/保存" : {

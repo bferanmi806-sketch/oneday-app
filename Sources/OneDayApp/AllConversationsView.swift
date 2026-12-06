@@ -205,12 +205,8 @@ struct AllConversationsView: View {
                 content
             }
             .background {
-                ZStack(alignment: .bottom) {
-                    IvoryTideColors.paper
-                        .ignoresSafeArea()
-                    TideBackgroundView(state: .idle, heightFraction: 0.16)
-                }
-                .ignoresSafeArea()
+                IvoryTideColors.paper
+                    .ignoresSafeArea()
             }
             .pageSelectionMotion(segment)
             // OpenBot 样式采纳包（2026-11-20）：标题改
