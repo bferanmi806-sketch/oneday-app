@@ -200,6 +200,7 @@ struct GitWorktreeWorkbenchView: View {
                                 .font(.caption)
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .contentShape(Rectangle())
                     }
                     .springSwipeActions(trailing: [
                         SpringSwipeAction(

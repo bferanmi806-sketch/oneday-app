@@ -151,8 +151,9 @@ struct ServerDetailView: View {
                                 Spacer()
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.settingsRow)
 
                         Button {
                             Haptics.impact(.soft)
@@ -170,8 +171,9 @@ struct ServerDetailView: View {
                                     .foregroundStyle(Palette.inkMuted)
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.settingsRow)
                     } else {
                         ServerAddressFieldRow(text: $serverText)
                         ServerUsernameFieldRow(
@@ -224,8 +226,9 @@ struct ServerDetailView: View {
                                 .foregroundStyle(Palette.inkMuted)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.settingsRow)
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
