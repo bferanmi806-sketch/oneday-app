@@ -122,10 +122,26 @@ struct DeliverablesView: View {
     /// 「更多」菜单两组 Picker 的 selection 绑定（样式
     /// 二期 S2-04）：读经 Core resolved 解析（未知原值
     /// 回落默认档、恰一勾），写回落盘原值
+    /// 网格↔列表重排命名空间（本面内两布局共用）
+    @Namespace private var morphNamespace
+
+    /// 显示模式切换：控制弹簧切模式，内容区以飞行弹簧＋逐件错峰入场过渡（见 GridListMorphMotion）。
+    private func setDisplayMode(_ mode: LibraryDisplayMode) {
+        guard mode != displayMode else { return }
+        if reduceMotion {
+            displayModeRaw = mode.rawValue
+        } else {
+            withAnimation(GridListMorphMotion.flight) {
+                displayModeRaw = mode.rawValue
+            }
+            Haptics.selection()
+        }
+    }
+
     private var displayModeBinding: Binding<LibraryDisplayMode> {
         Binding(
             get: { displayMode },
-            set: { displayModeRaw = $0.rawValue }
+            set: { setDisplayMode($0) }
         )
     }
 
@@ -172,6 +188,7 @@ struct DeliverablesView: View {
                 } else {
                     libraryContent(snapshot)
                         .pageSelectionMotion(displayMode)
+                        .animation(GridListMorphMotion.flight, value: displayMode)
                 }
             }
             // 与动态／点子／目标同挂顶栏——原先塞进
@@ -817,6 +834,7 @@ struct DeliverablesView: View {
                             deliverableRow(
                                 entry, snapshot: snapshot
                             )
+                            .gridListMorphEntrance(index: index, isList: true)
                         }
                     }
                 }
@@ -1024,8 +1042,9 @@ struct DeliverablesView: View {
                         columns: Self.cardColumns,
                         spacing: OneDayMetrics.spacingM
                     ) {
-                        ForEach(snapshot.sortedItems) { entry in
+                        ForEach(Array(snapshot.sortedItems.enumerated()), id: \.element.id) { index, entry in
                             fileCard(entry, snapshot: snapshot)
+                                .gridListMorphEntrance(index: index, isList: false)
                         }
                     }
                     .padding(

@@ -2,6 +2,93 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+ "网格视图": {
+  "extractionState": "manual",
+  "localizations": {
+   "en": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "Grid view"
+    }
+   },
+   "fr": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "Vue en grille"
+    }
+   },
+   "zh-Hans": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "网格视图"
+    }
+   },
+   "zh-Hant": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "網格視圖"
+    }
+   }
+  }
+ },
+ "列表视图": {
+  "extractionState": "manual",
+  "localizations": {
+   "en": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "List view"
+    }
+   },
+   "fr": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "Vue en liste"
+    }
+   },
+   "zh-Hans": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "列表视图"
+    }
+   },
+   "zh-Hant": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "列表視圖"
+    }
+   }
+  }
+ },
+ "网格与列表切换": {
+  "extractionState": "manual",
+  "localizations": {
+   "en": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "Switch between grid and list"
+    }
+   },
+   "fr": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "Basculer entre la grille et la liste"
+    }
+   },
+   "zh-Hans": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "网格与列表切换"
+    }
+   },
+   "zh-Hant": {
+    "stringUnit": {
+     "state": "translated",
+     "value": "切換網格與列表"
+    }
+   }
+  }
+ },
     "已处理": {
       "extractionState": "manual",
       "localizations": {
