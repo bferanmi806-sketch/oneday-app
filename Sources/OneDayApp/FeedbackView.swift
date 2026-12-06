@@ -22,6 +22,14 @@ struct FeedbackView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var attachedImages: [UIImage] = []
     @State private var showDiagnosticsPreview = false
+    /// 诊断预览内容就绪旗：诊断预览 sheet 里嵌了一个 NavigationStack＋
+    /// 内层 .sheet（FileShareSheet），而 blurScaleSheet 的 overlay 会在
+    /// body 求值时就把内容闭包调出来——推页过渡期内构造这套嵌套导航
+    /// 会顶坏外层 NavigationStack 的 boundPathChange（反馈单点闪退根因，
+    /// 2026-12-06 探针二分定因：占位目的页不崩、裸 body 不崩、只停 .sheet
+    /// 仍崩，唯独体里这套嵌套导航＋内层 sheet 是推页时仍在求值的导航件）。
+    /// 内容只在出现后才挂，推页时体里是空视图；打开／关闭预览不受影响。
+    @State private var diagnosticsPreviewReady = false
     @State private var diagnosticsSnapshot: FeedbackDiagnosticSnapshot?
 
     @State private var isSubmitting = false
@@ -91,35 +99,35 @@ struct FeedbackView: View {
             if diagnosticsSnapshot == nil {
                 diagnosticsSnapshot = FeedbackService.collectDiagnostics(appState: appState)
             }
+            // 推页冲刷已完成，此时再挂诊断预览内容才安全（见上旗注释）。
+            diagnosticsPreviewReady = true
         }
         .onChange(of: selectedPhotoItems) { _, newItems in
             Task { await loadPickedPhotos(newItems) }
         }
         .blurScaleSheet(isPresented: $showDiagnosticsPreview) {
-            diagnosticsPreviewSheet
+            if diagnosticsPreviewReady {
+                diagnosticsPreviewSheet
+            }
         }
-        // PROBE-BISECT-5: 只停 .sheet（系统邮件兜底）——判别推页崩溃是否由
-        // sheet 内容里的 UIViewControllerRepresentable（FeedbackMailComposer／
-        // MFMailComposeViewController）在推页过渡期内被提前实例化引起。
-        // 其余 body（表单／onAppear／blurScaleSheet／toolbar 等）全部恢复原样。
-        // .sheet(isPresented: $showMailComposer) {
-        //     FeedbackMailComposer(
-        //         recipient: FeedbackEndpointConfig.supportEmail,
-        //         subject: "【OneDay 反馈】\(category.title)",
-        //         body: FeedbackService.buildPlainTextReport(
-        //             category: category,
-        //             message: message,
-        //             contact: contact,
-        //             diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil,
-        //             includesDiagnosticFiles: includeDiagnostics,
-        //             omittedDiagnosticFilenames: includeDiagnostics
-        //                 ? FeedbackService.collectDiagnosticPackage()
-        //                     .omittedFilenames
-        //                 : []
-        //         ),
-        //         attachments: mailAttachments()
-        //     )
-        // }
+        .sheet(isPresented: $showMailComposer) {
+            FeedbackMailComposer(
+                recipient: FeedbackEndpointConfig.supportEmail,
+                subject: "【OneDay 反馈】\(category.title)",
+                body: FeedbackService.buildPlainTextReport(
+                    category: category,
+                    message: message,
+                    contact: contact,
+                    diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil,
+                    includesDiagnosticFiles: includeDiagnostics,
+                    omittedDiagnosticFilenames: includeDiagnostics
+                        ? FeedbackService.collectDiagnosticPackage()
+                            .omittedFilenames
+                        : []
+                ),
+                attachments: mailAttachments()
+            )
+        }
         .animation(
             MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
             value: submittedTicketID

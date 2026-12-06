@@ -135,11 +135,6 @@ struct SettingsView: View {
             .onChange(of: appState.router.pendingAgentRoute) { _, _ in
                 consumePendingRoutes()
             }
-            .onChange(of: path) { _, new in
-                if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                    diagLog("DIAG_PATH count=\(new.count) values=\(new)")
-                }
-            }
             .navigationDestination(for: SettingsRoute.self) { route in
                 settingsDestination(route)
                     .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
@@ -183,11 +178,6 @@ struct SettingsView: View {
         switch route {
         case .serverDetail:
             ServerDetailView()
-                .onAppear {
-                    if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        diagLog("DIAG_DEST serverDetail appeared")
-                    }
-                }
         case .profiles:
             ProfilesView()
         case .models:
@@ -279,11 +269,6 @@ struct SettingsView: View {
             QuickDeployView()
         case .feedback(let initialCategory):
             FeedbackView(initialCategory: initialCategory)
-                .onAppear {
-                    if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        diagLog("DIAG_DEST feedback appeared")
-                    }
-                }
         }
     }
 
@@ -340,7 +325,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { path.append(.usage) })
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { pushSettingsRoute(.usage) })
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -889,6 +874,17 @@ struct SettingsView: View {
         SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
     }
 
+    /// 设置栈唯一安全入队口：防重——栈顶已是同一路由时不再入队。
+    /// 服务器行双击即此病：path 里塞进 [.serverDetail, .serverDetail]，
+    /// SwiftUI 导航列状态无法区分两个相同值，boundPathChange 抛错陷阱
+    /// （2026-12-06 真机 .ips＋模拟器复现双实证）。
+    /// 只拦栈顶重复（连续两次点同一行），不拦栈内已有的非栈顶值，
+    /// 合法往返（回退后再进同一页）不受影响。
+    private func pushSettingsRoute(_ route: SettingsRoute) {
+        guard path.last != route else { return }
+        path.append(route)
+    }
+
     /// 导航行（唯一行组件，2026-12-04 收敛）：图标＋
     /// 题＋可选副行＋可选值位，披露箭头显式补。
     /// 此前 navRow／valueNavRow／statusNavRow 三件各写
@@ -905,10 +901,7 @@ struct SettingsView: View {
     ) -> some View {
         Button {
             Haptics.impact(.soft)
-            if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                diagLog("DIAG_TAP append route=\(route) pathBefore=\(path.count)")
-            }
-            path.append(route)
+            pushSettingsRoute(route)
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(icon, color: color)
@@ -1001,23 +994,10 @@ struct SettingsView: View {
     /// 深链消费：设置内路由直接落位（会话详情旧垫层
     /// ——设置内名单页——已随台账 199 删除，详情路由
     /// 直达本体）
-    /// 探针日志双通道：OSLog（统一日志）＋ tmp/navprobe.log（文件，崩后可读）。
-    /// OSLog info 级在模拟器里不落盘，上一棒因此拿不到 DIAG_PATH；文件通道是兜底。
-    private func diagLog(_ line: String) {
-        guard ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") else { return }
-        Logger(subsystem: "probe", category: "diag").info("\(line)")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("navprobe.log")
-        var existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        existing += line + "\n"
-        try? existing.write(to: url, atomically: true, encoding: .utf8)
-    }
-
     private func consumePendingRoutes() {
-        Logger(subsystem: "probe", category: "diag").info("DIAG_CONSUME pending=\(String(describing: appState.router.pendingSettingsRoute)) agent=\(String(describing: appState.router.pendingAgentRoute)) pathBefore=\(path)")
         if let route = appState.router.pendingSettingsRoute {
             appState.router.pendingSettingsRoute = nil
             path = [route]
-            Logger(subsystem: "probe", category: "diag").info("DIAG_CONSUME set path=\(path)")
             return
         }
         guard let route = appState.router.pendingAgentRoute else { return }

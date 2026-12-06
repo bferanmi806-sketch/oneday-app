@@ -328,17 +328,6 @@ struct OneDayApp: App {
                 )
             }
         }
-        // 服务器页闪退探针（仅 DEBUG 启动参数 -odOpenServerPage）：
-        // 直开设置 → 服务器页，不经抽屉点按；探针完即删，不进正式包。
-        if ProcessInfo.processInfo.arguments
-            .contains("-odOpenServerPage") {
-            let state = appState
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2))
-                state.router.pendingSettingsRoute = .serverDetail
-                state.router.settingsSheetRequested = true
-            }
-        }
         #endif
         if let container = demoBootstrap?.container {
             DemoSeeder.seedIfNeeded(context: container.mainContext)
