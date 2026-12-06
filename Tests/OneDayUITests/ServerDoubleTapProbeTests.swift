@@ -95,8 +95,11 @@ final class ServerDoubleTapProbeTests: XCTestCase {
             app.navigationBars["帮助"].waitForExistence(timeout: 10),
             "反馈入口：点「帮助」后未见导航栏"
         )
-        // 帮助页的「提交反馈」在首节偏上，tapSettingsRow 的 y 界
-        // （minY+174）会把它永久拒掉——改直点：等出现、可点就点。
+        // 帮助页默认是「使用指南」主题，反馈节在「反馈与支持」主题下——先切主题。
+        let supportSegment = app.buttons["反馈与支持"].firstMatch
+        XCTAssertTrue(supportSegment.waitForExistence(timeout: 10), "帮助页未见「反馈与支持」主题切换")
+        supportSegment.tap()
+        Thread.sleep(forTimeInterval: 0.8)
         tapRowDirect("提交反馈", app: app)
         for i in 0..<10 {
             Thread.sleep(forTimeInterval: 0.5)
