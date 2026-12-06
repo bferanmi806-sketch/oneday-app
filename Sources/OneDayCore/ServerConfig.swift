@@ -135,4 +135,36 @@ public struct ServerConfig: Equatable, Sendable {
         let clean = path.hasPrefix("/") ? path : "/" + path
         return surfaceURL(clean, surface: .gateway)
     }
+
+    /// 服务端文件部件 download_url 的绝对化（文件发送
+    /// 契约）：服务端只下发相对地址（/api/files/stream
+    /// ?ticket=…，无 scheme/host），相对地址直接喂
+    /// URLSession 必 -1002，须先按本配置拼成绝对地址。
+    /// 已是 http(s) 绝对地址的原样返回；相对地址拆
+    /// path＋query——path 走 gatewayEndpoint（分端口自
+    /// 动落网关面），query 原样保留（ticket 是不透明
+    /// 串，不经 queryItems 重编码）；拼不出带 host 的
+    /// 绝对地址返回 nil，调用方须置明确失败态，不许
+    /// 静默吞、更不许拿相对地址硬发请求。
+    public func absoluteFileURL(from url: URL) -> URL? {
+        if let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https",
+           url.host != nil {
+            return url
+        }
+        let path = url.path
+        guard !path.isEmpty else { return nil }
+        var components = URLComponents(
+            url: gatewayEndpoint(path), resolvingAgainstBaseURL: false
+        )
+        if let query = URLComponents(
+            url: url, resolvingAgainstBaseURL: false
+        )?.percentEncodedQuery, !query.isEmpty {
+            components?.percentEncodedQuery = query
+        }
+        guard let resolved = components?.url, resolved.host != nil else {
+            return nil
+        }
+        return resolved
+    }
 }
