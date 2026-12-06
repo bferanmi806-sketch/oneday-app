@@ -27,20 +27,22 @@
 
 ## 未删（留着，原因）
 
-- **语音准备页 DictationPrepSheet**（ChatView:1328 blurScaleSheet）：活触发——DictationController:272 麦克风权限未定时置 `showPrep=true`；删挂载会断语音权限流程。它不是快开面。
-- **文件打开页 FileOpenView**（ChatView:1919 blurScaleSheet）：活触发——fileQuoteBlock 点文件引用即开页；删挂载会断聊天内文件打开。它不是快开面。
+- **语音准备页 DictationPrepSheet**（ChatView:1245 blurScaleSheet）：活触发——DictationController:272 麦克风权限未定时置 `showPrep=true`；删挂载会断语音权限流程。它不是快开面。
+- **文件打开页 FileOpenView**（ChatView:1836 blurScaleSheet）：活触发——fileQuoteBlock 点文件引用即开页；删挂载会断聊天内文件打开。它不是快开面。
 - **其余 `.sheet` 快开面**：上下文仪表（context）、检查点（checkpoint）、导出（export）、交互预览（preview）、审批（approval）——系统 `.sheet` 懒挂载，不常驻耗算力，斜杠可见、按需显示，先生未令删。
 - **面本体**：ProfilesView / ConnectorsView / ReasoningEffortSheet（设置页 / 模型设置页在用，单源在那边）。
 - **思考折叠行「已处理 N 步」**：折叠可见、可展开，算展示，留。思考摘要插件、reasoning 存取、工具调用记录一律未动。
-- **`windowTopSafeInset`**（ChatView:631）：只读不写、恒等于 62，但喂 `nativeFedTopInset` 可见布局——未删，见「请先生裁」。
+- **`windowTopSafeInset`**（ChatView:616）：只读不写、恒等于 62，但喂 `nativeFedTopInset` 可见布局——未删，见「先生裁后处置」。
 - **测试注释残留**：Tests/OneDayAppTests/TopBarHitIntermittentTests.swift:64 注释提及 `composerFocused`（「生产 composerFocused 同一位的开关」），注释不影响编译，未动。
 
-## 请先生裁
+## 先生裁后处置（2026-12-06 19:00，大厂标准来就行）
 
-1. `windowTopSafeInset` 恒 62：改成字面量 62、删 @State，还是留着？（行为不变，只去一个误导性 @State）
-2. DictationPrepSheet / FileOpenView 两处 blurScaleSheet：若坚持 6 个全删，这两处连同语音权限流程 / 文件引用打开功能一起去掉，还是改挂 `.sheet` 懒挂载？
-3. 其余 `.sheet` 快开面（context / checkpoint / export / preview / approval）要不要也删？
-4. 6 个快开面删后，聊天页顶栏「＋ …」入口若还有指向它们的项（待合流后真机核对），一并拆。
+| # | 待定事 | 处置 | 标准 / 证据 |
+|---|---|---|---|
+| 1 | `windowTopSafeInset` 恒 62 | **改成 `static let` 具名常量（同名），不改字面量 inline**。ChatView.swift:616 `@State var` → `static let windowTopSafeInset: CGFloat = 62`；读点 :1446 改 `Self.windowTopSafeInset + topBarHeight`。附带修正 §195 旧注：旧注称 ComposerGuideHost 布局拍回写已失实——全仓只 2 处命中（声明＋读点）、无写点、无绑定透传；同页 `topBarHeight` 有 `barHeight: $topBarHeight`（:1330）活回写，本值没有 | 大厂标准：不留假可变状态，不写魔法数字。只读不写的改成真正的具名常量 |
+| 2 | 语音准备页 DictationPrepSheet／文件打开页 FileOpenView 两处 blurScaleSheet | **原样保留，功能和形态都不动**。两处走同一宿主、已被 318 的 860db106 延后挂载覆盖：bool 形态（DictationPrepSheet，ChatView:1245）→ `BlurScaleModalModifier` → overlay 内 `BlurScaleModalHost`；item 形态（FileOpenView，ChatView:1836）→ `BlurScaleItemModifier` → 转 bool 形态 → 同一宿主。宿主 `contentMounted`（Sources/OneDayDesign/BlurScaleModal.swift:92/127/141/148/184）只在打开或退场 0.45s 内挂载内容，关后卸载，常驻成本已治 | 大厂标准：活功能不删，病根在挂载机制而不在功能；挂载机制已治就保留 |
+| 3 | 其余 `.sheet` 快开面（context / checkpoint / export / preview / approval） | **留着，不动**。ChatView:1194（审批）/1209（上下文）/1222（检查点）/1228（导出）/1237（交互预览）五处全是原生 `.sheet` 懒挂载（带 `SheetCoordinator.shared.dismiss` 的 onDismiss），无常驻成本；斜杠可见、按需显示，是活的可见功能 | 大厂标准：不删活的可见功能，只删死的、藏的、重复的 |
+| 4 | 顶栏「＋ …」 | **不动代码**。等 318 包先生真机核对后再拆残留项——真机验证项，不是代码决策 | — |
 
 ## 保留的功能（删后仍在）
 

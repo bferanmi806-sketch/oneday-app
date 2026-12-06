@@ -608,14 +608,12 @@ struct ChatView: View {
     /// ceive 自行解析通知：屏幕坐标原值与快照窗口
     /// 坐标不重合、锚恒偏——解析自此不归本页
     @State var kbFrameUpdate: KeyboardFrameUpdate?
-    /// §195：窗口顶安全区实测（ComposerGuideHost 在
-    /// 布局拍回写；种子 62＝本机型不变量、首个布局
-    /// 拍即被实测覆盖，与 composerBottomSpace 的
-    /// 168 种子同纪律）——消息列表顶 contentMar-
-    /// gins 的唯一顶距来源（＋顶簇实高）。顶簇落位
-    /// 本身不读本值（由 TopBarGuideHost 在 UIKit
-    /// 侧直读窗口），本值只管列表留位记账
-    @State var windowTopSafeInset: CGFloat = 62
+    /// §195：窗口顶安全区回落值（62pt，本机型不变量）——只在首拍前
+    /// 顶簇底缘未量得时用（nativeFedTopInset 回落口径：本值＋顶簇实高）。
+    /// 本值全仓只读、从无回写：§195 旧注称 ComposerGuideHost 布局拍回写
+    /// 已失实（全仓无写点、无绑定透传；同页 topBarHeight 有 TopBarGuideHost
+    /// 活回写，本值没有）。将来要接实测时改回 @State＋接回写，勿改字面量。
+    static let windowTopSafeInset: CGFloat = 62
     /// §195：顶簇实高（TopBarGuideHost 回写；种子
     /// 60＝顶栏单行高、进展胶囊出现/消失随实测跟进）
     @State var topBarHeight: CGFloat = 60
@@ -1445,7 +1443,7 @@ struct ChatView: View {
     var nativeFedTopInset: CGFloat {
         topClusterBottomInWindow > 0
             ? topClusterBottomInWindow
-            : windowTopSafeInset + topBarHeight
+            : Self.windowTopSafeInset + topBarHeight
     }
 
     /// §251 预热条目组装（§257 起自 .task 链抽为
