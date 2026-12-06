@@ -204,6 +204,9 @@ struct FeedView: View {
     /// 动态页根栈：自 body 抽出——整段单表达式令类型检查器超时
     /// （315 构建实证），拆段各自求解；内容与修饰顺序逐字不变
     private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
+        // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
+        // 类型检查器超时（315 构建实证同类），拆段各自求解。
+        let dripActive = capsuleDripController.isActive
         VStack(alignment: .leading, spacing: 0) {
             if store.loadState != .ready {
                 Text("动态")
@@ -218,7 +221,7 @@ struct FeedView: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 feedTopHeader
-                ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: capsuleDripController.isActive) { store.startPullRefresh(appState: appState) }
+                ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
             }
         }
         .coordinateSpace(name: "feedPage")

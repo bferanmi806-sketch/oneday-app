@@ -74,6 +74,9 @@ struct IdeasView: View {
     @State private var topHeaderBottomY: CGFloat = 0
 
     var body: some View {
+        // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
+        // 类型检查器超时（FeedView 同式），拆段各自求解。
+        let dripActive = capsuleDripController.isActive
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 if store.loadState != .ready {
@@ -118,7 +121,7 @@ struct IdeasView: View {
             .safeAreaBar(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     ideasTopHeader
-                    ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: capsuleDripController.isActive) { store.startPullRefresh(appState: appState) }
+                    ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
                 }
             }
             .coordinateSpace(name: "ideasPage")
