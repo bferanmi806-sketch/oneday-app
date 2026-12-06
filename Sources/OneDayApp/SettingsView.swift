@@ -139,6 +139,16 @@ struct SettingsView: View {
                 settingsDestination(route)
                     .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
             }
+            // 318 横扫：栈级防重——path 里连续重复值会顶坏
+            // boundPathChange（服务器双击即此病）。pushSettingsRoute
+            //（317）已拦 Button 行；本处兜底 NavigationLink 与整段
+            // 替换漏网的重复。合法往返不连续，不受影响；去重在同
+            // 一更新周期内完成，onChange 再触发时条件已不成立。
+            .onChange(of: path) { _, newPath in
+                guard newPath.count >= 2,
+                      newPath[newPath.count - 1] == newPath[newPath.count - 2] else { return }
+                path.removeLast()
+            }
             // §496：断开行已迁当前服务器页，本确认框
             // 只余搜索 activate(.disconnect) 路径在用
             .confirmAlert(
