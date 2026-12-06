@@ -1,5 +1,6 @@
 import SwiftUI
 import OneDayCore
+import OneDayDesign
 
 /// 扁平类型图标（§452.4）：程序绘制、零图片资源——
 /// 生成法学 Telegram-iOS（ChatMessageInteractive-
