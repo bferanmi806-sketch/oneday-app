@@ -1,6 +1,6 @@
 {
   "version": "2.1",
-  "description": "3 个开箱即用的纯中文原生分身预设（对应 OneDay「分身」页与 delegate_task 多体协作）。",
+  "description": "3 个开箱即用的纯中文原生分身预设（对应 Hodie「分身」页与 delegate_task 多体协作）。",
   "profiles": [
     {
       "id": "deep-researcher-cn",
