@@ -75,7 +75,7 @@ struct IdeasView: View {
 
     /// 点子加载态内容（自 body 抽出——整段单表达式令
     /// 类型检查器超时，拆段各自求解）。
-    private func ideasLoadStateContent() -> some View {
+    @ViewBuilder private func ideasLoadStateContent() -> some View {
         switch store.loadState {
         case .loading:
             ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
@@ -112,7 +112,7 @@ struct IdeasView: View {
     private func ideasTopBar(dripActive: Bool) -> some View {
         VStack(spacing: 0) {
             ideasTopHeader
-            ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
+            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: dripActive)
         }
     }
 

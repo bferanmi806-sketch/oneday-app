@@ -250,7 +250,7 @@ struct FeedView: View {
     private func feedTopBar(dripActive: Bool) -> some View {
         VStack(spacing: 0) {
             feedTopHeader
-            ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
+            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: dripActive)
         }
     }
 
