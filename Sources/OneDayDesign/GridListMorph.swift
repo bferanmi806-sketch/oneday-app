@@ -48,7 +48,7 @@ public struct GridListMorphSlot<ItemID: Hashable>: Hashable {
 // MARK: - ArcFlight（参考逐字保留：sin(πp) 峰值的侧摆/抬升/倾斜/胀大）
 
 /// 把直线 MGE 路径弯成弧：侧摆、抬升、倾斜、胀大都在飞行中段达峰、两端归零。
-@MainActor public struct GridListMorphArcFlight: ViewModifier, Animatable {
+@MainActor public struct GridListMorphArcFlight: ViewModifier {
     public var progress: CGFloat
     public let side: CGFloat
     public let lift: CGFloat
@@ -77,10 +77,14 @@ public struct GridListMorphSlot<ItemID: Hashable>: Hashable {
     }
 }
 
+// Animatable 遵从须与 ViewModifier 同隔离（@MainActor），否则
+// [#ConformanceIsolation]；witness animatableData 在类型本体，行为不变。
+extension GridListMorphArcFlight: @MainActor Animatable {}
+
 // MARK: - TypeMorph（参考逐字保留：字号/字距插值＋中段呼吸淡化模糊）
 
 /// 字号与字距连续插值，中段一次呼吸（淡化＋模糊），字形重排不跳变。
-@MainActor public struct GridListMorphTypeMorph: ViewModifier, Animatable {
+@MainActor public struct GridListMorphTypeMorph: ViewModifier {
     public var progress: CGFloat
     public let from: CGFloat
     public let to: CGFloat
@@ -113,6 +117,10 @@ public struct GridListMorphSlot<ItemID: Hashable>: Hashable {
             .blur(radius: 1.6 * breath)
     }
 }
+
+// Animatable 遵从须与 ViewModifier 同隔离（@MainActor），否则
+// [#ConformanceIsolation]；witness animatableData 在类型本体，行为不变。
+extension GridListMorphTypeMorph: @MainActor Animatable {}
 
 // MARK: - Mode switch（参考 ModeSwitch 几何逐值保留：段 38×28，拇指滑动，左右滑 ±8 切模式）
 
