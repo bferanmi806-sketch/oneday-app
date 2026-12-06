@@ -37,15 +37,15 @@ public extension View {
     func odGroup() -> some View {
         self
             .background(
-                GhostGlyph.Color.surface,
+                IvoryTideColors.paper,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
             )
-            // Ghost Glyph 数据卡柔影：#1F3A6E 7%、半径 18、纵向 8（DESIGN.md §4）
+            // Ivory Tide 卡柔影：黑 7%、半径 18、纵向 8
             .shadow(
-                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
-                    .opacity(GhostGlyph.Shadow.cardOpacity),
-                radius: GhostGlyph.Shadow.cardRadius,
-                y: GhostGlyph.Shadow.cardY
+                color: Color.black.opacity(0.07)
+                    .opacity(0.07),
+                radius: 18,
+                y: 8
             )
             // 0.41.0（收口批 C3）：0.5pt 发丝描边整段退
             // 役——定版 §3.4 原文即「surface 底、零描边
@@ -70,14 +70,14 @@ public extension View {
     func odSettingsGroup() -> some View {
         self
             .background(
-                GhostGlyph.Color.surface,
+                IvoryTideColors.paper,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner)
             )
             .shadow(
-                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
-                    .opacity(GhostGlyph.Shadow.cardOpacity),
-                radius: GhostGlyph.Shadow.cardRadius,
-                y: GhostGlyph.Shadow.cardY
+                color: Color.black.opacity(0.07)
+                    .opacity(0.07),
+                radius: 18,
+                y: 8
             )
             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner))
     }
@@ -442,24 +442,23 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(GhostGlyph.Font.button)
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.primaryButtonHeight)
                 .background(
-                    // Ghost Glyph 主操作：蓝色渐变胶囊＋蓝色光晕＋顶部高光
-                    // （DESIGN.md §4「Glow capsule」），每屏至多一个
+                    // Ivory Tide 2026-12-06：主操作改强调蓝实色（无渐变胶囊）＋同色光晕
                     isEnabled
-                        ? AnyShapeStyle(GhostGlyph.ctaGradient)
-                        : AnyShapeStyle(GhostGlyph.ctaGradientDisabled),
+                        ? AnyShapeStyle(IvoryTideColors.accent)
+                        : AnyShapeStyle(IvoryTideColors.accent.opacity(0.35)),
                     in: Capsule(style: .continuous)
                 )
                 .shadow(
-                    color: GhostGlyph.Color.signal.opacity(
-                        isEnabled ? GhostGlyph.Shadow.ctaOpacity : 0
+                    color: IvoryTideColors.accent.opacity(
+                        isEnabled ? 0.42 : 0
                     ),
-                    radius: GhostGlyph.Shadow.ctaRadius,
-                    y: GhostGlyph.Shadow.ctaY
+                    radius: 18,
+                    y: 10
                 )
                 .opacity(configuration.isPressed ? 0.85 : 1)
                 // 0.25.0（动效专包）：按压透明原为无动画

@@ -102,6 +102,19 @@ public enum IvoryTideColors {
     /// 胶囊侧钮（浅 #FFFFFF / 暗 #2A2928）。
     public static let capsuleButton = ivoryColor(light: 0xFFFFFF, dark: 0x2A2928)
 
+    // MARK: 强调与状态（六家方案推荐落地值 2026-12-06：DeepSeek 强调蓝）
+    /// 强调蓝（浅 #4176E6 / 暗 #7AAAFF）：链接、强调、系统 tint 的默认落点。
+    /// 注意：消息色 11 预设的 blue #4699FE 另有出处（先生亲令照抄原值），不在此。
+    public static let accent = ivoryColor(light: 0x4176E6, dark: 0x7AAAFF)
+    /// 成功绿（#22C55E，双档同值）。
+    public static let success = ivoryColor(light: 0x22C55E, dark: 0x22C55E)
+    /// 警告橙（#F59E0B，双档同值）。
+    public static let warning = ivoryColor(light: 0xF59E0B, dark: 0xF59E0B)
+    /// 危险红（#EF4444，双档同值）。
+    public static let danger = ivoryColor(light: 0xEF4444, dark: 0xEF4444)
+    /// 天象金（浅暖阳 #FFB800 / 暗亮金 #FFC93C）：DynamicPresenceOrb 装饰色。
+    public static let gold = ivoryColor(light: 0xFFB800, dark: 0xFFC93C)
+
     // MARK: 潮汐三态（只用于潮汐本体与其数据回声，不染文字/字形/按钮）
     /// 聆听 crest 粉蓝 #BFD3EA。
     public static let tideListeningCrest = ivoryTideColor(hex: 0xBFD3EA)
@@ -121,6 +134,7 @@ public enum IvoryTideColors {
     public static let uiReply: UIColor = ivoryDynamicPlatformColor(light: 0x6B675F, dark: 0xB4AEA3)
     public static let uiSecondary: UIColor = ivoryDynamicPlatformColor(light: 0x8A867E, dark: 0x8F8A81)
     public static let uiTertiary: UIColor = ivoryDynamicPlatformColor(light: 0xB3AEA5, dark: 0x5F5B55)
+    public static let uiAccent: UIColor = ivoryDynamicPlatformColor(light: 0x4176E6, dark: 0x7AAAFF)
 }
 
 // MARK: - 潮汐态

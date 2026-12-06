@@ -1155,6 +1155,9 @@ public enum Palette {
     /// systemRed #FF453A——旧派生 #D08B87 是「提亮＋
     /// 褪色」的洗旧砖粉、色相身份变弱，新档走苹果
     /// 「提亮且保饱和」路线（对卡面实算 4.99:1）
+    /// 强调蓝（Ivory Tide 2026-12-06 配色统一）：#4176E6／暗 #7AAAFF。
+    /// 系统 tint、链接强调的默认落点；消息色预设 blue #4699FE 不走此令牌。
+    public static let accent = IvoryTideColors.accent
     public static let success = Color(UIColor.systemGreen)
     public static let warning = Color(UIColor.systemOrange)
     /// 状态文字绿（2026-11-15，第 85 条对比度收口）：
@@ -1704,4 +1707,52 @@ public struct ChatBackgroundSurface: View {
             context.stroke(path, with: ink, lineWidth: 0.75)
         }
     }
+}
+
+// MARK: - 品牌/渠道色表（2026-12-06 配色统一：SkillsViews 图标 tint 对＋渠道 fallback 色收进一张表）
+
+/// 浅/暗双值动态色（与 IvoryTideTokens.ivoryColor 同构；Palette.swift 内自有实现）。
+private func brandColor(light: UInt32, dark: UInt32) -> Color {
+    #if os(macOS)
+    return Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(red: CGFloat((dark >> 16) & 0xFF) / 255, green: CGFloat((dark >> 8) & 0xFF) / 255, blue: CGFloat(dark & 0xFF) / 255, alpha: 1)
+            : NSColor(red: CGFloat((light >> 16) & 0xFF) / 255, green: CGFloat((light >> 8) & 0xFF) / 255, blue: CGFloat(light & 0xFF) / 255, alpha: 1)
+    })
+    #else
+    return Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: CGFloat((dark >> 16) & 0xFF) / 255, green: CGFloat((dark >> 8) & 0xFF) / 255, blue: CGFloat(dark & 0xFF) / 255, alpha: 1)
+            : UIColor(red: CGFloat((light >> 16) & 0xFF) / 255, green: CGFloat((light >> 8) & 0xFF) / 255, blue: CGFloat(light & 0xFF) / 255, alpha: 1)
+    })
+    #endif
+}
+
+/// 每项一对浅/暗值；渠道品牌色只消费本表，不许在视图里写字面量。
+public enum BrandTint {
+    public static let blue = (light: UInt32(0x38A3FF), dark: UInt32(0x007AFF))
+    public static let purple = (light: UInt32(0x7C5CFF), dark: UInt32(0x5856D6))
+    public static let green = (light: UInt32(0x34C759), dark: UInt32(0x1F9D55))
+    public static let amber = (light: UInt32(0xFF9F0A), dark: UInt32(0xFF6B00))
+
+    /// 给定一对值，按当前外观取色。
+    public static func color(_ pair: (light: UInt32, dark: UInt32)) -> Color {
+        brandColor(light: pair.light, dark: pair.dark)
+    }
+}
+
+/// 技能徽标渐变：每项一对上/下色（渐变方向，不是浅/暗档）；字面量只出现在这张表里。
+public enum BadgeGradient {
+    public static let red = (top: Color(hex: 0xFF5E57), bottom: Color(hex: 0xE53935))
+    public static let orange = (top: Color(hex: 0xFF7A45), bottom: Color(hex: 0xE84118))
+    public static let blue = (top: Color(hex: 0x38A3FF), bottom: Color(hex: 0x007AFF))
+    public static let sky = (top: Color(hex: 0x38B6FF), bottom: Color(hex: 0x007AFF))
+    public static let purple = (top: Color(hex: 0x7C5CFF), bottom: Color(hex: 0x5856D6))
+    public static let green = (top: Color(hex: 0x34C759), bottom: Color(hex: 0x1F9D55))
+    public static let inkPair = (top: Color(hex: 0x2F3640), bottom: Color(hex: 0x1C1C1E))
+    public static let pink = (top: Color(hex: 0xFF5E7E), bottom: Color(hex: 0xFA243C))
+    public static let amber = (top: Color(hex: 0xFF9F0A), bottom: Color(hex: 0xFF6B00))
+    public static let violet = (top: Color(hex: 0x9B59B6), bottom: Color(hex: 0x6C3483))
+    public static let rose = (top: Color(hex: 0xFF6B81), bottom: Color(hex: 0xE84393))
+    public static let cyan = (top: Color(hex: 0x5AC8FA), bottom: Color(hex: 0x007AFF))
 }

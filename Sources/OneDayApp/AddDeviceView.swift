@@ -28,7 +28,7 @@ struct AddDeviceView: View {
         List {
             SettingsHeroCard(
                 symbol: "qrcode",
-                tint: Color(hex: 0x007AFF),
+                tint: Palette.accent,
                 title: "添加设备",
                 subtitle: "新设备扫码即可连接。",
                 statusText: phaseStatusText,

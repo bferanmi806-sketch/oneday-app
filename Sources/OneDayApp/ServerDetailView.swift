@@ -65,7 +65,7 @@ struct ServerDetailView: View {
         List {
             SettingsHeroCard(
                 symbol: "server.rack",
-                tint: Color(hex: 0x3A3A3C),
+                tint: Palette.inkSecondary,
                 title: "服务器",
                 subtitle: appState.gatewayAuthIssueMessage
                     ?? (appState.config?.baseString ?? "尚未配置"),

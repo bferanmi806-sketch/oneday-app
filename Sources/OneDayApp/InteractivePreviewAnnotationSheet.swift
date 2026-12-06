@@ -47,7 +47,8 @@ struct InteractivePreviewAnnotationSheet: View {
             urlString: nil,
             htmlContent: """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:#1c1c1e;background:#f8f9fa}
+            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:#1F1E1B;background:#FAF8F3}
+            @media (prefers-color-scheme: dark){body{color:#F2EEE6;background:#17161A}.card{background:#2C2A27}h2{color:#F2EEE6}p{color:#B4AEA3}}
             .card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
             h2{margin-top:0}p{color:#636366;line-height:1.6}</style></head>
             <body><div class="card"><h2>OneDay 交互预览与批注</h2>

@@ -34,7 +34,7 @@ struct ToolsetsSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "wrench.and.screwdriver.fill",
-                tint: Color(hex: 0x007AFF),
+                tint: Palette.accent,
                 title: L10n.string("工具集"),
                 subtitle: L10n.string("工具开关和执行环境。"),
                 statusText: store.list.map { L10n.format("已开 %@/%@", enabledToolsetCount, $0.data.count) },

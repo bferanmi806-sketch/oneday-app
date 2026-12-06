@@ -26,7 +26,7 @@ struct LogsView: View {
         List {
             SettingsHeroCard(
                 symbol: "doc.text.fill",
-                tint: Color(hex: 0x636366),
+                tint: Palette.inkSecondary,
                 title: "日志",
                 subtitle: "服务端运行日志。",
                 statusText: lines.isEmpty ? nil : "共 \(lines.count) 条",

@@ -50,7 +50,7 @@ struct DelegationRoutingView: View {
         List {
             SettingsHeroCard(
                 symbol: "arrow.triangle.branch",
-                tint: Color(hex: 0x007AFF),
+                tint: Palette.accent,
                 title: "委派路由",
                 subtitle: "子任务怎么分流。",
                 statusText: store.routing.flatMap { $0.configured.isEmpty ? nil : $0.configured },

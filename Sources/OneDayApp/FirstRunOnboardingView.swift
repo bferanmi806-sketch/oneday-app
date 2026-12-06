@@ -41,9 +41,9 @@ struct FirstRunOnboardingView: View {
     @State private var isPreparingFirstWow = false
     @State private var preparingHintText = "正在为你整理今天的安排…"
 
-    /// Ghost Glyph 信号蓝（令牌 GhostGlyph.Color.signal，见 DESIGN.md）
-    private static let brandAccent = GhostGlyph.Color.signal
-    private static let emeraldAccent = Color(hex: 0x10B981)
+    /// 品牌强调色（Ivory Tide 2026-12-06 配色统一：强调蓝 #4176E6／暗 #7AAAFF）
+    private static let brandAccent = IvoryTideColors.accent
+    private static let emeraldAccent = Palette.success // Ivory Tide 2026-12-06：成功绿收进语义色（原 #10B981）
 
     private var agentName: String {
         let name = appState.agentDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -290,7 +290,7 @@ struct FirstRunOnboardingView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                                (showingGrantedCelebration ? Palette.success : Self.brandAccent)
                                     .opacity(colorScheme == .dark ? 0.24 : 0.18),
                                 Color.clear,
                             ],
@@ -316,7 +316,7 @@ struct FirstRunOnboardingView: View {
                         )
                         .frame(width: 78, height: 78)
                         .shadow(
-                            color: (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                            color: (showingGrantedCelebration ? Palette.success : Self.brandAccent)
                                 .opacity(colorScheme == .dark ? 0.18 : 0.14),
                             radius: 16,
                             y: 6
@@ -324,7 +324,7 @@ struct FirstRunOnboardingView: View {
                         .overlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(
-                                    (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                                    (showingGrantedCelebration ? Palette.success : Self.brandAccent)
                                         .opacity(0.22),
                                     lineWidth: 1
                                 )
@@ -420,7 +420,7 @@ struct FirstRunOnboardingView: View {
             .foregroundStyle(Self.emeraldAccent)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Color(hex: 0x34C759).opacity(0.14), in: Capsule())
+            .background(Palette.success.opacity(0.14), in: Capsule())
             .transition(.scale.combined(with: .opacity))
         } else if state == .denied || state == .restricted {
             Text("系统未开启")
@@ -441,7 +441,7 @@ struct FirstRunOnboardingView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                                (modelVerifiedOK ? Palette.success : Self.brandAccent)
                                     .opacity(colorScheme == .dark ? 0.24 : 0.18),
                                 Color.clear,
                             ],
@@ -465,7 +465,7 @@ struct FirstRunOnboardingView: View {
                         .fill(Palette.surface.opacity(colorScheme == .dark ? 0.85 : 0.96))
                         .frame(width: 78, height: 78)
                         .shadow(
-                            color: (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                            color: (modelVerifiedOK ? Palette.success : Self.brandAccent)
                                 .opacity(colorScheme == .dark ? 0.18 : 0.14),
                             radius: 16,
                             y: 6
@@ -473,7 +473,7 @@ struct FirstRunOnboardingView: View {
                         .overlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(
-                                    (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                                    (modelVerifiedOK ? Palette.success : Self.brandAccent)
                                         .opacity(0.22),
                                     lineWidth: 1
                                 )

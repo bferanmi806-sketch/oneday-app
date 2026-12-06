@@ -1038,7 +1038,7 @@ private struct SkillInstallConsentSheet: View {
                         .frame(height: 52)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)],
+                                colors: [BadgeGradient.blue.top, BadgeGradient.blue.bottom],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             ),
@@ -1110,45 +1110,45 @@ struct SkillCategoryBadge: View {
     private static func symbolAndColors(for name: String) -> (symbol: String, top: Color, bottom: Color) {
         let key = name.lowercased()
         if key.contains("pdf") {
-            return ("doc.richtext.fill", Color(hex: 0xFF5E57), Color(hex: 0xE53935))
+            return ("doc.richtext.fill", BadgeGradient.red.top, BadgeGradient.red.bottom)
         }
         if key.contains("pptx") || key.contains("slide") {
-            return ("rectangle.on.rectangle.angled", Color(hex: 0xFF7A45), Color(hex: 0xE84118))
+            return ("rectangle.on.rectangle.angled", BadgeGradient.orange.top, BadgeGradient.orange.bottom)
         }
         if key.contains("docx") || key.contains("doc") || key.contains("prd") {
-            return ("doc.text.fill", Color(hex: 0x38A3FF), Color(hex: 0x007AFF))
+            return ("doc.text.fill", BadgeGradient.blue.top, BadgeGradient.blue.bottom)
         }
         if key.contains("browser") || key.contains("web") || key.contains("monitor") {
-            return ("safari.fill", Color(hex: 0x38B6FF), Color(hex: 0x007AFF))
+            return ("safari.fill", BadgeGradient.sky.top, BadgeGradient.sky.bottom)
         }
         if key.contains("research") || key.contains("paper") || key.contains("find") {
-            return ("sparkles", Color(hex: 0x7C5CFF), Color(hex: 0x5856D6))
+            return ("sparkles", BadgeGradient.purple.top, BadgeGradient.purple.bottom)
         }
         if key.contains("meeting") || key.contains("briefing") {
-            return ("text.badge.checkmark", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
+            return ("text.badge.checkmark", BadgeGradient.green.top, BadgeGradient.green.bottom)
         }
         if key.contains("code") || key.contains("debug") || key.contains("api") || key.contains("sql") || key.contains("dev") {
-            return ("chevron.left.forwardslash.chevron.right", Color(hex: 0x2F3640), Color(hex: 0x1C1C1E))
+            return ("chevron.left.forwardslash.chevron.right", BadgeGradient.inkPair.top, BadgeGradient.inkPair.bottom)
         }
         if key.contains("frontend") || key.contains("brand") || key.contains("design") {
-            return ("paintbrush.pointed.fill", Color(hex: 0xFF5E7E), Color(hex: 0xFA243C))
+            return ("paintbrush.pointed.fill", BadgeGradient.pink.top, BadgeGradient.pink.bottom)
         }
         if key.contains("git") {
-            return ("arrow.triangle.branch", Color(hex: 0xFF7A45), Color(hex: 0xE84118))
+            return ("arrow.triangle.branch", BadgeGradient.orange.top, BadgeGradient.orange.bottom)
         }
         if key.contains("data") || key.contains("sheet") || key.contains("excel") || key.contains("finance") {
-            return ("chart.bar.xaxis", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
+            return ("chart.bar.xaxis", BadgeGradient.green.top, BadgeGradient.green.bottom)
         }
         if key.contains("calendar") || key.contains("plan") || key.contains("travel") {
-            return ("calendar", Color(hex: 0xFF9F0A), Color(hex: 0xFF6B00))
+            return ("calendar", BadgeGradient.amber.top, BadgeGradient.amber.bottom)
         }
         if key.contains("obsidian") || key.contains("note") || key.contains("knowledge") {
-            return ("book.closed.fill", Color(hex: 0x9B59B6), Color(hex: 0x6C3483))
+            return ("book.closed.fill", BadgeGradient.violet.top, BadgeGradient.violet.bottom)
         }
         if key.contains("social") || key.contains("content") || key.contains("writer") {
-            return ("text.quote", Color(hex: 0xFF6B81), Color(hex: 0xE84393))
+            return ("text.quote", BadgeGradient.rose.top, BadgeGradient.rose.bottom)
         }
-        return ("puzzlepiece.extension.fill", Color(hex: 0x5AC8FA), Color(hex: 0x007AFF))
+        return ("puzzlepiece.extension.fill", BadgeGradient.cyan.top, BadgeGradient.cyan.bottom)
     }
 
     var body: some View {

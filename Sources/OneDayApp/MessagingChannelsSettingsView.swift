@@ -299,11 +299,11 @@ struct MessagingChannelsSettingsView: View {
 
     static func fallbackTint(for id: String) -> Color {
         switch id.lowercased() {
-        case "email", "mail": return Color(hex: 0x007AFF)
-        case "sms", "line", "wecom", "weixin": return Color(hex: 0x34C759)
-        case "matrix", "signal": return Color(hex: 0x5856D6)
-        case "mattermost", "teams": return Color(hex: 0xFF9500)
-        default: return Color(hex: 0x0A84FF)
+        case "email", "mail": return BrandTint.color(BrandTint.blue)
+        case "sms", "line", "wecom", "weixin": return BrandTint.color(BrandTint.green)
+        case "matrix", "signal": return BrandTint.color(BrandTint.purple)
+        case "mattermost", "teams": return BrandTint.color(BrandTint.amber)
+        default: return BrandTint.color(BrandTint.blue)
         }
     }
 }

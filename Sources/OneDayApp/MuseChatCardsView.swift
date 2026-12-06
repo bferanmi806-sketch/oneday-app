@@ -995,13 +995,13 @@ struct ChatHTMLCardView: View {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src data:;">
         <style>
           :root {
-            --od-bg: #FFFFFF; --od-ink: #111111;
-            --od-secondary: #6B7280; --od-accent: #2563EB;
+            --od-bg: #FAF8F3; --od-ink: #1F1E1B;
+            --od-secondary: #6B675F; --od-accent: #4176E6;
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --od-bg: #1C1C1E; --od-ink: #F5F5F7;
-              --od-secondary: #A1A1AA; --od-accent: #60A5FA;
+              --od-bg: #17161A; --od-ink: #F2EEE6;
+              --od-secondary: #B4AEA3; --od-accent: #7AAAFF;
             }
           }
           html, body {
