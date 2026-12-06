@@ -249,7 +249,7 @@ final class InkDropThemeFlipController {
         guard pour == nil, coveringImage == nil, flipTask == nil else { return }
         Haptics.selection()
         // H4 减弱分支：减弱动效开启时不走 2.28s 墨滴脚本，直接切换。
-        if UIAccessibility.isReduceMotion {
+        if UIAccessibility.isReduceMotionEnabled {
             commitDirect()
             return
         }

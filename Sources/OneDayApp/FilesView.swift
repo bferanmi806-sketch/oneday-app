@@ -316,41 +316,36 @@ struct FileUploadPickerModifier: ViewModifier {
                     onCancel: { isPresented = false }
                 )
             }
-            .blurScaleAlert(
-                isPresented: Binding(
-                    get: { pendingOverwrite != nil },
-                    set: { if !$0 { pendingOverwrite = nil } }
-                ),
-                title: "已存在同名文件「\(pendingOverwrite?.name ?? "")」，覆盖它？",
-                message: "覆盖后原文件无法恢复。",
-                actions: [
-                    BlurScaleAlertAction(title: "取消", role: .cancel) {
+            .alert("已存在同名文件「\(pendingOverwrite?.name ?? "")」，覆盖它？", isPresented: Binding(
+                get: { pendingOverwrite != nil },
+                set: { if !$0 { pendingOverwrite = nil } }
+            )) {
+                Button("取消", role: .cancel) {
+                    pendingOverwrite = nil
+                    onFinished("已取消上传。", false)
+                }
+                Button("覆盖上传") {
+                    if let pending = pendingOverwrite {
                         pendingOverwrite = nil
-                        onFinished("已取消上传。", false)
-
-                    },
-                    BlurScaleAlertAction(title: "覆盖上传", role: .normal) {
-                        if let pending = pendingOverwrite {
-                            pendingOverwrite = nil
-                            Task {
-                                let outcome = await FileUploadPerformer
-                                    .upload(
-                                        appState: appState,
-                                        name: pending.name,
-                                        data: pending.data,
-                                        targetDirectory: targetDirectory
-                                    )
-                                if case .finished(
-                                    let message, let confirmed
-                                ) = outcome {
-                                    onFinished(message, confirmed)
-                                }
+                        Task {
+                            let outcome = await FileUploadPerformer
+                                .upload(
+                                    appState: appState,
+                                    name: pending.name,
+                                    data: pending.data,
+                                    targetDirectory: targetDirectory
+                                )
+                            if case .finished(
+                                let message, let confirmed
+                            ) = outcome {
+                                onFinished(message, confirmed)
                             }
                         }
-
-                    },
-                ]
-            )
+                    }
+                }
+            } message: {
+                Text("覆盖后原文件无法恢复。")
+            }
     }
 
     private func handlePicked(_ urls: [URL]) async {
@@ -524,41 +519,36 @@ struct FilesBrowserView: View {
             photosPickerItem = nil
             Task { await handlePhotoPick(item) }
         }
-        .blurScaleAlert(
-            isPresented: Binding(
-                get: { pendingPhotoUpload != nil },
-                set: { if !$0 { pendingPhotoUpload = nil } }
-            ),
-            title: "已存在同名文件「\(pendingPhotoUpload?.name ?? "")」，覆盖它？",
-            message: "覆盖后原文件无法恢复。",
-            actions: [
-                BlurScaleAlertAction(title: "取消", role: .cancel) {
+        .alert("已存在同名文件「\(pendingPhotoUpload?.name ?? "")」，覆盖它？", isPresented: Binding(
+            get: { pendingPhotoUpload != nil },
+            set: { if !$0 { pendingPhotoUpload = nil } }
+        )) {
+            Button("取消", role: .cancel) {
+                pendingPhotoUpload = nil
+                notice = "已取消上传。"
+            }
+            Button("覆盖上传") {
+                if let pending = pendingPhotoUpload,
+                   let directory = listing?.path {
                     pendingPhotoUpload = nil
-                    notice = "已取消上传。"
-
-                },
-                BlurScaleAlertAction(title: "覆盖上传", role: .normal) {
-                    if let pending = pendingPhotoUpload,
-                       let directory = listing?.path {
-                        pendingPhotoUpload = nil
-                        Task {
-                            let outcome = await FileUploadPerformer
-                                .upload(
-                                    appState: appState,
-                                    name: pending.name,
-                                    data: pending.data,
-                                    targetDirectory: directory
-                                )
-                            if case .finished(let message, _) = outcome {
-                                notice = message
-                            }
-                            await load()
+                    Task {
+                        let outcome = await FileUploadPerformer
+                            .upload(
+                                appState: appState,
+                                name: pending.name,
+                                data: pending.data,
+                                targetDirectory: directory
+                            )
+                        if case .finished(let message, _) = outcome {
+                            notice = message
                         }
+                        await load()
                     }
-
-                },
-            ]
-        )
+                }
+            }
+        } message: {
+            Text("覆盖后原文件无法恢复。")
+        }
         .task(id: currentPath) { await load() }
         // 行目的地（0.36.4 补注册）：此前全仓无 Work-
         // spaceFileEntry 目的地注册、行点按无落点；
@@ -598,19 +588,13 @@ struct FilesBrowserView: View {
                 )
             }
         }
-        .blurScaleTextFieldAlert(
-            isPresented: $mkdirPresented,
-            title: "新建文件夹",
-            placeholder: "文件夹名",
-            text: $newFolderName,
-            cancelTitle: "取消",
-            confirmTitle: "新建",
-            onConfirm: {
+        .alert("新建文件夹", isPresented: $mkdirPresented) {
+            TextField("文件夹名", text: $newFolderName)
+            Button("取消", role: .cancel) {}
+            Button("新建") {
                 Task { await createFolder() }
-
-            },
-            onCancel: {}
-        )
+            }
+        }
             .confirmAlert(
             isPresented: Binding(
                 get: { pendingDelete != nil },

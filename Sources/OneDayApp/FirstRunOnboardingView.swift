@@ -115,7 +115,7 @@ struct FirstRunOnboardingView: View {
                 }
             }
         }
-        .background { GhostMistCanvas() }
+        .background { IvoryMistCanvas() }
         .pageSelectionMotion(machine.currentIndex)
         .pageSelectionMotion(isPreparingFirstWow)
         .onAppear {
@@ -660,7 +660,7 @@ struct FirstRunOnboardingView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .disabled(isRequestingPermission)
-                .buttonStyle(.ghostCTA)
+                .buttonStyle(.odPrimary)
 
                 if !state.isUsable && state != .denied && state != .restricted {
                     Button {
@@ -698,7 +698,7 @@ struct FirstRunOnboardingView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .disabled(isTestingModel)
-                .buttonStyle(.ghostCTA)
+                .buttonStyle(.odPrimary)
 
                 Button {
                     Haptics.selection()
@@ -911,5 +911,22 @@ struct FirstRunOnboardingView: View {
                 Haptics.error()
             }
         }
+    }
+}
+
+/// 首屏雾面底：GhostMistCanvas 的 Ivory 平替（Ghost 退役后原件已删；
+/// 纸底＋聆听蓝径向雾，与 Ivory Tide 潮汐色同源，形态与原件一致）。
+private struct IvoryMistCanvas: View {
+    var body: some View {
+        ZStack {
+            IvoryTideColors.paper
+            RadialGradient(
+                colors: [IvoryTideColors.tideListeningCrest, IvoryTideColors.tideListeningCrest.opacity(0)],
+                center: UnitPoint(x: 0.5, y: 0.38),
+                startRadius: 0,
+                endRadius: 330
+            )
+        }
+        .ignoresSafeArea()
     }
 }

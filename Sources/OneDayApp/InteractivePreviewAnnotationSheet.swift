@@ -201,17 +201,15 @@ struct InteractivePreviewAnnotationSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .blurScaleTextFieldAlert(
-                isPresented: Binding(
+            .alert("添加画布批注 #\(pins.count + 1)", isPresented: Binding(
                 get: { pendingPinCoord != nil },
                 set: { if !$0 { pendingPinCoord = nil } }
-            ),
-                title: "添加画布批注 #\(pins.count + 1)",
-                placeholder: "描述这里要修改什么（如：按钮间距放大）",
-                text: $pendingNote,
-                cancelTitle: "取消",
-                confirmTitle: "添加",
-                onConfirm: {
+            )) {
+                TextField("描述这里要修改什么（如：按钮间距放大）", text: $pendingNote)
+                Button("取消", role: .cancel) {
+                    pendingPinCoord = nil
+                }
+                Button("添加") {
                     if let coord = pendingPinCoord {
                         let note = pendingNote.trimmingCharacters(in: .whitespacesAndNewlines)
                         pins.append(
@@ -224,12 +222,8 @@ struct InteractivePreviewAnnotationSheet: View {
                         )
                     }
                     pendingPinCoord = nil
-
-                },
-                onCancel: {
-                    pendingPinCoord = nil
                 }
-            )
+            }
         }
     }
 

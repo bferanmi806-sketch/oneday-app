@@ -1541,36 +1541,30 @@ struct QuickDeployView: View {
         // 待确认项：先走系统 .alert 一次问完（全换/全留/逐项决定）；
         // 逐项决定才进 sheet——逐项开关＋新旧差异是长内容，系统 alert 装不下，
         // 按 ConfirmAction 定版的长内容同意例外保留 sheet，并在此注明理由。
-        .blurScaleAlert(
-            isPresented: $showingPendingAlert,
-            title: "有 \(store.pendingChanges.count) 项你改过的内容",
-            message: store.pendingChanges.map(\.label).joined(separator: "、")
-                    + "：这些内容与配置包新版不同，部署没有擅自覆盖。换成新版前会先备份你的旧版，可随时恢复；保留我的则本次不做任何改动。",
-            actions: [
-                BlurScaleAlertAction(title: "全部换成新版", role: .normal) {
-                    let all = Dictionary(
-                        uniqueKeysWithValues: store.pendingChanges.map { ($0.id, true) }
-                    )
-                    Task { await store.applyPendingDecisions(all, appState: appState) }
-
-                },
-                BlurScaleAlertAction(title: "全部保留我的", role: .normal) {
-                    let all = Dictionary(
-                        uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
-                    )
-                    Task { await store.applyPendingDecisions(all, appState: appState) }
-
-                },
-                BlurScaleAlertAction(title: "逐项决定", role: .normal) {
-                    pendingChoices = Dictionary(
-                        uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
-                    )
-                    showingPendingSheet = true
-
-                },
-                BlurScaleAlertAction(title: "稍后再说", role: .cancel) {},
-            ]
-        )
+        .alert("有 \(store.pendingChanges.count) 项你改过的内容", isPresented: $showingPendingAlert) {
+            Button("全部换成新版") {
+                let all = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, true) }
+                )
+                Task { await store.applyPendingDecisions(all, appState: appState) }
+            }
+            Button("全部保留我的") {
+                let all = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
+                )
+                Task { await store.applyPendingDecisions(all, appState: appState) }
+            }
+            Button("逐项决定") {
+                pendingChoices = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
+                )
+                showingPendingSheet = true
+            }
+            Button("稍后再说", role: .cancel) {}
+        } message: {
+            Text(store.pendingChanges.map(\.label).joined(separator: "、")
+                + "：这些内容与配置包新版不同，部署没有擅自覆盖。换成新版前会先备份你的旧版，可随时恢复；保留我的则本次不做任何改动。")
+        }
         .blurScaleSheet(isPresented: $showingPendingSheet) {
             pendingDecisionsSheet
         }

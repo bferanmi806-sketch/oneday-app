@@ -242,19 +242,15 @@ struct FileOpenContent: View {
                 modifiedAt: resolvedModified
             )
         }
-        .blurScaleTextFieldAlert(
-            isPresented: $renamePresented,
-            title: "重命名",
-            message: "只改名字，文件还在原来的文件夹。",
-            placeholder: "文件名",
-            text: $renameDraft,
-            cancelTitle: "取消",
-            confirmTitle: "保存",
-            onConfirm: {
+        .alert("重命名", isPresented: $renamePresented) {
+            TextField("文件名", text: $renameDraft)
+            Button("取消", role: .cancel) {}
+            Button("保存") {
                 requestRename()
-            },
-            onCancel: {}
-        )
+            }
+        } message: {
+            Text("只改名字，文件还在原来的文件夹。")
+        }
         .confirmAlert(
             isPresented: Binding(
                 get: { pendingRenameName != nil },

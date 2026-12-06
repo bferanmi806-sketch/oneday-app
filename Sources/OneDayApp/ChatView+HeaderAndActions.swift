@@ -27,37 +27,28 @@ extension ChatView {
             // 点搜索钮，输入框从图标处长出来；× 只收起（query 保留），
             // 整栏关闭仍走末尾「关闭搜索」钮（closeFind 清空 query）。
             // 命中计数与清除词钮是查找专属件，留在 pill 外、行为不动。
-            ExpandingSearchPill(
-                query: $findController.query,
-                placeholder: "在对话中搜索",
-                initiallyExpanded: true,
-                expandAccessibilityLabel: "搜索",
-                collapseAccessibilityLabel: "收起",
-                onSubmit: { performFind() }
-            )
-
-            if !findController.trimmedQuery.isEmpty {
-                Text(
-                    findController.session.matches.isEmpty
-                        ? "无结果"
-                        : "\(findController.session.currentIndex + 1)/\(findController.session.matches.count)"
+            HStack(spacing: OneDayMetrics.spacingS) {
+                ExpandingSearchPill(
+                    query: $findController.query,
+                    placeholder: "在对话中搜索",
+                    initiallyExpanded: true,
+                    expandAccessibilityLabel: "搜索",
+                    collapseAccessibilityLabel: "收起",
+                    onSubmit: { performFind() }
                 )
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
-                .monospacedDigit()
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Palette.fieldFill, in: Capsule())
-            }
 
-            if !findController.query.isEmpty {
-                Button {
-                    findController.query = ""
-                    findController.clearMatches()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Palette.inkMuted)
+                if !findController.trimmedQuery.isEmpty {
+                    Text(
+                        findController.session.matches.isEmpty
+                            ? "无结果"
+                            : "\(findController.session.currentIndex + 1)/\(findController.session.matches.count)"
+                    )
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .monospacedDigit()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Palette.fieldFill, in: Capsule())
                 }
 
                 if !findController.query.isEmpty {

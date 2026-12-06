@@ -129,22 +129,17 @@ struct LocalModelsManagerView: View {
                 }
             }
         }
-        .blurScaleTextFieldAlert(
-            isPresented: $showSideloadAlert,
-            title: "侧载本地 GGUF 模型",
-            message: "登记宿主机磁盘中已有的 GGUF 模型文件。",
-            placeholder: "宿主机 .gguf 文件绝对路径",
-            text: $sideloadPath,
-            cancelTitle: "取消",
-            confirmTitle: "导入",
-            onConfirm: {
+        .alert("侧载本地 GGUF 模型", isPresented: $showSideloadAlert) {
+            TextField("宿主机 .gguf 文件绝对路径", text: $sideloadPath)
+            Button("取消", role: .cancel) {}
+            Button("导入") {
                 let path = sideloadPath.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !path.isEmpty else { return }
                 Task { await sideloadModel(path: path) }
-
-            },
-            onCancel: {}
-        )
+            }
+        } message: {
+            Text("登记宿主机磁盘中已有的 GGUF 模型文件。")
+        }
     }
 
     private var hardwareAndServerSection: some View {
