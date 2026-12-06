@@ -1,5 +1,6 @@
 import OneDayDesign
 import OneDayCore
+import OSLog
 import SwiftUI
 
 /// 设置 sheet 使用原生导航栈和分组列表。首页按智能体、应用偏好、连接与扩展、
@@ -134,6 +135,11 @@ struct SettingsView: View {
             .onChange(of: appState.router.pendingAgentRoute) { _, _ in
                 consumePendingRoutes()
             }
+            .onChange(of: path) { _, new in
+                if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
+                    print("DIAG_PATH count=\(new.count) values=\(new)")
+                }
+            }
             .navigationDestination(for: SettingsRoute.self) { route in
                 settingsDestination(route)
                     .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
@@ -177,6 +183,11 @@ struct SettingsView: View {
         switch route {
         case .serverDetail:
             ServerDetailView()
+                .onAppear {
+                    if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
+                        print("DIAG_DEST serverDetail appeared")
+                    }
+                }
         case .profiles:
             ProfilesView()
         case .models:
@@ -268,6 +279,11 @@ struct SettingsView: View {
             QuickDeployView()
         case .feedback(let initialCategory):
             FeedbackView(initialCategory: initialCategory)
+                .onAppear {
+                    if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
+                        print("DIAG_DEST feedback appeared")
+                    }
+                }
         }
     }
 
@@ -889,6 +905,9 @@ struct SettingsView: View {
     ) -> some View {
         Button {
             Haptics.impact(.soft)
+            if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
+                print("DIAG_TAP append route=\(route) pathBefore=\(path.count)")
+            }
             path.append(route)
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -983,9 +1002,11 @@ struct SettingsView: View {
     /// ——设置内名单页——已随台账 199 删除，详情路由
     /// 直达本体）
     private func consumePendingRoutes() {
+        Logger(subsystem: "probe", category: "diag").info("DIAG_CONSUME pending=\(String(describing: appState.router.pendingSettingsRoute)) agent=\(String(describing: appState.router.pendingAgentRoute)) pathBefore=\(path)")
         if let route = appState.router.pendingSettingsRoute {
             appState.router.pendingSettingsRoute = nil
             path = [route]
+            Logger(subsystem: "probe", category: "diag").info("DIAG_CONSUME set path=\(path)")
             return
         }
         guard let route = appState.router.pendingAgentRoute else { return }

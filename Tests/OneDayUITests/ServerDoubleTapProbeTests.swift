@@ -48,6 +48,19 @@ final class ServerDoubleTapProbeTests: XCTestCase {
             "对照：返回设置根页失败"
         )
 
+        // 平案对照：纯 case 行「档案」(.profiles) 应推入再返回。
+        tapSettingsRow("档案", app: app)
+        XCTAssertTrue(
+            app.navigationBars["档案"].waitForExistence(timeout: 10),
+            "平案对照：点「档案」后未见导航栏"
+        )
+        print("DIAG_CONTROL pushed 档案")
+        app.navigationBars["档案"].buttons.firstMatch.tap()
+        XCTAssertTrue(
+            app.navigationBars["设置"].waitForExistence(timeout: 10),
+            "平案对照：返回设置根页失败"
+        )
+
         // 第一下：服务器行。
         tapSettingsRow("服务器", app: app)
         for i in 0..<10 {
@@ -67,6 +80,32 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         }
         XCTAssertEqual(app.state, .runningForeground, "第二下后应用不在前台（可能已闪退）")
         print("DIAG_DONE bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier })")
+    }
+
+    /// 反馈入口推页：设置 → 帮助 →「提交反馈」(NavigationLink) → 意见反馈页。
+    /// 16:09 真机 .ips 就是反馈流程的崩溃，须定是进页推炸了还是提交后才炸。
+    /// 提交本身不改 path（已静态证实），故本用例只验进页推。
+    func testFeedbackEntryPush() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
+        app.launch()
+        openSettings(app)
+        tapSettingsRow("帮助", app: app)
+        XCTAssertTrue(
+            app.navigationBars["帮助"].waitForExistence(timeout: 10),
+            "反馈入口：点「帮助」后未见导航栏"
+        )
+        tapSettingsRow("提交反馈", app: app)
+        for i in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            print("DIAG_FEEDBACK \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+        }
+        XCTAssertTrue(
+            app.navigationBars["意见反馈"].waitForExistence(timeout: 5),
+            "反馈入口：点「提交反馈」后未见「意见反馈」导航栏"
+        )
+        XCTAssertEqual(app.state, .runningForeground, "反馈进页后应用不在前台")
+        print("DIAG_FEEDBACK pushed 意见反馈")
     }
 
     private func openSettings(_ app: XCUIApplication) {
