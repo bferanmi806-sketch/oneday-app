@@ -3346,15 +3346,17 @@ struct ChatView: View {
                 emptyRevision.addText(item.title)
                 emptyRevision.addText(item.subtitle)
             }
-            rows.append(
-                ChatNativeRow(
-                    key: "empty-suggestions",
-                    entryID: nil,
-                    revision: emptyRevision,
-                    height: composer.emptySuggestionsHeight(suggestions: currentStarters.map { ($0.title, $0.subtitle) }),
-                    makeView: { AnyView(emptyStateSuggestions) }
+            if input.isEmpty {
+                rows.append(
+                    ChatNativeRow(
+                        key: "empty-suggestions",
+                        entryID: nil,
+                        revision: emptyRevision,
+                        height: composer.emptySuggestionsHeight(suggestions: currentStarters.map { ($0.title, $0.subtitle) }),
+                        makeView: { AnyView(emptyStateSuggestions) }
+                    )
                 )
-            )
+            }
             if showsModelSetupCard {
                 rows.append(
                     ChatNativeRow(
@@ -6471,7 +6473,7 @@ struct ChatView: View {
                     switch suggestion.destination {
                     case .chat:
                         input = suggestion.text
-                        send()
+                        composerFocusHandle.focusAtEnd()
                     case .idea(let id):
                         appState.router.ideaOpenRequest = id
                         appState.router.mainTabSwitchRequest = .ideas
@@ -6485,30 +6487,41 @@ struct ChatView: View {
                         appState.router.hubOpenRequested = true
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.string(suggestion.title))
-                            .font(.headline)
-                            .foregroundStyle(DesignTokens.primaryText)
-                            .multilineTextAlignment(.leading)
-                            .a11yLineLimit(1, ax: 2)
-                        if !suggestion.subtitle.isEmpty {
-                            Text(L10n.string(suggestion.subtitle))
-                                .font(.subheadline)
-                                .foregroundStyle(DesignTokens.secondaryText)
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: suggestion.symbol.isEmpty ? "sparkles" : suggestion.symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(DesignTokens.accent)
+                            .frame(width: 22, alignment: .center)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.string(suggestion.title))
+                                .font(.headline)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .multilineTextAlignment(.leading)
-                                .lineLimit(2)
+                                .a11yLineLimit(1, ax: 2)
+                            if !suggestion.subtitle.isEmpty {
+                                Text(L10n.string(suggestion.subtitle))
+                                    .font(.subheadline)
+                                    .foregroundStyle(DesignTokens.secondaryText)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
+                            }
                         }
+                        Spacer(minLength: 0)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(IvoryPressButtonStyle())
                 .contextMenu {
                     Button {
                         input = suggestion.text
-                        composerFocusHandle.focusAtEnd()
+                        send()
                     } label: {
-                        Label("填入输入框编辑", systemImage: "pencil")
+                        Label("直接发送", systemImage: "paperplane")
                     }
                     Button(role: .destructive) {
                         Haptics.light()

@@ -3240,20 +3240,23 @@ struct ChatNativeRowHeightComposer {
         suggestions: [(title: String, subtitle: String)]
     ) -> CGFloat {
         let textWidth = max(120, contentWidth - DesignTokens.pageMargin * 2)
+        // 325 卡片化：卡内横向占位＝左内距 12＋图标 22＋间距 10＋右内距 12
+        let cardTextWidth = max(80, textWidth - 56)
         let titleLimit = sizeCategory.isAccessibilityCategory ? 4 : 2
         var total: CGFloat = 34
-        // 块间 promptGap：卡 n 张＋闲聊行＋换一批＋胶囊
-        total += CGFloat(max(0, suggestions.count + 3 - 1)) * DesignTokens.promptGap
+        // 块间 promptGap：卡 n 张＋闲聊行共 n+1 件，间隙 n 处
+        total += CGFloat(suggestions.count) * DesignTokens.promptGap
         for suggestion in suggestions {
             let titleHeight = weightedHeight(
                 L10n.string(suggestion.title), .title3, .semibold,
-                width: textWidth, lineLimit: titleLimit
+                width: cardTextWidth, lineLimit: titleLimit
             )
-            var card = titleHeight
+            // 卡纵向内距 12×2
+            var card = titleHeight + 24
             if !suggestion.subtitle.isEmpty {
                 card += 4 + plainHeight(
                     L10n.string(suggestion.subtitle), .subheadline,
-                    width: textWidth, lineLimit: 2
+                    width: cardTextWidth, lineLimit: 2
                 )
             }
             total += card
@@ -3263,20 +3266,6 @@ struct ChatNativeRowHeightComposer {
             L10n.string("Or just start talking. I'll keep the thread."),
             .body, width: textWidth
         )
-        // 「换一批」行：15.5pt 一行
-        total += measurePlain(
-            "换一批", font: UIFont.systemFont(ofSize: 15.5),
-            width: textWidth
-        )
-        // 语音胶囊：顶距 18＋文案行＋间距 18＋钮行（66＋双边 5）
-        total += DesignTokens.captionToCapsule
-            + plainHeight(
-                L10n.string("Ready and listening"), .subheadline,
-                width: textWidth
-            )
-            + DesignTokens.captionToCapsule
-            + DesignTokens.capsuleButtonDiameter
-            + DesignTokens.capsuleInset * 2
         return total
     }
 

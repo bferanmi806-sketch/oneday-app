@@ -210,7 +210,7 @@ struct ChatStandardComposerRowView: View {
                 // 蓄力按压（参考 plate.scaleEffect(1 - 0.06 * charge)）
                 .background(
                     ZStack {
-                        DesignTokens.cardSurface
+                        DesignTokens.accent
                             .clipShape(Circle())
                         // 已发送态：参考 plate 的翠绿叠加
                         // （emerald 16% 底 + 55% 描边，easeOut 0.24 换场）
@@ -231,8 +231,9 @@ struct ChatStandardComposerRowView: View {
                 .overlay {
                     if checkingBudget && !isStopDisc {
                         ProgressView().controlSize(.small)
+                            .tint(DesignTokens.onAccent)
                             .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
-                            .background(DesignTokens.cardSurface, in: Circle())
+                            .background(DesignTokens.accent, in: Circle())
                     }
                 }
                 .frame(

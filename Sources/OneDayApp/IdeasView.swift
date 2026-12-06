@@ -146,9 +146,9 @@ struct IdeasView: View {
                 )
             }
             .background {
-                DesignTokens.pageBackground
-                    .ignoresSafeArea()
+                ThemedPageBackground()
             }
+            .themeRefresh()
             // §486.5：页头整簇改页内自持（ContentPage-
             // Header＋大标题，见 ideasPageHead）——本
             // 页此前整簇缺失（状态栏下 87.7pt 空白直

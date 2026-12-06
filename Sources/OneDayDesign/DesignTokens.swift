@@ -1073,3 +1073,50 @@ public enum BadgeGradient {
     public static let rose = (top: Color(hex: 0xFF6B81), bottom: Color(hex: 0xE84393))
     public static let cyan = (top: Color(hex: 0x5AC8FA), bottom: Color(hex: 0x007AFF))
 }
+
+
+/// 主题观察背景（325）：主页面背景统一走本视图——它直接观察
+/// 全部外观键（模式／主题／背景与气泡与字色覆盖），任一键变化
+/// 即按当前令牌重渲，不再逐页漏键（目标／设置不跟主题的病根）。
+public struct ThemedPageBackground: View {
+    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride) private var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride) private var aiTextColorOverrideRaw = -1
+
+    public init() {}
+
+    public var body: some View {
+        DesignTokens.pageBackground
+            .ignoresSafeArea()
+    }
+}
+
+/// 主题刷新修饰符（325）：挂在主页面根上，观察同一组外观键，
+/// 键变即整页重算——页面内部的卡面／行底／字色令牌随之全变，
+/// 与背景视图共用同一组键，不再各页各读各的。
+public struct ThemeRefreshModifier: ViewModifier {
+    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride) private var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride) private var aiTextColorOverrideRaw = -1
+
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+public extension View {
+    /// 换主题整页跟随（325）：主页面根统一挂载。
+    func themeRefresh() -> some View {
+        modifier(ThemeRefreshModifier())
+    }
+}

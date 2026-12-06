@@ -234,9 +234,9 @@ struct FeedView: View {
             )
         }
         .background {
-            DesignTokens.pageBackground
-                .ignoresSafeArea()
+            ThemedPageBackground()
         }
+        .themeRefresh()
         // §486：页头整簇改页内自持（ContentPage-
         // Header＋大标题＋字段槽，见 feedPageHead），
         // 系统导航栏在本页根隐藏——推入的详情页

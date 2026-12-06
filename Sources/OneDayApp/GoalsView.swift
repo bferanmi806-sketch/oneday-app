@@ -150,9 +150,9 @@ struct GoalsView: View {
             .onChange(of: store.activeBoardSlug) { lastCompletedID = nil }
             .onChange(of: appState.accountGeneration) { lastCompletedID = nil }
             .background {
-                DesignTokens.pageBackground
-                    .ignoresSafeArea()
+                ThemedPageBackground()
             }
+            .themeRefresh()
             // §485：自带导航栏隐藏（页头簇自理，资源
             // 库同例）；详情页 push 后目的地各自的栏
             // 由目的地自理（GoalDetailView/Ungrou-
