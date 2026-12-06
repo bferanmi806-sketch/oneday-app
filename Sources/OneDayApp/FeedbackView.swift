@@ -269,11 +269,9 @@ struct FeedbackView: View {
                 }
 
                 if attachedImages.count < maxScreenshots {
-                    PhotosPicker(
-                        selection: $selectedPhotoItems,
-                        maxSelectionCount: maxScreenshots - attachedImages.count,
-                        matching: .images
-                    ) {
+                    // PROBE-BISECT-1: PhotosPicker 摘掉换占位钮——判别推页崩溃是否由它引起。
+                    Button {
+                    } label: {
                         VStack(spacing: 5) {
                             Image(systemName: "photo.badge.plus")
                                 .font(.system(size: 20, weight: .regular))
