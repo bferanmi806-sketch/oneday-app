@@ -1295,7 +1295,7 @@ struct ContentRefreshNotice: View {
                     Text(phase == .reading ? L10n.string("正在读取最新内容…") : L10n.string("正在请求更新…"))
                 case .finished(let count):
                     Image(systemName: "checkmark.circle")
-                    Text(count > 0 ? L10n.format("已更新，新增 %@ 条", count) : L10n.string("已检查，暂无新增内容"))
+                    Text(count > 0 ? L10n.format("已更新，新增 %@ 条", String(count)) : L10n.string("已检查，暂无新增内容"))
                 case .failed(let message):
                     Image(systemName: "exclamationmark.circle")
                     Text(message)

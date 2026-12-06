@@ -725,7 +725,7 @@ struct GovernedModelRows: View {
             Button {
                 expanded.toggle()
             } label: {
-                Label(expanded ? L10n.string("收起模型列表") : L10n.format("显示全部（共 %@ 个）", models.count),
+                Label(expanded ? L10n.string("收起模型列表") : L10n.format("显示全部（共 %@ 个）", String(models.count)),
                       systemImage: expanded ? "chevron.up" : "chevron.down")
             }
             .accessibilityValue(expanded ? L10n.string("已展开") : L10n.string("已折叠"))

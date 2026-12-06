@@ -156,6 +156,13 @@ private struct MultiDetentSheetHost<Content: View>: View {
     @State private var dragStart: CGFloat? = nil
     @State private var keyboardHeight: CGFloat = 0
     @State private var dismissNotified = false
+    /// 320：内容是否挂载。host 是 overlay 常驻，旧形态下
+    /// content() 求值无条件，其中 NavigationStack 会在
+    /// 服务器页推页过渡期被构造，顶坏外层 boundPathChange
+    /// （2026-12-06 真机 crash-1，EXC_BREAKPOINT）。与
+    /// 317/318 修过的 blurScaleSheet 宿主同病同治：只在
+    /// 打开或退场动画期间挂载内容，关后卸载。
+    @State private var contentMounted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -220,8 +227,10 @@ private struct MultiDetentSheetHost<Content: View>: View {
                 // 抽屉本体。
                 VStack(spacing: 0) {
                     grabber(liftProgress: liftProgress, availableHeight: available)
-                    content()
-                        .environment(\.multiDetentSheetHeight, height)
+                    if contentMounted {
+                        content()
+                            .environment(\.multiDetentSheetHeight, height)
+                    }
                 }
                 .frame(width: geo.size.width, height: max(0, height), alignment: .top)
                 .background(sheetShape.fill(Palette.surface))
@@ -237,6 +246,7 @@ private struct MultiDetentSheetHost<Content: View>: View {
             .allowsHitTesting(isPresented)
             .onChange(of: isPresented) { _, newValue in
                 if newValue {
+                    contentMounted = true
                     dismissNotified = false
                     present(availableHeight: available)
                 } else {
@@ -245,6 +255,20 @@ private struct MultiDetentSheetHost<Content: View>: View {
                         grabbing = false
                     }
                     notifyDismissIfNeeded()
+                    // 退场动画（drop 0.44s）跑完再卸载内容，避免
+                    // 抽屉先变空；期间若又被重新打开，不碰挂载态。
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(0.45))
+                        if !isPresented {
+                            contentMounted = false
+                        }
+                    }
+                }
+            }
+            .onAppear {
+                if isPresented {
+                    contentMounted = true
+                    present(availableHeight: available)
                 }
             }
             .onChange(of: keyboardHeight) { _, _ in
