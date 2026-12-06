@@ -3191,6 +3191,14 @@ struct ChatView: View {
                     if foldPlans.suppressedEntryIDs.contains(entry.id) {
                         continue
                     }
+                    // 直播态旁白收进思考折叠（2026-12-06
+                    // 先生亲令）：已封存的半截旁白条目
+                    // 不再单独成行——散文快路径下它们是
+                    // 灰字无泡行（回复灰 #6B675F）；打开
+                    // 段（末条半截）不在此列，照常成行。
+                    if isLiveSealedPartialNarration(entry) {
+                        continue
+                    }
                     rows.append(
                         nativeEntryRow(
                             entry,
@@ -3266,25 +3274,16 @@ struct ChatView: View {
             // 出主流：reasoning/tool 不成行，只喂尾部活
             // 动行文案与落定计数；封段正文已由晋级条目
             // 在到达位定格（对位表 §一）
-            // 2026-12-06：已定格的旁白段（工具前的话）不
-            // 再落盘成条目，直播区按部件序逐段成泡；
-            // 打开段仍是尾部直播泡。落定时整轮由服务
-            // 端 transcript 一次换入
-            var sealedGap = gapBefore
-            if !hasPersistedOpenAssistantPartial() {
-                for part in liveTurnStore.structureParts
-                where part.kind.isText && !part.isOpen
-                    && !part.text.isEmpty {
-                    rows.append(liveSealedTextRow(
-                        part, composer: composer,
-                        gapBefore: sealedGap
-                    ))
-                    sealedGap = nil
-                }
-            }
+            // 2026-12-06 先生亲令：旁白一律进思考折叠，
+            // 没点开不许出来——已定格的旁白段（工具前
+            // 的话）直播区不再单独成泡（定格泡即此漏；
+            // 半截落盘的旁白条目同样不许单独成行，见
+            // isLiveSealedPartialNarration）；只喂尾部
+            // 活动行折叠展开区。打开段仍是尾部直播泡。
+            // 落定时整轮由服务端 transcript 一次换入
             if let liveRow = liveStreamingRow(
                 composer: composer,
-                gapBefore: sealedGap
+                gapBefore: gapBefore
             ) {
                 rows.append(liveRow)
             }
@@ -4619,40 +4618,6 @@ struct ChatView: View {
         )
     }
 
-    /// 直播区定格旁白泡（2026-12-06）：部件 id 即行键（整
-    /// 轮恒定），内容不再变化——量一次、复用到落定
-    func liveSealedTextRow(
-        _ part: TurnPart,
-        composer: ChatNativeRowHeightComposer,
-        gapBefore: CGFloat?
-    ) -> ChatNativeRow {
-        // 定格旁白泡同剥卡片标记（与 noteStreamPublish
-        // 同口径：含 [[card:...]] 的封段在落定换入前
-        // 不许裸奔进气泡）
-        let text = ChatCardCodec.strippingCardMarkers(
-            from: CitationMarker.strip(in: part.text)
-        )
-        var revision = ChatNativeRowRevision()
-        revision.addText(text)
-        revision.addText(nativeRowStyleKey)
-        revision.addCount(gapBefore == nil ? 0 : 1)
-        let height = composer.markdownHeight(text)
-            + OneDayMetrics.bubblePaddingV * 2
-        return ChatNativeRow(
-            key: "live-sealed-\(liveStreamRowKey())-\(part.id)",
-            entryID: nil,
-            revision: revision,
-            height: height,
-            heightIsProvisional: true,
-            gapBefore: gapBefore,
-            makeView: {
-                AnyView(self.assistantBubble {
-                    MarkdownText(text)
-                }.environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
-            }
-        )
-    }
-
     /// 落定整轮过程折叠行（2026-12-05 有序部件重
     /// 构，形态照先生 DeepSeek 定版）：灰字头＋
     /// chevron（收起朝右、展开朝下），点开原地展
@@ -5170,6 +5135,31 @@ struct ChatView: View {
     /// P2-4：早退计数替代数组分配——本函数每拍被
     /// body 求值调用，`filter` 会在万行会话上每拍
     /// 生成一个数组
+    /// 直播态已封存半截旁白条目（2026-12-06 先生亲令：
+    /// 旁白一律进思考折叠）：半截条目中与直播区已封存
+    /// 旁白段逐字对应的助理条目。打开段（末条半截，
+    /// 不在封存段内）、工具卡／文件条目不在此列。
+    /// 断线重挂前直播区已清空的短暂对账窗内封存段
+    /// 尚未回填，本判定暂不生效、灰字行或仍闪现一
+    /// 下，对账／落定后即收进折叠。
+    func isLiveSealedPartialNarration(_ entry: ChatEntry) -> Bool {
+        guard entry.role == "assistant",
+              entry.toolCard == nil,
+              !livePartialEntryIDs.isEmpty,
+              livePartialEntryIDs.contains(entry.id)
+        else { return false }
+        let text = entry.content.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !text.isEmpty else { return false }
+        return liveTurnStore.structureParts.contains {
+            $0.kind == .narration && !$0.isOpen
+                && $0.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ) == text
+        }
+    }
+
     func hasPersistedOpenAssistantPartial() -> Bool {
         guard !livePartialEntryIDs.isEmpty,
               let thread = currentThread
@@ -5354,15 +5344,18 @@ struct ChatView: View {
         let expansionKey = liveToken.map {
             Self.thinkingRowKey(token: $0)
         }
-        // 2026-12-06 大厂口径（DeepSeek 同式）：思考中
-        // 默认展开，实时看思考原文与工具步骤；正文一
-        // 开流默认收起成「已思考（用时 X）」。用户点
-        // 过的以账本为准，不再自动收
+        // 2026-12-06 先生亲令：一切按大厂标准
+        // （ChatGPT／Claude：思考默认收起）——直播
+        // 折叠默认收起，只显一行当前状态；全文只在
+        // 用户点开后可见。用户点过的以账本为准，不
+        // 再自动收。旁白与思考／工具同列折叠展开区，
+        // 故 processAvailable 也含旁白（纯旁白轮次
+        // 亦有折叠可点）。
         let processAvailable = parts.contains {
             $0.kind == .thinking || $0.kind == .tool
+                || $0.kind == .narration
         }
-        let defaultExpanded = processAvailable
-            && !liveTurnStore.hasPublishedText
+        let defaultExpanded = false
         let expanded = expansionKey.flatMap {
             rowStateLedger.expansionOverride(for: $0)
         } ?? defaultExpanded
