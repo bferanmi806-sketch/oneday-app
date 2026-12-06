@@ -336,7 +336,7 @@ extension ChatView {
             context: [parts.outgoing],
             frameStartedAt: nil,
             busyMode: BusyModeStore.entryMode(entry.id)
-                ?? BusyModeStore.selectedMode
+                ?? BusyInputMode.default
         )
     }
 
@@ -355,13 +355,13 @@ extension ChatView {
         }
     }
 
-    /// §451 提交泵（App-1）：逐条按 SubmissionLane
-    /// 车道判定取下一条提交，受理即走（不等落定，
-    /// 消费环另接）；未受理失败堵泵（严格保序，用
-    /// 户 2026-11-24 亲选）——停在失败条上、后续不
-    /// 越过，等其自动重试到点（后续触发重跑本泵）
-    /// 或用户手点重发解堵；离线折回待发巷同停泵
-    /// （网络恢复等触发再跑）
+    /// §451 提交泵（App-1；323 改钉死头跳过）：逐条按
+    /// SubmissionLane 车道判定取下一条提交，受理即走
+    /// （不等落定，消费环另接）；退避中的未受理失败
+    /// 仍等到点（有钟，到点自动续）；钉死类失败头
+    /// （manualOnly，无钟）不再堵泵——刚失败落钉死即续跑
+    /// 车道、跳过它提交后条，该条保留重发/取消；离线
+    /// 折回待发巷同停泵（网络恢复等触发再跑）
     func runSubmitPump(thread: ChatThread) async {
         guard appState.config != nil else { return }
         // 缺钥先换票；仍无钥才退出——禁止「本地时钟永久卡住、服务器零发送」
@@ -459,7 +459,7 @@ extension ChatView {
                 // 醒钟兜底（App 级落定不经本页时）
                 let holdMode = submitJobs[entryID]?.busyMode
                     ?? BusyModeStore.entryMode(entryID)
-                    ?? BusyModeStore.selectedMode
+                    ?? BusyInputMode.default
                 if holdMode == .queue,
                    appState.runLedger.entries(
                        forThreadID: thread.id
@@ -523,15 +523,34 @@ extension ChatView {
                         earliestBackoff, threadID: thread.id
                     )
                     return
-                case .rejected, .prepareFailed,
-                     .rateLimitedParked,
+                case .rejected, .prepareFailed:
+                    // Q-5（323）：刚失败的条目若已钉死
+                    // （manualOnly，无钟），不退出泵——
+                    // 续跑车道判定，跳过钉死头、提交后
+                    // 条；退避中的失败仍按旧口径退出、
+                    // 等唤醒钟到点
+                    let failedRecord = appState.outboxRetry
+                        .record(for: entryID)
+                    let failedPolicy = OutboxAutoRetryPolicy
+                        .decision(
+                            state: entry.sendState,
+                            record: failedRecord, now: Date()
+                        )
+                    if failedPolicy == .manualOnly {
+                        continue
+                    }
+                    armOutboxWake(
+                        earliestBackoff, threadID: thread.id
+                    )
+                    return
+                case .rateLimitedParked,
                      .stopped:
                     armOutboxWake(
                         earliestBackoff, threadID: thread.id
                     )
                     return
                 }
-            case .blocked, .blockedManual, .idle:
+            case .blocked, .idle:
                 armOutboxWake(
                     earliestBackoff, threadID: thread.id
                 )

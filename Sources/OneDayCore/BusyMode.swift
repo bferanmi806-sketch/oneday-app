@@ -12,8 +12,5 @@ public enum BusyInputMode: String, Codable, CaseIterable, Sendable, Equatable {
     case queue
     case interrupt
 
-    /// 输入区模式开关的持久化键（@AppStorage 与
-    /// BusyModeStore 共用一处，不许两处写死）
-    public static let storageKey = "busyInputMode"
     public static let `default`: BusyInputMode = .steer
 }

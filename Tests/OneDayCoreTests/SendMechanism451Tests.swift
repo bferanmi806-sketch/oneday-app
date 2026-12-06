@@ -204,7 +204,7 @@ final class SendMechanism451Tests: XCTestCase {
         XCTAssertTrue(reconcile.missing.isEmpty)
     }
 
-    // MARK: - 提交泵车道（App-1 严格保序）
+    // MARK: - 提交泵车道（App-1；323：钉死头跳过）
 
     private func lane(
         _ id: UUID, ledger: Bool = false,
@@ -245,13 +245,20 @@ final class SendMechanism451Tests: XCTestCase {
         )
     }
 
-    func testLaneManualOnlyBlocks() {
+    func testLaneManualOnlySkipped() {
         let a = UUID(), b = UUID()
+        // 323：钉死类失败头（manualOnly，无钟）不再堵泵——
+        // 跳过甲、后条照常提交；甲保留重发/取消
         XCTAssertEqual(
             SubmissionLane.decision(entries: [
                 lane(a, manual: true), lane(b, awaiting: true)
             ]),
-            .blockedManual(entryID: a)
+            .submit(b)
+        )
+        // 只有钉死头、无可提交条时：空转
+        XCTAssertEqual(
+            SubmissionLane.decision(entries: [lane(a, manual: true)]),
+            .idle
         )
     }
 

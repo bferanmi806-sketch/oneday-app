@@ -11,9 +11,9 @@ import XCTest
 /// 文件头实证）：托管单测环境供不出 SwiftUI 无障碍
 /// 元素，send() 本体与右端钮点按在挂载环境不可达——
 /// 本套钉其消费面与模型面，行为话逐钉如下：
-/// 钉一（§451 改写）：未受理失败堵泵、后条不
-/// 越过（严格保序，用户亲选）——取代 §419 的
-/// 串行派发＋裁决 B（已落失败态不挡队首投）。
+/// 钉一（323 改写）：钉死类失败头不再堵泵、后条
+/// 照常提交（保序只保未失败消息的顺序）——取代
+/// §451 的严格保序；退避中的失败条仍等到点。
 /// 钉二（§451 改写）：提交不被旧账本拦——提
 /// 交与落定解耦，旧轮对账中时新条目照常提交
 /// （服务端 FIFO 排班）；§419「账本未落定时
@@ -218,16 +218,16 @@ final class ChatQueueSendPinTests: XCTestCase {
         return (thread, first.id, second.id)
     }
 
-    // MARK: - 钉一（§451 改写）：未受理失败堵泵，后条不越过
+    // MARK: - 钉一（323 改写）：钉死类失败头不再堵泵，后条照常提交
 
-    /// §451 严格保序（用户 2026-11-24 亲选）取代
-    /// §419 钉一的串行派发＋裁决 B：甲未受理失败
-    /// 落 .failed 后泵停在甲上——乙永不被提交（无
-    /// 账本、待发身份与排队态一字不动），两条幂等
-    /// 键与序位恒定。离线桩下甲的失败落点在链接段
-    /// （prepareFailed，同为未受理失败、与提交段
-    /// 被拒同堵泵口径，见 SubmissionLane 注释）。
-    func testUnacceptedFailureBlocksLaterEntries()
+    /// 323 改写（用户 2026-12-06 亲裁按大厂标准）取代
+    /// §451 钉一的严格保序：甲未受理失败落 .failed
+    /// （钉死类 prepareFailed）后泵跳过甲、提交乙——
+    /// 乙被尝试提交（离线桩下同样落失败态），甲原位
+    /// 保留重发/取消，两条幂等键与序位恒定。离线桩
+    /// 下甲乙的失败落点都在链接段（prepareFailed，
+    /// 见 SubmissionLane 注释）。
+    func testManualOnlyHeadSkippedLaterEntrySubmitted()
         async throws
     {
         let container = try makeContainer()
@@ -261,15 +261,18 @@ final class ChatQueueSendPinTests: XCTestCase {
             entries[3].clientMessageID, "queue-pin-msg-b",
             "派发改动了第二条的幂等键"
         )
-        // 乙从未被提交：无账本、待发＋排队态原样
+        // 323：钉死头跳过——乙已被尝试提交（离线桩下同样
+        // 落失败态），不再是待发＋排队态；未受理故账本不留
+        XCTAssertTrue(
+            entries[3].sendFailed,
+            "钉死头跳过后，后条未被尝试提交"
+        )
         XCTAssertNil(
             appState.runLedger.entry(
                 forUserEntryID: scene.secondID
             ),
-            "后条越过失败条被提交（竟有账本）"
+            "后条提交后未受理、账本应不留"
         )
-        XCTAssertTrue(entries[3].isPendingSend)
-        XCTAssertEqual(entries[3].sendState, .queued)
         // 甲未受理：账本不留
         XCTAssertNil(
             appState.runLedger.entry(
