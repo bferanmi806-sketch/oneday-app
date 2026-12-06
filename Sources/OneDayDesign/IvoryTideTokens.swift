@@ -176,10 +176,10 @@ public enum IvoryTideState: Equatable {
 // MARK: - 字阶（DESIGN.md §3，New York 衬线为 voice，SF Pro 为 chrome）
 
 public extension Font {
-    /// 提示句：New York 25pt semibold，行高 1.2，tracking −0.3。
-    static var ivoryPrompt: Font { .system(size: 25, weight: .semibold, design: .serif) }
-    /// 页标题：New York 32pt semibold，行高 1.12，tracking −0.5。
-    static var ivoryPageTitle: Font { .system(size: 32, weight: .semibold, design: .serif) }
+    /// 提示句：SF Pro 25pt semibold，行高 1.2，tracking −0.3。
+    static var ivoryPrompt: Font { .system(size: 25, weight: .semibold, design: .default) }
+    /// 页标题：SF Pro 32pt semibold，行高 1.12，tracking −0.5。
+    static var ivoryPageTitle: Font { .system(size: 32, weight: .semibold, design: .default) }
     /// 摘要句：New York 27pt semibold，行高 1.3，tracking −0.3。
     static var ivorySummarySentence: Font { .system(size: 27, weight: .semibold, design: .serif) }
     /// 转录—你：New York 23pt semibold，行高 1.35，tracking −0.2。
@@ -190,8 +190,8 @@ public extension Font {
     static var ivoryThreadTitle: Font { .system(size: 20, weight: .medium, design: .serif) }
     /// 列表行：New York 19pt medium，行高 1.3。
     static var ivoryListLine: Font { .system(size: 19, weight: .medium, design: .serif) }
-    /// 旁注：New York 17pt regular，行高 1.35。
-    static var ivoryAside: Font { .system(size: 17, weight: .regular, design: .serif) }
+    /// 旁注：SF Pro 17pt regular，行高 1.35。
+    static var ivoryAside: Font { .system(size: 17, weight: .regular, design: .default) }
     /// 标签／过滤词：SF Pro 15.5pt regular，行高 1.2。
     static var ivoryLabel: Font { .system(size: 15.5, weight: .regular, design: .default) }
     /// 状态文案：SF Pro 15pt regular，行高 1.2。

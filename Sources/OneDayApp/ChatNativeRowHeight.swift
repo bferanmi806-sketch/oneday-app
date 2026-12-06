@@ -3218,29 +3218,65 @@ struct ChatNativeRowHeightComposer {
 
     // MARK: - 空态族
 
-    /// 空态建议条段高：顶距 spacingL＋各条建议
-    /// 行（minHeight 50、行内文 callout 折行兜
-    /// 底）＋行间 spacingS；§455 起文案动态化，
-    /// 估高按当下实际建议文案、备忘键带文案指纹
-    func emptySuggestionsHeight(texts: [String]) -> CGFloat {
-        rowMemo("es|\(texts.joined(separator: "\u{1}"))|\(environmentFingerprint)") {
-            emptySuggestionsHeightUncached(texts: texts)
+    /// 空态建议条段高：与 ChatView.emptyStateSuggestions
+    /// 同文量测——顶距 34＋各卡（标题 title3 semibold
+    /// 限 2 行／AX 4 行＋副标 subheadline 限 2 行，卡内
+    /// 距 4）＋「或者直接开始说」行（17pt＋顶距 8）＋
+    /// 「换一批」行（15.5pt）＋语音胶囊（文案行＋顶距
+    /// 18＋钮行 66＋双边 5）；块间一律 promptGap 22。
+    /// 旧估算只按副标量卡、漏了闲聊行／换一批／胶囊三
+    /// 块，行高短约 280pt，内容溢出行框、滚动时盖住
+    /// 免责行与输入框（2026-12-06 先生真机截图实证），
+    /// 本版按现布局重算。
+    func emptySuggestionsHeight(
+        suggestions: [(title: String, subtitle: String)]
+    ) -> CGFloat {
+        rowMemo("es|\(suggestions.map { "\($0.title)\u{1}\($0.subtitle)" }.joined(separator: "\u{2}"))|\(environmentFingerprint)") {
+            emptySuggestionsHeightUncached(suggestions: suggestions)
         }
     }
 
-    func emptySuggestionsHeightUncached(texts: [String]) -> CGFloat {
-        // 页头已有头像和名字，空态不再重复那一块。
-        // 顶距 spacingM + 「快捷开始 / 换一批」44pt + 与首卡间距 10pt
-        var total = OneDayMetrics.spacingM + OneDayMetrics.minTapTarget + 10
-        let cardTextWidth = max(120, contentWidth - 28 - 36 - 12 - 20)
-        for text in texts {
-            let subtitleHeight = plainHeight(L10n.string(text), .footnote, width: cardTextWidth, lineLimit: 2)
-            // 标题行约 20pt + 间距 3pt + 副标 + 上下内距 24pt，兜底 minHeight 68pt
-            total += max(68, spec(.subheadline) + 3 + subtitleHeight + 24)
+    func emptySuggestionsHeightUncached(
+        suggestions: [(title: String, subtitle: String)]
+    ) -> CGFloat {
+        let textWidth = max(120, contentWidth - IvoryTideSpacing.pageMargin * 2)
+        let titleLimit = sizeCategory.isAccessibilityCategory ? 4 : 2
+        var total: CGFloat = 34
+        // 块间 promptGap：卡 n 张＋闲聊行＋换一批＋胶囊
+        total += CGFloat(max(0, suggestions.count + 3 - 1)) * IvoryTideSpacing.promptGap
+        for suggestion in suggestions {
+            let titleHeight = weightedHeight(
+                L10n.string(suggestion.title), .title3, .semibold,
+                width: textWidth, lineLimit: titleLimit
+            )
+            var card = titleHeight
+            if !suggestion.subtitle.isEmpty {
+                card += 4 + plainHeight(
+                    L10n.string(suggestion.subtitle), .subheadline,
+                    width: textWidth, lineLimit: 2
+                )
+            }
+            total += card
         }
-        if texts.count > 1 {
-            total += CGFloat(texts.count - 1) / max(1, displayScale)
-        }
+        // 「或者直接开始说」行：顶距 8＋17pt（body 行高）
+        total += 8 + plainHeight(
+            L10n.string("Or just start talking. I'll keep the thread."),
+            .body, width: textWidth
+        )
+        // 「换一批」行：15.5pt 一行
+        total += measurePlain(
+            "换一批", font: UIFont.systemFont(ofSize: 15.5),
+            width: textWidth
+        )
+        // 语音胶囊：顶距 18＋文案行＋间距 18＋钮行（66＋双边 5）
+        total += IvoryTideSpacing.captionToCapsule
+            + plainHeight(
+                L10n.string("Ready and listening"), .subheadline,
+                width: textWidth
+            )
+            + IvoryTideSpacing.captionToCapsule
+            + IvoryTideSpacing.capsuleButton
+            + IvoryTideSpacing.capsuleInset * 2
         return total
     }
 

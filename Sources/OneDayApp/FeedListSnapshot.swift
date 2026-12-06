@@ -1,6 +1,14 @@
 import Foundation
 import OneDayCore
 
+/// 动态按类别分节（321，照点子 IdeaBoard.categorySections
+/// 口径）：节＝展示类别名（category 原文，缺省 kind.label），
+/// 节序＝首见序（服务端序不重排），节内保序。
+struct FeedCategorySection {
+    let title: String
+    var posts: [BridgeFeedPost]
+}
+
 /// 动态派生快照（§415，四面收口包）：搜索过滤一
 /// 趟算齐，下传列表本体共用。取代旧形态：visible-
 /// Posts 计算属性（搜索过滤）＋body 内 FeedBoard
@@ -21,6 +29,17 @@ import OneDayCore
 struct FeedListSnapshot {
     /// 可见帖（已过滤、服务端序，列表本体消费）
     let visiblePosts: [BridgeFeedPost]
+    /// 可见帖按展示类别分节（与 visiblePosts 同源同序）
+    let visibleSections: [FeedCategorySection]
+
+    /// 帖的展示类别名（category 原文，缺省 kind.label）——
+    /// 分节头唯一出处，不许他处各算一份
+    static func displayCategoryLabel(for post: BridgeFeedPost) -> String {
+        post.category?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .flatMap { $0.isEmpty ? nil : $0 }
+            ?? post.kind.label
+    }
 
     static func make(
         posts: [BridgeFeedPost],
@@ -56,7 +75,22 @@ struct FeedListSnapshot {
         } else {
             visible = feedPosts
         }
-        return FeedListSnapshot(visiblePosts: visible)
+        var sections: [FeedCategorySection] = []
+        var indexByTitle: [String: Int] = [:]
+        for post in visible {
+            let title = displayCategoryLabel(for: post)
+            if let index = indexByTitle[title] {
+                sections[index].posts.append(post)
+            } else {
+                indexByTitle[title] = sections.count
+                sections.append(
+                    FeedCategorySection(title: title, posts: [post])
+                )
+            }
+        }
+        return FeedListSnapshot(
+            visiblePosts: visible, visibleSections: sections
+        )
     }
 }
 
