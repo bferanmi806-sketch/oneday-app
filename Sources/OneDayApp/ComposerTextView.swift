@@ -51,8 +51,7 @@ struct ComposerTextView: UIViewRepresentable {
     /// 稿段，整段替换不跳字）；只改渲染、不改文本本
     /// 体，落稿时传 0 即恢复全色。普通输入恒传 0
     var volatileTailLength: Int = 0
-    /// 占位符文案（0.36.6）：普通态「发消息…」，录音
-    /// 态由录音条传「正在聆听…」
+    /// 占位符文案（0.36.6）：普通态「发消息…」
     var placeholderText: String = L10n.string("发消息…")
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)

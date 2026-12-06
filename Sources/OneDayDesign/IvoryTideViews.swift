@@ -9,8 +9,7 @@ import SwiftUI
 // MARK: - 胶囊（三钮主控）
 
 /// 语音面主胶囊：半透明白壳＋三枚 66pt 圆钮（白＋／墨色实心主钮／白×），
-/// 18pt 在 home indicator 安全区之上、水平居中；上方 18pt 处一句
-/// 状态文案。整屏只许一个墨色实心圆——主钮即该圆。
+/// 18pt 在 home indicator 安全区之上、水平居中。整屏只许一个墨色实心圆——主钮即该圆。
 public struct IvoryCapsule: View {
     public enum CenterKind {
         /// 发送箭头。
@@ -22,32 +21,24 @@ public struct IvoryCapsule: View {
     }
 
     public let centerKind: CenterKind
-    public let caption: String
     public let onPlus: () -> Void
     public let onCenter: () -> Void
     public let onClose: () -> Void
 
     public init(
         centerKind: CenterKind,
-        caption: String,
         onPlus: @escaping () -> Void,
         onCenter: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.centerKind = centerKind
-        self.caption = caption
         self.onPlus = onPlus
         self.onCenter = onCenter
         self.onClose = onClose
     }
 
     public var body: some View {
-        VStack(spacing: IvoryTideSpacing.captionToCapsule) {
-            Text(caption)
-                .font(.ivoryStatusCaption)
-                .foregroundStyle(IvoryTideColors.secondary)
-                .multilineTextAlignment(.center)
-            HStack(spacing: IvoryTideSpacing.capsuleGap) {
+        HStack(spacing: IvoryTideSpacing.capsuleGap) {
                 capsuleSideButton(systemName: "plus", label: "添加", action: onPlus)
                 Button(action: onCenter) {
                     ZStack {
@@ -84,7 +75,6 @@ public struct IvoryCapsule: View {
                         radius: 18, x: 0, y: 8
                     )
             )
-        }
     }
 
     private var centerGlyph: String {

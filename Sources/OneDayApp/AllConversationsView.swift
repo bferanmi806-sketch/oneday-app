@@ -830,7 +830,7 @@ struct AllConversationsView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
             HStack(spacing: OneDayMetrics.rowInnerGap) {
                 Text(rowTitle(session))
-                    // Ivory Tide：行题改 19pt 衬线 medium，行数放宽至 2 行。
+                    // Ivory Tide：行题 19pt 无衬线 medium，行数放宽至 2 行。
                     .font(.ivoryListLine)
                     .foregroundStyle(IvoryTideColors.ink)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数

@@ -6396,7 +6396,6 @@ struct ChatView: View {
             }
             IvoryCapsule(
                 centerKind: .waveform,
-                caption: L10n.string("Ready and listening"),
                 onPlus: { showAttachPanel = true },
                 onCenter: { composerFocusHandle.focusAtEnd() },
                 onClose: { input = "" }

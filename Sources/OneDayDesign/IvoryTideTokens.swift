@@ -188,8 +188,8 @@ public extension Font {
     static var ivoryTranscriptReply: Font { .system(size: 22, weight: .regular, design: .serif) }
     /// 线程标题：New York 20pt medium，行高 1.25。
     static var ivoryThreadTitle: Font { .system(size: 20, weight: .medium, design: .serif) }
-    /// 列表行：New York 19pt medium，行高 1.3。
-    static var ivoryListLine: Font { .system(size: 19, weight: .medium, design: .serif) }
+    /// 列表行：SF Pro 19pt medium，行高 1.3。
+    static var ivoryListLine: Font { .system(size: 19, weight: .medium, design: .default) }
     /// 旁注：New York 17pt regular，行高 1.35。
     static var ivoryAside: Font { .system(size: 17, weight: .regular, design: .serif) }
     /// 标签／过滤词：SF Pro 15.5pt regular，行高 1.2。
