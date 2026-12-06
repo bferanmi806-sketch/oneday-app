@@ -249,7 +249,7 @@ struct MultiGatewaySection: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showAddSheet, onDismiss: { newAPIKey = "" }) {
+        .multiDetentSheet(isPresented: $showAddSheet, initialDetent: .half, onDismiss: { newAPIKey = "" }) {
             NavigationStack {
                 Form {
                     Section("网关信息") {
@@ -305,7 +305,6 @@ struct MultiGatewaySection: View {
                     }
                 }
             }
-            .presentationDetents([.medium])
         }
     }
 

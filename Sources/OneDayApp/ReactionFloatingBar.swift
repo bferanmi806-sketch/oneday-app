@@ -120,16 +120,15 @@ struct ReactionFloatingBarView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, OneDayMetrics.spacingXS)
         .glassEffect(.regular, in: Capsule())
-        .sheet(
+        .multiDetentSheet(
             isPresented: $showsAllEmojis,
+            initialDetent: .half,
             onDismiss: deliverPendingPick
         ) {
             ReactionEmojiPickerView(ownEmoji: ownEmoji) { emoji in
                 pendingPick = emoji
                 showsAllEmojis = false
             }
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.visible)
         }
     }
 

@@ -2,6 +2,15 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "切换抽屉高度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Cycle sheet height" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Changer la hauteur du panneau" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "切换抽屉高度" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "切換抽屜高度" } }
+      }
+    },
     "已处理": {
       "extractionState": "manual",
       "localizations": {
