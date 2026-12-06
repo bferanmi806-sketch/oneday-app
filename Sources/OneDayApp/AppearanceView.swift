@@ -382,7 +382,7 @@ private struct AppearanceThemePackSection: View {
                         .frame(width: 44, height: 44)
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .bold))
                             .foregroundStyle(
                                 appearanceHexIsLight(hex)
                                     ? DesignTokens.scrimBlack
@@ -478,7 +478,11 @@ private struct AppearanceMessageColorSection: View {
             colorRow(
                 title: "AI 文字",
                 raw: $aiTextColorOverrideRaw,
-                fallbackHex: isDark ? 0xFFFFFF : 0x000000
+                // AI 文字无覆盖时跟随系统主色 label（深色白、浅色黑）——
+                // 由系统色实算，不写死 hex。
+                fallbackHex: appearanceHex(of: Color(UIColor.label.resolvedColor(
+                    with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+                ))) ?? 0
             )
         } header: {
             SettingsSectionHeader(L10n.string("消息颜色"))
