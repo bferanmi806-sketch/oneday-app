@@ -212,27 +212,35 @@ struct GoalDetailView: View {
 
     private func headerSection(_ goal: BridgeGoal) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                Text(goal.title)
-                    .font(.detailTitle)
-                    .foregroundStyle(Palette.bodyInk)
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    GoalStatusChip(goal: goal)
-                    if goal.source == .chat {
-                        Text("对话创建")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    if let category = goal.category
-                        ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
-                        Label(category.title + (goal.category == nil ? " · 建议" : ""),
-                              systemImage: category.symbolName)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+            HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
+                VStack(spacing: 2) {
+                    ProgressRingReveal(progress: completionProgress(goal), size: 64)
+                    Text("完成度")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
-                if !goal.note.isEmpty {
-                    ArticleBody(goal.note) { gallery = $0 }
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                    Text(goal.title)
+                        .font(.detailTitle)
+                        .foregroundStyle(Palette.bodyInk)
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        GoalStatusChip(goal: goal)
+                        if goal.source == .chat {
+                            Text("对话创建")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        if let category = goal.category
+                            ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
+                            Label(category.title + (goal.category == nil ? " · 建议" : ""),
+                                  systemImage: category.symbolName)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    if !goal.note.isEmpty {
+                        ArticleBody(goal.note) { gallery = $0 }
+                    }
                 }
             }
             .padding(.vertical, 4)
@@ -249,6 +257,16 @@ struct GoalDetailView: View {
             }
         }
         .listRowBackground(Palette.surface)
+    }
+
+    /// 完成度（只读派生）：有子目标＝已完成／总数；无子目标＝已完成 1.0／未完成 0.0。
+    private func completionProgress(_ goal: BridgeGoal) -> Double {
+        let children = store.children(of: goalID)
+        guard !children.isEmpty else {
+            return goal.status == .completed ? 1.0 : 0.0
+        }
+        let done = children.filter { $0.status == .completed }.count
+        return Double(done) / Double(children.count)
     }
 
     @ViewBuilder

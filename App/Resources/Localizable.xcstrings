@@ -105310,6 +105310,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "完成子目標後，可以在這裡回顧整個目標。" } }
       }
     },
+    "完成度" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Completion" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Achèvement" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "完成度" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "完成度" } }
+      }
+    },
     "完成设置，开始第一次见面" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114470,6 +114479,15 @@
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Échec du chargement des objectifs" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标加载失败" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "目標載入失敗" } }
+      }
+    },
+    "目标完成度：%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Goal completion: %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Achèvement de l'objectif : %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标完成度：%@" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "目標完成度：%@" } }
       }
     },
     "目标已提交，但还没有在看板里确认出现，请刷新核对。" : {
