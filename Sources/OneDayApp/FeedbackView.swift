@@ -62,66 +62,9 @@ struct FeedbackView: View {
     }
 
     var body: some View {
-        Group {
-            if let ticketID = submittedTicketID {
-                successStateView(ticketID: ticketID)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .scale(scale: 0.96))
-                    )
-            } else {
-                composerView
-            }
-        }
-        .background(Palette.settingsBG.ignoresSafeArea())
-        .navigationTitle("意见反馈")
-        .modifier(SettingsDetailTitle())
-        .toolbar {
-            if isPresentedModally {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") {
-                        Haptics.light()
-                        dismiss()
-                    }
-                }
-            }
-        }
-        // PROBE-BISECT-2: onAppear 诊断收集先停——判别推页崩溃是否由推页过渡期内
-        // 的 @State 赋值（diagnosticsSnapshot）触发。
-        // .onAppear {
-        //     if diagnosticsSnapshot == nil {
-        //         diagnosticsSnapshot = FeedbackService.collectDiagnostics(appState: appState)
-        //     }
-        // }
-        .onChange(of: selectedPhotoItems) { _, newItems in
-            Task { await loadPickedPhotos(newItems) }
-        }
-        .blurScaleSheet(isPresented: $showDiagnosticsPreview) {
-            diagnosticsPreviewSheet
-        }
-        .sheet(isPresented: $showMailComposer) {
-            FeedbackMailComposer(
-                recipient: FeedbackEndpointConfig.supportEmail,
-                subject: "【OneDay 反馈】\(category.title)",
-                body: FeedbackService.buildPlainTextReport(
-                    category: category,
-                    message: message,
-                    contact: contact,
-                    diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil,
-                    includesDiagnosticFiles: includeDiagnostics,
-                    omittedDiagnosticFilenames: includeDiagnostics
-                        ? FeedbackService.collectDiagnosticPackage()
-                            .omittedFilenames
-                        : []
-                ),
-                attachments: mailAttachments()
-            )
-        }
-        .animation(
-            MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
-            value: submittedTicketID
-        )
+        // PROBE-BISECT-4: 整个 body 只剩一个 Text——判别崩溃在 body／修饰符里，
+        // 还是在 FeedbackView 类型本身（属性包装／init／import）里。
+        Text("反馈外壳占位")
     }
 
     // MARK: - 表单主界面
