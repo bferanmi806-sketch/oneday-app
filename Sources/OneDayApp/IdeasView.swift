@@ -536,13 +536,39 @@ struct IdeasView: View {
     }
 
     private func rowButton(for idea: BridgeIdea) -> some View {
-        Button {
-            selectedIdeaID = idea.id
-        } label: {
+        SharedElementCard(
+            accessibilityLabel: idea.title
+        ) {
             IdeaRowView(
                 idea: idea,
                 note: store.notes[idea.id]
             )
+        } detail: { dismiss in
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                Text(idea.title)
+                    .font(.contentListTitle)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                if !idea.detail.isEmpty {
+                    ArticleBody(
+                        idea.detail, summaryLines: nil,
+                        summaryFont: .subheadline
+                    )
+                }
+                if idea.createdAt > 0 {
+                    Text(IdeasView.dayTimeText(idea.createdAt))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                        .monospacedDigit()
+                }
+                Button("查看详情") {
+                    dismiss()
+                    selectedIdeaID = idea.id
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal, OneDayMetrics.pageGutter)
+            .padding(.vertical, OneDayMetrics.spacingSM)
         }
         // 手感 A 档（全 App 普查 B1a）：整行补按压
         // 反馈——与目标页同式走公用按压件；行点击
