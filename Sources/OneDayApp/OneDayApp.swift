@@ -332,10 +332,11 @@ struct OneDayApp: App {
         // 直开设置 → 服务器页，不经抽屉点按；探针完即删，不进正式包。
         if ProcessInfo.processInfo.arguments
             .contains("-odOpenServerPage") {
+            let state = appState
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
-                appState.router.pendingSettingsRoute = .serverDetail
-                appState.router.settingsSheetRequested = true
+                state.router.pendingSettingsRoute = .serverDetail
+                state.router.settingsSheetRequested = true
             }
         }
         #endif
