@@ -506,7 +506,7 @@ struct CloudComputerActionCardView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
         }
-        .sheet(isPresented: $showNativeDisplaySheet) {
+        .blurScaleSheet(isPresented: $showNativeDisplaySheet) {
             NavigationStack {
                 NativeDisplayAndEventsView()
                     .toolbar {

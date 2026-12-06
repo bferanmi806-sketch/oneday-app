@@ -208,6 +208,17 @@ final class ChatLiveTurnStore {
         syncProcess()
     }
 
+    /// 文件部件到达（`message.part`）：即入有序部件
+    /// 数组（恒在过程折叠外）；结构代次同抬，直播行
+    /// 原位长出文件卡
+    func appendFile(_ file: FilePart, now: TimeInterval) {
+        turnParts.appendFile(file, now: now)
+        syncProcess()
+    }
+
+    /// 本轮文件部件（直播行渲染用）
+    var fileParts: [FilePart] { turnParts.fileParts }
+
     func updateTool(
         card: ToolCard, interactive: Bool, now: TimeInterval
     ) {

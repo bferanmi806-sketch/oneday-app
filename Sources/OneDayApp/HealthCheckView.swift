@@ -930,13 +930,15 @@ struct HealthCheckView: View {
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
                         }
                         .disabled(pruningCheckpoints)
-                        .alert("清理过期检查点？", isPresented: $showPruneConfirm) {
-                            Button("取消", role: .cancel) {}
-                            Button("清理", role: .destructive) {
-                                Task { await pruneCheckpoints() }
-                            }
-                        } message: {
-                            Text("将调用服务端清理过期文件检查点以释放磁盘空间。")
+                        .confirmAlert(
+                            isPresented: $showPruneConfirm,
+                            title: "清理过期检查点？",
+                            message: "将调用服务端清理过期文件检查点以释放磁盘空间。",
+                            actionTitle: "清理",
+                            isDestructive: true
+                        ) {
+                            Task { await pruneCheckpoints() }
+
                         }
                     }
                 }
@@ -1190,10 +1192,15 @@ struct HealthCheckView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
             .disabled(runningOpsAction != nil)
-            .alert("从存档恢复", isPresented: $showImportAlert) {
-                TextField("服务端 .zip 存档路径", text: $importArchivePath)
-                Button("取消", role: .cancel) {}
-                Button("开始恢复") {
+            .blurScaleTextFieldAlert(
+                isPresented: $showImportAlert,
+                title: "从存档恢复",
+                message: "输入宿主机上的 Hermes 备份归档路径以执行恢复。",
+                placeholder: "服务端 .zip 存档路径",
+                text: $importArchivePath,
+                cancelTitle: "取消",
+                confirmTitle: "开始恢复",
+                onConfirm: {
                     let target = importArchivePath.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !target.isEmpty else { return }
                     Task {
@@ -1203,10 +1210,10 @@ struct HealthCheckView: View {
                             }
                         }
                     }
-                }
-            } message: {
-                Text("输入宿主机上的 Hermes 备份归档路径以执行恢复。")
-            }
+
+                },
+                onCancel: {}
+            )
 
             if let opsShareURL, !opsShareURL.isEmpty {
                 SettingsValueRow(

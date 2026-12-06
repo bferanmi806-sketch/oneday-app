@@ -10,10 +10,19 @@ public enum MessageContentBlock: Codable, Equatable, Sendable {
     case deliveredFile(id: String)
     case cloudComputer(CloudComputerTarget)
     case media(path: String)
+    /// 服务端文件部件（文件发送，2026-12-06）：与
+    /// text/image 同级的引用块，不进消息正文
+    case file(FilePart)
     case vaultRequest(id: String, summary: String?)
 
     private enum CodingKeys: String, CodingKey {
         case type, text, id, target, path, summary
+        case fileID = "file_id"
+        case fileName = "file_name"
+        case fileSize = "file_size"
+        case mimeType = "mime_type"
+        case sha256
+        case downloadURL = "download_url"
     }
 
     public init(from decoder: Decoder) throws {
@@ -28,6 +37,14 @@ public enum MessageContentBlock: Codable, Equatable, Sendable {
             self = .cloudComputer(try container.decode(CloudComputerTarget.self, forKey: .target))
         case "media":
             self = .media(path: try container.decode(String.self, forKey: .path))
+        case "file", "input_file":
+            // FilePart 字段与块同层：整块交给 FilePart
+            // 的宽容解码；字段类型抖动致解码失败时只
+            // 丢本块（isValid 恒假、呈现层跳过），不
+            // 打死信封里别的块
+            let part = (try? FilePart(from: container.superDecoder()))
+                ?? FilePart(fileID: "", fileName: "")
+            self = .file(part)
         case "vault_request", "vreq":
             self = .vaultRequest(
                 id: try container.decode(String.self, forKey: .id),
@@ -54,6 +71,14 @@ public enum MessageContentBlock: Codable, Equatable, Sendable {
         case .media(let path):
             try container.encode("media", forKey: .type)
             try container.encode(path, forKey: .path)
+        case .file(let part):
+            try container.encode("file", forKey: .type)
+            try container.encode(part.fileID, forKey: .fileID)
+            try container.encode(part.fileName, forKey: .fileName)
+            try container.encodeIfPresent(part.fileSize, forKey: .fileSize)
+            try container.encodeIfPresent(part.mimeType, forKey: .mimeType)
+            try container.encodeIfPresent(part.sha256, forKey: .sha256)
+            try container.encodeIfPresent(part.downloadURL?.absoluteString, forKey: .downloadURL)
         case .vaultRequest(let id, let summary):
             try container.encode("vault_request", forKey: .type)
             try container.encode(id, forKey: .id)
@@ -116,6 +141,19 @@ public enum MessageBlockCodec {
         )
         guard let data = try? JSONEncoder().encode(envelope) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// 信封快路径（文件卡落定呈现用）：只有整条内容
+    /// 是 content_blocks 信封才回块，否则 nil——旧纯
+    /// 文本不进此口，不与兼容解析器抢。
+    public static func decodeEnvelope(_ raw: String) -> [MessageContentBlock]? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"),
+              trimmed.contains("\"content_blocks\""),
+              let data = trimmed.data(using: .utf8),
+              let envelope = try? JSONDecoder().decode(MessageContentEnvelope.self, from: data)
+        else { return nil }
+        return envelope.contentBlocks
     }
 
     public static func decode(_ raw: String) -> [MessageContentBlock] {

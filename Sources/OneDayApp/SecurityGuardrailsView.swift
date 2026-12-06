@@ -41,6 +41,43 @@ struct SecurityGuardrailsView: View {
                 statusTone: approvalMode == "off" ? .warning : .healthy
             )
 
+            // 应用锁（设置 → 服务与安全 → 应用锁）：开关开/关都要先过一次
+            // 面容，防止别人顺手关掉；生物识别不可用时开关置灰并明示原因。
+            Section {
+                Toggle("应用锁", isOn: Binding(
+                    get: { AppLockStore.shared.isEnabled },
+                    set: { newValue in
+                        Task {
+                            if newValue {
+                                await AppLockStore.shared.requestEnable()
+                            } else {
+                                await AppLockStore.shared.requestDisable()
+                            }
+                        }
+                    }
+                ))
+                .disabled(!AppLockStore.shared.biometryAvailable)
+
+                Text(AppLockStore.shared.biometryStatusText)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+
+                if let failure = AppLockStore.shared.lastFailureText,
+                   !AppLockStore.shared.isEnabled {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.danger)
+                }
+
+                Text("启动或回到 App 时，先用面容验证，确认是你本人才能进入。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+            } header: {
+                SettingsSectionHeader("应用锁")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
             Section {
                 Picker("审批模式", selection: $approvalMode) {
                     Text("严格手动").tag("manual")

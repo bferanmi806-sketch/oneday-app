@@ -359,7 +359,7 @@ struct AppearanceView: View {
         }
         .navigationTitle("外观")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $activeColorTarget) { target in
+        .blurScaleSheet(item: $activeColorTarget) { target in
             NativeColorPickerSheet(
                 title: L10n.format("%@颜色", target.kind.title),
                 initialHex: target.initialHex,

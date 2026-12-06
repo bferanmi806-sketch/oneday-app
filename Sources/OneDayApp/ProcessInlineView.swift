@@ -133,7 +133,7 @@ struct ProcessInlineStep: Identifiable {
                         timeIntervalSinceReferenceDate: part.startedAt
                     )
                 )
-            case .final, .interactive:
+            case .final, .interactive, .file:
                 return nil
             }
         }
@@ -147,6 +147,71 @@ struct ProcessInlineContentView: View {
     let steps: [ProcessInlineStep]
     let summarySections: [ThinkingSummarySection]?
     let emptyText: String
+    /// 直播态才自动跟随最新行（落定展开态内容静
+    /// 止、打开即从头看，不跟随）
+    var followLive: Bool = false
+
+    /// 思考块可见高上限（2026-12-06 照参考 App 逐
+    /// 帧实测：内容区约 150pt，超了块内滚动、不顶页）
+    static let maxVisibleHeight: CGFloat = 150
+    /// 底部淡出带高（参考帧末行淡出约一行）
+    private static let fadeHeight: CGFloat = 20
+    /// 贴底判定容差
+    private static let bottomTolerance: CGFloat = 8
+    /// 跟随滚动缓动（参考帧新行平滑跟进）
+    private static let followAnimation =
+        Animation.easeOut(duration: 0.25)
+
+    private static let scrollSpace = "thinking-content-scroll"
+    private static let bottomID = "thinking-content-bottom"
+
+    /// 块内滚动偏好键：底锚在滚动坐标系里的 maxY
+    /// 与可见高，两数定贴底/可滚动。
+    private struct ThinkingScrollBottomKey: PreferenceKey {
+        static var defaultValue: CGFloat { 0 }
+        static func reduce(
+            value: inout CGFloat, nextValue: () -> CGFloat
+        ) {
+            value = nextValue()
+        }
+    }
+
+    private struct ThinkingScrollHeightKey: PreferenceKey {
+        static var defaultValue: CGFloat { 0 }
+        static func reduce(
+            value: inout CGFloat, nextValue: () -> CGFloat
+        ) {
+            value = nextValue()
+        }
+    }
+
+    /// 手动上滑即停跟随、滑回底部即恢复（先生
+    /// 2026-12-06 补点；行托管换 rootView 不换根，
+    /// @State 随行键留存，行复用不串）
+    @State private var followEnabled = true
+    @State private var isAtBottom = true
+    @State private var isScrollable = false
+    @State private var scrollPhase: ScrollPhase = .idle
+    @State private var scrollHeight: CGFloat = 0
+    @State private var bottomMaxY: CGFloat = 0
+
+    /// 内容代次：步数＋各步字数，思考原文流内
+    /// 增长即抬，跟随据此触发。
+    private var contentSignature: Int {
+        var total = steps.count * 997
+        for step in steps {
+            total += step.text.count
+                + (step.detail?.count ?? 0)
+        }
+        if let summarySections {
+            total += summarySections.count * 991
+            for section in summarySections {
+                total += section.title.count
+                    + section.body.count
+            }
+        }
+        return total
+    }
 
     /// 摘要替思考原文后，工具步与旁白段仍同列原序
     private var progressSteps: [ProcessInlineStep] {
@@ -154,6 +219,73 @@ struct ProcessInlineContentView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                contentStack
+                Color.clear
+                    .frame(height: 0)
+                    .id(Self.bottomID)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: ThinkingScrollBottomKey.self,
+                                value: geo.frame(
+                                    in: .named(Self.scrollSpace)
+                                ).maxY
+                            )
+                        }
+                    )
+            }
+            .coordinateSpace(name: Self.scrollSpace)
+            .frame(maxHeight: Self.maxVisibleHeight)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: ThinkingScrollHeightKey.self,
+                        value: geo.size.height
+                    )
+                }
+            )
+            .mask { fadeMask }
+            .onPreferenceChange(
+                ThinkingScrollBottomKey.self
+            ) { maxY in
+                bottomMaxY = maxY
+                updateScrollState()
+            }
+            .onPreferenceChange(
+                ThinkingScrollHeightKey.self
+            ) { height in
+                scrollHeight = height
+                updateScrollState()
+            }
+            .onScrollPhaseChange { _, phase in
+                scrollPhase = phase
+                if phase == .idle {
+                    followEnabled = isAtBottom
+                }
+            }
+            .onChange(of: contentSignature) {
+                followLatest(using: proxy)
+            }
+            .onAppear {
+                followLatest(using: proxy, animated: false)
+            }
+        }
+        .padding(.leading, OneDayMetrics.spacingSM + 1)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Palette.separator)
+                .frame(width: 1)
+        }
+        .padding(.leading, OneDayMetrics.bubblePaddingH)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+    }
+
+    /// 展开区本体（文案、折叠形态一律不动，只加
+    /// 块内滚动）：原 Group 内容原样下移至此。
+    private var contentStack: some View {
         Group {
             if let summarySections, !summarySections.isEmpty {
                 VStack(
@@ -185,15 +317,58 @@ struct ProcessInlineContentView: View {
                 }
             }
         }
-        .padding(.leading, OneDayMetrics.spacingSM + 1)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(Palette.separator)
-                .frame(width: 1)
+    }
+
+    /// 底部淡出罩：仅内容可滚动时淡出末行（参考帧
+    /// 末行淡出约一行高），内容短时不遮字。
+    private var fadeMask: some View {
+        Group {
+            if isScrollable, scrollHeight > 0 {
+                let start = max(
+                    0, 1 - Self.fadeHeight / scrollHeight
+                )
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: start),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            } else {
+                Rectangle()
+            }
         }
-        .padding(.leading, OneDayMetrics.bubblePaddingH)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
+    }
+
+    /// 滚动位置结算：贴底与否＋是否可滚动；只有
+    /// 用户手在滑（interacting/decelerating）时
+    /// 才动跟随开关，程序跟随滚动不反写。
+    private func updateScrollState() {
+        let atBottom = bottomMaxY - scrollHeight
+            <= Self.bottomTolerance
+        isAtBottom = atBottom
+        isScrollable = bottomMaxY
+            > scrollHeight + Self.bottomTolerance
+        if scrollPhase == .interacting
+            || scrollPhase == .decelerating {
+            followEnabled = atBottom
+        }
+    }
+
+    /// 跟随到最新行：直播态＋跟随开时才动；手动
+    /// 上滑已停跟随的不打扰，滑回底部再恢复。
+    private func followLatest(
+        using proxy: ScrollViewProxy, animated: Bool = true
+    ) {
+        guard followLive, followEnabled else { return }
+        if animated {
+            withAnimation(Self.followAnimation) {
+                proxy.scrollTo(Self.bottomID, anchor: .bottom)
+            }
+        } else {
+            proxy.scrollTo(Self.bottomID, anchor: .bottom)
+        }
     }
 }
 

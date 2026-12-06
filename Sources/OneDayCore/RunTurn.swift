@@ -615,6 +615,10 @@ public enum RunStreamEvent: Sendable, Equatable {
         id: String, name: String, preview: String, failed: Bool
     )
     case reasoningPreview(String)
+    /// 文件部件到达（`message.part`，part.type ==
+    /// "file"）：引用已齐，客户端即渲染文件卡、
+    /// 下载走独立传输，不等流结束
+    case filePart(FilePart)
     case approvalRequest(RunApprovalPrompt)
     case approvalResponded(requestID: String?, choice: String?)
     case clarifyRequest(RunClarifyPrompt)
@@ -710,6 +714,27 @@ public struct RunEventParser: Sendable {
             )
         case "reasoning.available":
             event = .reasoningPreview(string("text") ?? "")
+        case "message.part":
+            // 文件部件：part 字典为主（{"type": "file",
+            // file_id/file_name/file_size/mime_type/sha256/
+            // download_url}）；顶层平铺字段为兜底。非
+            // file 类型或解不出 → other，不打死整条流
+            let partDict = (dict["part"] as? [String: Any])
+                ?? (dict["file"] as? [String: Any])
+            let partObject: [String: Any]? = partDict ?? (
+                (dict["file_id"] as? String) != nil ? dict : nil
+            )
+            if let partObject,
+               (partObject["type"] as? String ?? "file") == "file"
+               || (partObject["type"] as? String) == "input_file",
+               JSONSerialization.isValidJSONObject(partObject),
+               let data = try? JSONSerialization.data(withJSONObject: partObject),
+               let file = try? JSONDecoder().decode(FilePart.self, from: data),
+               file.isValid {
+                event = .filePart(file)
+            } else {
+                event = .other(name: name)
+            }
         case "approval.request":
             let requestID = string("request_id") ?? string("prompt_id") ?? UUID().uuidString
             let command = string("command") ?? ""
@@ -1332,7 +1357,9 @@ public struct SettledRunTurn: Sendable, Equatable {
                 if let id = part.toolID {
                     cardDates[id] = nextDate()
                 }
-            case .thinking:
+            case .thinking, .file:
+                // 思考与文件不参与正文/工具卡的时刻
+                // 账本：文件卡随其条目落位，不另占时序
                 break
             }
         }

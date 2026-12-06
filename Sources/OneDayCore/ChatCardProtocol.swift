@@ -798,6 +798,10 @@ public enum ChatCardCodec {
             return nil
         case .deliveredFile, .cloudComputer, .media, .vaultRequest:
             return nil
+        case .file:
+            // 文件块不是 ChatCard：气泡直接按引用渲染
+            // 文件卡，不经卡编解码器
+            return nil
         }
     }
 

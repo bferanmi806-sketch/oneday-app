@@ -21,6 +21,10 @@ public struct CapabilitiesResponse: Decodable, Sendable {
     public let features: [String: JSONValue]
     public let endpoints: [String: Endpoint]
     public let versionGate: VersionGateInfo?
+    /// 文件发送顶层广告（对位清单 §2.2④：capabilities
+    /// 新增 file_send＋file_max_bytes；features 兜底见下）
+    public let fileSendTop: Bool?
+    public let fileMaxBytesTop: Int?
 
     public struct Endpoint: Decodable, Sendable {
         public let method: String?
@@ -59,6 +63,8 @@ public struct CapabilitiesResponse: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case object, platform, model, auth, runtime, features, endpoints
         case versionGate = "version_gate"
+        case fileSendTop = "file_send"
+        case fileMaxBytesTop = "file_max_bytes"
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +90,18 @@ public struct CapabilitiesResponse: Decodable, Sendable {
         versionGate = try container.decodeIfPresent(
             VersionGateInfo.self, forKey: .versionGate
         )
+        // 宽容解码：顶层值类型抖动（file_max_bytes
+        // 以浮点到达）只丢本字段、不打死整个 capabilities
+        fileSendTop = try? container.decode(
+            Bool.self, forKey: .fileSendTop
+        )
+        if let maxBytes = try? container.decode(
+            Double.self, forKey: .fileMaxBytesTop
+        ) {
+            fileMaxBytesTop = Int(maxBytes)
+        } else {
+            fileMaxBytesTop = nil
+        }
     }
 
     /// 布尔旗标取值（字符串／对象型旗标回 nil）
@@ -161,6 +179,30 @@ public struct CapabilitiesResponse: Decodable, Sendable {
 
     public var supportsBusyMode: Bool {
         featureFlag("run_busy_mode") == true && busyModes != nil
+    }
+
+    /// 文件发送能力位（2026-12-06 三段接线）：顶层
+    /// file_send 优先、features.file_send 兜底（忙时
+    /// 三选同款双口径）；缺席＝旧服，未广告不报错
+    public var fileSendSupported: Bool? {
+        if let top = fileSendTop { return top }
+        return featureFlag("file_send")
+    }
+
+    /// 文件上限字节（顶层 file_max_bytes 优先、
+    /// features.file_max_bytes 兜底；缺席＝未广告。
+    /// 超限 413 由服务端报，接收侧只作展示参考）
+    public var fileMaxBytes: Int? {
+        if let top = fileMaxBytesTop { return top }
+        return features["file_max_bytes"]?.intValue
+    }
+
+    /// 客户端门：只有明确广告 file_send == false
+    /// 才退化为文字链接卡片；未知（nil，演示态／
+    /// 未取回）按支持处理——乐观卡面，下载失败有
+    /// 声重试，不因「还没问过服务端」先降级
+    public var supportsFileSend: Bool {
+        fileSendSupported != false
     }
 
     /// 关键端点完整性（施工图 §1.5：缺失才上屏告警）

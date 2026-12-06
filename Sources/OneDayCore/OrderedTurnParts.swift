@@ -21,6 +21,9 @@ public enum TurnPartKind: String, Equatable, Sendable {
     case final
     /// 交互卡（要用户看/点的工具卡，恒在过程折叠外）
     case interactive
+    /// 文件（服务端文件引用卡，与 text/image 同级
+    /// 下发；恒在过程折叠外，下载状态另由下载器记）
+    case file
 
     public var isText: Bool { self == .narration || self == .final }
     public var isProcess: Bool {
@@ -51,6 +54,8 @@ public struct TurnPart: Equatable, Sendable, Identifiable {
     public var toolSummary: String?
     /// 工具卡载荷（直播交互卡与历史工具卡共用）
     public var toolCard: ToolCard?
+    /// 文件引用载荷（file 部件专用）
+    public var file: FilePart?
     /// 历史来源条目 id（UUID 字符串；直播部件为 nil）
     public var sourceID: String?
     /// 服务端行 id（历史钉桩；摘要锚与回补对账用）
@@ -70,6 +75,7 @@ public struct TurnPart: Equatable, Sendable, Identifiable {
         toolTitle: String? = nil,
         toolSummary: String? = nil,
         toolCard: ToolCard? = nil,
+        file: FilePart? = nil,
         sourceID: String? = nil,
         serverRowID: Int? = nil,
         segmentIndex: Int? = nil,
@@ -85,6 +91,7 @@ public struct TurnPart: Equatable, Sendable, Identifiable {
         self.toolTitle = toolTitle
         self.toolSummary = toolSummary
         self.toolCard = toolCard
+        self.file = file
         self.sourceID = sourceID
         self.serverRowID = serverRowID
         self.segmentIndex = segmentIndex
@@ -148,6 +155,8 @@ public struct OrderedTurnHistoryItem: Equatable, Sendable {
     public var id: String
     public var text: String
     public var toolCard: ToolCard?
+    /// 文件引用载荷（file 部件专用）
+    public var file: FilePart?
     public var sourceID: String?
     public var serverRowID: Int?
     public var startedAt: TimeInterval
@@ -159,6 +168,7 @@ public struct OrderedTurnHistoryItem: Equatable, Sendable {
         id: String,
         text: String = "",
         toolCard: ToolCard? = nil,
+        file: FilePart? = nil,
         sourceID: String? = nil,
         serverRowID: Int? = nil,
         startedAt: TimeInterval,
@@ -169,6 +179,7 @@ public struct OrderedTurnHistoryItem: Equatable, Sendable {
         self.id = id
         self.text = text
         self.toolCard = toolCard
+        self.file = file
         self.sourceID = sourceID
         self.serverRowID = serverRowID
         self.startedAt = startedAt
@@ -214,6 +225,7 @@ public struct OrderedTurnParts: Equatable, Sendable {
                 toolTitle: item.toolCard?.title,
                 toolSummary: item.toolCard?.summary,
                 toolCard: item.toolCard,
+                file: item.file,
                 sourceID: item.sourceID,
                 serverRowID: item.serverRowID,
                 segmentIndex: item.kind.isText ? textSerial : nil,
@@ -281,6 +293,36 @@ public struct OrderedTurnParts: Equatable, Sendable {
             else { return nil }
             return part.toolCard
         }
+    }
+
+    /// 本轮文件部件（直播与落定共用，恒在过程折叠外）
+    public var fileParts: [FilePart] {
+        parts.compactMap { part in
+            guard part.kind == .file else { return nil }
+            return part.file
+        }
+    }
+
+    /// 文件到达：引用已齐（id＋名＋大小＋下载地址），
+    /// 部件即落定 completed；下载状态不进部件、由
+    /// FileDownloadStore 按 file_id 另记。同 file_id
+    /// 重放不重起。文件是内容不是打断——不封正文、
+    /// 不关思考，照到达序入列。
+    @discardableResult
+    public mutating func appendFile(
+        _ file: FilePart, now: TimeInterval
+    ) -> String {
+        if let existing = parts.first(where: {
+            $0.kind == .file && $0.file?.fileID == file.fileID
+        }) {
+            return existing.id
+        }
+        let id = makeID(.file)
+        parts.append(TurnPart(
+            id: id, kind: .file, status: .completed,
+            file: file, startedAt: now, endedAt: now
+        ))
+        return id
     }
 
     // MARK: - 直播事件（只追加/更新部件）

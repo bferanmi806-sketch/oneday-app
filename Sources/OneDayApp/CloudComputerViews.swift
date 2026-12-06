@@ -551,6 +551,7 @@ struct CloudComputerDetailView: View {
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .contentShape(Rectangle())
                     }
                 } header: {
                     SettingsSectionHeader("凭据与密钥")
@@ -607,7 +608,7 @@ struct CloudComputerDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showCredentialForm) {
+        .blurScaleSheet(isPresented: $showCredentialForm) {
             if let connection {
                 NavigationStack {
                     Form {

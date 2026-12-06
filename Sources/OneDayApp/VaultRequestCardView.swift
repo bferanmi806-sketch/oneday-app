@@ -68,12 +68,12 @@ struct VaultRequestCardView: View {
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Palette.hairline, lineWidth: 0.5)
                 }
 
@@ -90,9 +90,8 @@ struct VaultRequestCardView: View {
                 statusCard(
                     symbol: "checkmark.shield.fill",
                     color: Palette.success,
-                    title: "凭据已安全保存",
+                    title: "安全存储",
                     subtitle: resolvedBlock.map(Self.receiptSubtitle(for:)),
-                    detail: resolvedBlock.flatMap(Self.fieldsLine(for:)),
                     actionTitle: resolvedBlock == nil ? nil : "修改",
                     action: {
                         Haptics.selection()
@@ -125,12 +124,12 @@ struct VaultRequestCardView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Palette.hairline, lineWidth: 0.5)
                     }
                 }
@@ -145,7 +144,7 @@ struct VaultRequestCardView: View {
                 await fetchRequestStatus()
             }
         }
-        .sheet(isPresented: $showSheet) {
+        .blurScaleSheet(isPresented: $showSheet) {
             if let block = resolvedBlock {
                 VaultCredentialSheet(
                     request: block,
@@ -197,31 +196,30 @@ struct VaultRequestCardView: View {
 
     private func statusCard(
         symbol: String, color: Color, title: String,
-        subtitle: String? = nil, detail: String? = nil,
+        subtitle: String? = nil,
         actionTitle: String? = nil, action: (() -> Void)? = nil
     ) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(color)
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(color.opacity(0.12))
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(color)
+            }
+            .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 } else if let block = resolvedBlock {
                     Text(Self.loginSubtitle(for: block))
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
@@ -233,7 +231,7 @@ struct VaultRequestCardView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Palette.primary)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .frame(height: 36)
                         .background(Palette.primaryTint, in: Capsule())
                         .contentShape(Capsule())
                 }
@@ -241,40 +239,38 @@ struct VaultRequestCardView: View {
                 .accessibilityLabel("修改凭据")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.5)
         }
     }
 
     /// 精简预览卡：点「添加」再开底栏填密
     private func pendingTeaser(_ request: MessageVaultRequest) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.18))
-                    Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 40, height: 40)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("安全存储")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(Self.loginSubtitle(for: request))
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.78))
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.18))
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
             }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("安全存储")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                Text(Self.loginSubtitle(for: request))
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
 
             Button {
                 Haptics.selection()
@@ -283,16 +279,17 @@ struct VaultRequestCardView: View {
                 Text("添加")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
                     .background(.white, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
@@ -321,16 +318,14 @@ struct VaultRequestCardView: View {
         }
     }
 
-    /// 回执卡副行（人话口径）：服务标识 · 域名——
-    /// 数据只取标记原文（service/domain），英文标
-    /// 识原样呈现、不编造品牌名；env 键名绝不上卡面
+    /// 回执卡副行（§3.3 定稿）：「登录信息已保存 · 域名」——
+    /// 域名只取标记原文（service/domain），英文标识原样
+    /// 呈现、不编造品牌名；env 键名绝不上卡面
     static func receiptSubtitle(for request: MessageVaultRequest) -> String {
+        let saved = L10n.string("登录信息已保存")
         let host = displayHost(for: request)
-        let service = request.service
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if service.isEmpty || service == host { return host }
-        if host.isEmpty { return service }
-        return "\(service) · \(host)"
+        if host.isEmpty { return saved }
+        return "\(saved) · \(host)"
     }
 
     /// 回执卡字段行：字段以中文名呈现（账号、密码

@@ -48,6 +48,8 @@ struct ChatView: View {
     /// 次轮询重复回队）
     @State var replayedPendingSteerRunIDs: Set<String> = []
     @StateObject var residentSubagents = ResidentSubagentStore.shared
+    /// 胶囊底部液态水滴下拉刷新控制器（work/capsule-drip-refresh）
+    @StateObject private var capsuleDripController = CapsuleDripController()
     @State var showSpawnResidentSheet = false
     var visibleRunEntry: RunLedgerEntry? {
         guard let thread = currentThread, activeRunThreadID == nil || activeRunThreadID == thread.id else { return nil }
@@ -68,6 +70,8 @@ struct ChatView: View {
     // HubView 与 DESIGN §449.2）
 
     @Environment(AppState.self) var appState
+    /// 墨滴翻转控制器（RootView 持有唯一实例并下发；切换钮经它触发倾倒）
+    @Environment(InkDropThemeFlipController.self) var inkFlipController
     /// 锚点物化落盘口（§165）：store 刷新回调经它落盘
     /// （物化方 ApprovalAnchorMaterialization 用环境
     /// context，与 GoalEcho 物化同一落盘面）
@@ -923,6 +927,10 @@ struct ChatView: View {
 
     var isStreaming: Bool { streamingText != nil }
 
+
+    /// Ivory Tide 潮汐态：流式生成中＝说话（陶土），其余＝聆听（粉蓝）。
+    var ivoryTideState: IvoryTideState { isStreaming ? .speaking : .listening }
+
     /// 助手当前活动状态短语（状态行用）：按优先级判定当前状态，
     /// 返回人话短语；nil＝空闲或由其他机制（needsApproval）呈现
     /// 只在本轮真在飞时出词——落定后相位偶发残留
@@ -1063,9 +1071,12 @@ struct ChatView: View {
                 pendingEditSend = nil
             }
         )
-        .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
-            Button("返回对话", role: .cancel) {}
-        } message: { Text(budgetNotice ?? "") }
+        .blurScaleNotice(
+            isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } }),
+            title: "发送已暂停",
+            message: budgetNotice ?? "",
+            buttonTitle: "返回对话"
+        )
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
@@ -1196,7 +1207,7 @@ struct ChatView: View {
             )
         }
 
-        .sheet(isPresented: $showQuickProfilesSheet, onDismiss: {
+        .blurScaleSheet(isPresented: $showQuickProfilesSheet, onDismiss: {
             Task { await refreshMentionRosterIfNeeded(force: true) }
         }) {
             NavigationStack {
@@ -1208,7 +1219,7 @@ struct ChatView: View {
                     }
             }
         }
-        .sheet(isPresented: $showSpawnResidentSheet) {
+        .blurScaleSheet(isPresented: $showSpawnResidentSheet) {
             SpawnResidentSubagentSheet { name, role in
                 if let thread = currentThread ?? ensureThread() {
                     let agent = residentSubagents.enlist(
@@ -1221,7 +1232,7 @@ struct ChatView: View {
                 }
             }
         }
-        .sheet(isPresented: $showQuickConnectorsSheet) {
+        .blurScaleSheet(isPresented: $showQuickConnectorsSheet) {
             NavigationStack {
                 ConnectorsView()
                     .toolbar {
@@ -1275,7 +1286,7 @@ struct ChatView: View {
                 send()
             }
         }
-        .sheet(isPresented: $showSkillBundlesSheet) {
+        .blurScaleSheet(isPresented: $showSkillBundlesSheet) {
             SkillBundlesSheet { cmd in
                 input = cmd
                 send()
@@ -1289,7 +1300,7 @@ struct ChatView: View {
         }
         // 0.36.6：语音输入权限预备页（问前先讲用途，
         // 续编 S1–S4；点麦克风且权限未定时才出现）
-        .sheet(isPresented: $dictation.showPrep) {
+        .blurScaleSheet(isPresented: $dictation.showPrep) {
             DictationPrepSheet(controller: dictation)
         }
     }
@@ -1307,6 +1318,17 @@ struct ChatView: View {
         // 式下底栏坞是页卡的一部分、随卡同走，不需要
         // 也不应该再隐藏（口径变化见 §30）
         chatSurface
+        .background {
+            ZStack(alignment: .bottom) {
+                IvoryTideColors.paper
+                    .ignoresSafeArea()
+                TideBackgroundView(
+                    state: ivoryTideState,
+                    heightFraction: 0.45
+                )
+            }
+            .ignoresSafeArea()
+        }
         // 基础止血包（P6）：服务端会话导入的等待呈现
         // ——旧口径 importingSessionID 只作防重入闸、
         // 无任何视图消费，导入期间页面零反馈（停在
@@ -1495,7 +1517,7 @@ struct ChatView: View {
         .sheet(item: $chatFallbackTarget) { target in
             FileFallbackView(target: target)
         }
-        .sheet(item: $fileOpenTarget) { target in
+        .blurScaleSheet(item: $fileOpenTarget) { target in
             FileOpenView(
                 target: target, origin: .conversation,
                 onRequestResend: { quote in
@@ -2927,6 +2949,16 @@ struct ChatView: View {
             }
         )
         .ignoresSafeArea(edges: [.top, .bottom])
+        .overlay(alignment: .topLeading) {
+            // 胶囊底部液态水滴下拉刷新：挂在顶簇宿主之前，顶簇画在其上，
+            // 水滴颈部藏进胶囊底缘之后；不接命中。
+            CapsuleDripOverlay(
+                controller: capsuleDripController,
+                capsuleBottomY: nativeFedTopInset,
+                scrollHandle: listScrollHandle,
+                onRefresh: { await overviewStore?.refresh(appState: appState) }
+            )
+        }
         .overlay { topBarHostOverlay }
         .overlay(alignment: .top) { floatingToastOverlay }
         .onChange(of: currentThread?.entries.count) { _, _ in
@@ -3792,22 +3824,22 @@ struct ChatView: View {
                             textStyle: style, category: category, boldText: isBold
                         )
                     },
-                    textColor: resolveColor(Palette.userBubbleText),
-                    dimmedColor: resolveColor(Palette.inkSecondaryOnFill)
+                    textColor: IvoryTideColors.uiInk,
+                    dimmedColor: IvoryTideColors.uiSecondary,
                 )
             }
             let entryID = entry.id
             return ChatNativeProsePayload(
                 isUser: true,
-                attributedText: applyFind(rawAttributed),
+                attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: true)),
                 dividerText: dividerText,
-                bubbleFillColor: resolveColor(Palette.userBubbleFill),
+                bubbleFillColor: .clear,
                 linkColor: linkColor,
                 dividerTextColor: dividerTextColor,
                 dividerFont: dividerFont,
-                bubbleCornerRadius: OneDayMetrics.bubbleCorner,
-                bubblePaddingH: OneDayMetrics.bubblePaddingH,
-                bubblePaddingV: OneDayMetrics.bubblePaddingV,
+                bubbleCornerRadius: 0,
+                bubblePaddingH: 0,
+                bubblePaddingV: 0,
                 bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
                 bubbleOpacity: CGFloat(Self.userBubbleOpacity(
                     isWaitingOutbox: Self.isOutboxWaitingState(entry.sendState)
@@ -3875,22 +3907,22 @@ struct ChatView: View {
                         textStyle: style, category: category, boldText: isBold
                     )
                 },
-                textColor: resolveColor(Palette.aiBubbleText),
-                dimmedColor: resolveColor(Palette.aiBubbleSecondaryText)
+                textColor: IvoryTideColors.uiReply,
+                dimmedColor: IvoryTideColors.uiSecondary,
             )
         }
         let entryID = entry.id
         return ChatNativeProsePayload(
             isUser: false,
-            attributedText: applyFind(rawAttributed),
+            attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: false)),
             dividerText: dividerText,
-            bubbleFillColor: resolveColor(Palette.bubbleFill),
+            bubbleFillColor: .clear,
             linkColor: linkColor,
             dividerTextColor: dividerTextColor,
             dividerFont: dividerFont,
-            bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
-            bubblePaddingH: OneDayMetrics.bubblePaddingH,
-            bubblePaddingV: OneDayMetrics.bubblePaddingV,
+            bubbleCornerRadius: 0,
+            bubblePaddingH: 0,
+            bubblePaddingV: 0,
             bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
             bubbleOpacity: 1.0,
             highlightBackgroundColor: highlightBg,
@@ -4558,8 +4590,11 @@ struct ChatView: View {
         // 只负责内容，不再兼任活动头
         // 2026-12-05：起手即建的思考 part 不算内容——
         // 没有正文就不出气泡，否则起手就吐一个空气泡
+        // 文件可先于正文到达：无正文但有文件卡时
+        // 同样出气泡，不让文件等首字
         guard !parts.isEmpty,
               liveTurnStore.hasPublishedText
+                || !liveTurnStore.fileParts.isEmpty
         else { return nil }
         let showsPlaceholder = false
         let store = liveTurnStore
@@ -4570,10 +4605,14 @@ struct ChatView: View {
         revision.addText(nativeRowStyleKey)
         revision.addCount(gapBefore == nil ? 0 : 1)
         let key = liveStreamRowKey()
+        let fileCardsHeight = liveTurnStore.fileParts.reduce(0) { total, _ in
+            total + FilePartCardView.estimatedHeight + OneDayMetrics.spacingS
+        }
         let height = showsPlaceholder
             ? composer.outboxActivityRowHeight
                 + OneDayMetrics.bubblePaddingV * 2
             : liveTurnEstimatedHeight(composer: composer)
+                + fileCardsHeight
                 + OneDayMetrics.bubblePaddingV * 2
         // 接缝登记：落定行继承同一行键，必须能查到
         // 直播行这一高——否则回落 120pt 兜底、气泡
@@ -5190,14 +5229,25 @@ struct ChatView: View {
         composer: ChatNativeRowHeightComposer
     ) -> some View {
         assistantBubble {
-            // 气泡里只放**回答正文打开段**（2026-12-05
-            // 二修）：封段已晋级成条目在到达位定格、思
-            // 考与工具不成行——气泡恒单段单视图。旧按
-            // text part 逐个渲染同一打开段文本的
-            // ForEach＋观察壳在多段回合会重复渲染，随
-            // 批退役；StreamingLiveStoreView 自订 pub-
-            // lishedText，逐字刷新不惊动外层
-            StreamingLiveStoreView(store: store)
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                // 气泡里只放**回答正文打开段**（2026-12-05
+                // 二修）：封段已晋级成条目在到达位定格、思
+                // 考与工具不成行——气泡恒单段单视图。旧按
+                // text part 逐个渲染同一打开段文本的
+                // ForEach＋观察壳在多段回合会重复渲染，随
+                // 批退役；StreamingLiveStoreView 自订 pub-
+                // lishedText，逐字刷新不惊动外层
+                StreamingLiveStoreView(store: store)
+                // 文件部件与正文同级入列：直播期即成卡，
+                // 不等流结束；点按走同一 FilePartCardView
+                ForEach(store.fileParts, id: \.fileID) { part in
+                    FilePartCardView(part: part) { url in
+                        chatQuickLookItem = ChatQuickLookItem(
+                            url: url, name: part.fileName
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -6281,11 +6331,65 @@ struct ChatView: View {
             appState: appState,
             explorationSeed: starterExplorationSeed
         )
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Text("快捷开始")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+        VStack(alignment: .leading, spacing: IvoryTideSpacing.promptGap) {
+            ForEach(suggestions) { suggestion in
+                Button {
+                    Haptics.selection()
+                    StarterSuggestionsAssembly.markUsed(suggestion)
+                    switch suggestion.destination {
+                    case .chat:
+                        input = suggestion.text
+                        send()
+                    case .idea(let id):
+                        appState.router.ideaOpenRequest = id
+                        appState.router.mainTabSwitchRequest = .ideas
+                    case .session(let id):
+                        openEchoSession(id)
+                    case .goal(let id):
+                        appState.router.goalOpenRequest = id
+                        appState.router.mainTabSwitchRequest = .goals
+                    case .approvals:
+                        appState.router.requestHubDestination(.approvalHome)
+                        appState.router.hubOpenRequested = true
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.string(suggestion.title))
+                            .font(.ivoryPrompt)
+                            .foregroundStyle(IvoryTideColors.ink)
+                            .multilineTextAlignment(.leading)
+                        if !suggestion.subtitle.isEmpty {
+                            Text(L10n.string(suggestion.subtitle))
+                                .font(.ivoryAside)
+                                .foregroundStyle(IvoryTideColors.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(IvoryPressButtonStyle())
+                .contextMenu {
+                    Button {
+                        input = suggestion.text
+                        composerFocusHandle.focusAtEnd()
+                    } label: {
+                        Label("填入输入框编辑", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        Haptics.light()
+                        StarterSuggestionsAssembly.markDismissed(suggestion)
+                        starterExplorationSeed += 1
+                    } label: {
+                        Label("不感兴趣", systemImage: "hand.thumbsdown")
+                    }
+                }
+            }
+            Text(L10n.string("Or just start talking. I'll keep the thread."))
+                .font(.ivoryAside)
+                .foregroundStyle(IvoryTideColors.secondary)
+                .padding(.top, 8)
+            HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Button {
                     Haptics.selection()
@@ -6293,142 +6397,30 @@ struct ChatView: View {
                         starterExplorationSeed += 1
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .regular))
-                        Text("换一批")
-                            .font(.footnote.weight(.medium))
-                    }
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(minHeight: OneDayMetrics.minTapTarget)
-                    .contentShape(Rectangle())
+                    Text("换一批")
+                        .font(.ivoryLabel)
+                        .foregroundStyle(IvoryTideColors.secondary)
                 }
-                .buttonStyle(.odPressable)
+                .buttonStyle(IvoryPressButtonStyle())
                 .accessibilityLabel(L10n.string("换一批快捷任务"))
             }
-            .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                ForEach(suggestions) { suggestion in
-                    Button {
-                        Haptics.selection()
-                        StarterSuggestionsAssembly.markUsed(suggestion)
-                        switch suggestion.destination {
-                        case .chat:
-                            input = suggestion.text
-                            send()
-                        case .idea(let id):
-                            appState.router.ideaOpenRequest = id
-                            appState.router.mainTabSwitchRequest = .ideas
-                        case .session(let id):
-                            openEchoSession(id)
-                        case .goal(let id):
-                            appState.router.goalOpenRequest = id
-                            appState.router.mainTabSwitchRequest = .goals
-                        case .approvals:
-                            appState.router.requestHubDestination(.approvalHome)
-                            appState.router.hubOpenRequested = true
-                        }
-                    } label: {
-                        HStack(alignment: .center, spacing: 12) {
-                            Image(systemName: suggestion.symbol)
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(
-                                    suggestion.tier == .actionNeeded
-                                        ? Palette.danger
-                                        : Palette.ink
-                                )
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    suggestion.tier == .actionNeeded
-                                        ? Palette.danger.opacity(0.10)
-                                        : Palette.fillQuaternary,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                )
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(L10n.string(suggestion.title))
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
-                                        .lineLimit(1)
-                                    if let reasonTag = suggestion.reasonTag,
-                                       !reasonTag.isEmpty {
-                                        Text(L10n.string(reasonTag))
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(
-                                                suggestion.tier == .actionNeeded
-                                                    ? Palette.danger
-                                                    : Palette.ink
-                                            )
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(
-                                                suggestion.tier == .actionNeeded
-                                                    ? Palette.danger.opacity(0.10)
-                                                    : Palette.fillQuaternary,
-                                                in: Capsule()
-                                            )
-                                    }
-                                }
-                                Text(L10n.string(suggestion.subtitle))
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.inkMuted)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.odPressable)
-                    .contextMenu {
-                        Button {
-                            input = suggestion.text
-                            composerFocusHandle.focusAtEnd()
-                        } label: {
-                            Label("填入输入框编辑", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            Haptics.light()
-                            StarterSuggestionsAssembly.markDismissed(suggestion)
-                            starterExplorationSeed += 1
-                        } label: {
-                            Label("不感兴趣", systemImage: "hand.thumbsdown")
-                        }
-                    }
-                    if suggestion.id != suggestions.last?.id {
-                        Divider().padding(.leading, 62)
-                    }
-                }
-            }
-            .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            IvoryCapsule(
+                centerKind: .waveform,
+                caption: L10n.string("Ready and listening"),
+                onPlus: { showAttachPanel = true },
+                onCenter: { composerFocusHandle.focusAtEnd() },
+                onClose: { input = "" }
+            )
+            .padding(.top, IvoryTideSpacing.captionToCapsule)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, OneDayMetrics.spacingM)
+        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.top, 34)
         .onAppear {
             StarterSuggestionsAssembly.recordImpressions(suggestions)
         }
-        .onChange(of: starterExplorationSeed) { _, _ in
-            let refreshed = StarterSuggestionsAssembly.currentSuggestions(
-                appState: appState,
-                explorationSeed: starterExplorationSeed
-            )
-            StarterSuggestionsAssembly.recordImpressions(refreshed)
-        }
-        .task {
-            await StarterSuggestionsAssembly
-                .loadContextIfNeeded(appState: appState)
-        }
     }
+
+
 
     /// 条目行内容（§257 起两承载共用同一构建，防两
     /// 承载行内容分叉）：分隔条（有则）＋气泡本体，
@@ -6900,6 +6892,7 @@ struct ChatView: View {
                                 ],
                                 textStyle: .body,
                                 foreground: Palette.userBubbleText,
+                                linkColor: Palette.userBubbleLinkColor,
                                 onSelectionChange: { active in
                                     noteTextSelection(
                                         entryID: entry.id, active: active
@@ -7038,6 +7031,21 @@ struct ChatView: View {
                     content: entry.content,
                     remoteImagePaths: entry.remoteImagePaths
                 )
+                // 文件部件（2026-12-06 文件发送）：整条
+                // 内容是 content_blocks 信封时，file 块
+                // 走文件卡、text 块走正文；旧纯文本不进
+                // 此口（decodeEnvelope 只认信封）
+                let envelopeBlocks = MessageBlockCodec.decodeEnvelope(entry.content)
+                let fileBlocks: [FilePart] = envelopeBlocks?.compactMap {
+                    guard case .file(let part) = $0, part.isValid else { return nil }
+                    return part
+                } ?? []
+                let envelopeText: String? = envelopeBlocks.map {
+                    $0.compactMap {
+                        guard case .text(let text) = $0 else { return nil }
+                        return text
+                    }.joined(separator: "\n\n")
+                }
                 let deliverySplit = scans.delivery
                 // 0.51.2：已被结构化块覆盖的凭据请求
                 // id 集——标记兜底路据此排除同 id、
@@ -7107,7 +7115,8 @@ struct ChatView: View {
                 )
                 let textAfterCards = ChatCardCodec
                     .strippingCardMarkers(from: mediaSplit.text)
-                let displayText = EntryScanMemo.displayText(
+                // 信封条目：正文只读信封里的 text 块
+                let displayText = envelopeText ?? EntryScanMemo.displayText(
                     entryID: entry.id,
                     mediaText: textAfterCards,
                     stripPaths: Set(
@@ -7218,6 +7227,20 @@ struct ChatView: View {
                     )
                     .modifier(messageMenu(for: entry))
                 }
+                // 文件部件（2026-12-06）：信封里的 file
+                // 块按引用成卡（名＋大小＋下载），点开已
+                // 下载文件走 QuickLook（与 presentChat-
+                // FileRoute 同口径：QL 认则预览）
+                ForEach(fileBlocks, id: \.fileID) { part in
+                    // §265（S3）：文件卡是铬件——整行菜单
+                    // 挂载面之一
+                    FilePartCardView(part: part) { url in
+                        chatQuickLookItem = ChatQuickLookItem(
+                            url: url, name: part.fileName
+                        )
+                    }
+                    .modifier(messageMenu(for: entry))
+                }
                 // 云电脑实时预览卡：拦截操作网址，点进全屏接管
                 ForEach(scans.cloudComputer.targets) { target in
                     CloudComputerChatPreviewCard(target: target) {
@@ -7283,6 +7306,7 @@ struct ChatView: View {
                     || (mediaSplit.imagePaths.isEmpty
                         && inlineImages.isEmpty
                         && deliverySplit.deliveryIDs.isEmpty
+                        && fileBlocks.isEmpty
                         && scans.cloudComputer.targets.isEmpty
                         && wholePathRef == nil) {
                     let specialistLayout = ChatSpecialistReplyParser.parse(
@@ -7389,13 +7413,17 @@ struct ChatView: View {
                 // §143：裸路径图片候选同理排除——图
                 // 片永不降为文件卡（查无此图时正文纯
                 // 文本就是它的降级形态）
-                let fileRefs = FileRefDetector.detectStandaloneAnchored(
-                    in: entry.content,
-                    excluding: entry.remoteImagePaths
-                        + mediaSplit.imagePaths
-                        + inlineImages.map(\.path)
-                        + (wholePathRef.map { [$0.path] } ?? [])
-                )
+                // 信封条目不跑裸路径探测（JSON 里的
+                // download_url 不是用户写的路径行）
+                let fileRefs = envelopeBlocks == nil
+                    ? FileRefDetector.detectStandaloneAnchored(
+                        in: entry.content,
+                        excluding: entry.remoteImagePaths
+                            + mediaSplit.imagePaths
+                            + inlineImages.map(\.path)
+                            + (wholePathRef.map { [$0.path] } ?? [])
+                    )
+                    : []
                 if !fileRefs.isEmpty {
                     VStack(
                         alignment: .leading,

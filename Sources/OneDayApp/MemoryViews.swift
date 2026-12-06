@@ -159,21 +159,25 @@ struct MemoryAdvancedView: View {
             // 287 件六：两段都换系统 .alert——第一段
             // 三选一用多钮承载，第二段走统一确认封装
             // （标题按范围点名对象，不再用「确认清空？」）
-            .alert(
-                "选择要清空的范围",
-                isPresented: $showClearOptions
-            ) {
-                Button("清空全部记忆与档案", role: .destructive) {
-                    resetTarget = "all"
-                }
-                Button("仅清空长期记忆（MEMORY）", role: .destructive) {
-                    resetTarget = "memory"
-                }
-                Button("仅清空用户档案（USER）", role: .destructive) {
-                    resetTarget = "user"
-                }
-                Button("取消", role: .cancel) {}
-            }
+            .blurScaleAlert(
+                isPresented: $showClearOptions,
+                title: "选择要清空的范围",
+                actions: [
+                    BlurScaleAlertAction(title: "清空全部记忆与档案", role: .destructive) {
+                        resetTarget = "all"
+
+                    },
+                    BlurScaleAlertAction(title: "仅清空长期记忆（MEMORY）", role: .destructive) {
+                        resetTarget = "memory"
+
+                    },
+                    BlurScaleAlertAction(title: "仅清空用户档案（USER）", role: .destructive) {
+                        resetTarget = "user"
+
+                    },
+                    BlurScaleAlertAction(title: "取消", role: .cancel) {},
+                ]
+            )
             .confirmAlert(
                 isPresented: Binding(
                     get: { resetTarget != nil },

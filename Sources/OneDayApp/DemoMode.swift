@@ -99,6 +99,21 @@ enum DemoSeeder {
             // 散文正文里（代码块不走 UITextView 探测）
             ("assistant", "值班电话 13800138000，状态页 https://example.org/status ，邮箱 oncall@example.org。"),
             ("user", "好，就按你说的顺序来。"),
+            ("user", "把 313 的安装包和一份更新说明发我，我在手机上装一下看看。"),
+            // 文件发送演示（2026-12-06）：content_blocks 信封——
+            // 文本块＋两个 file 块（43MB IPA＋PDF 说明）；下载
+            // 地址是本机演示夹具（127.0.0.1:18081，模拟服务端
+            // /api/files/stream 票据端点），只在演示态出现
+            ("assistant", [
+                "{",
+                "\"version\": 1,",
+                "\"content_blocks\": [",
+                "{\"type\": \"text\", \"text\": \"313 的包在这里，点卡片下载；下载完点开 IPA 进分享表存到 Files 安装，说明可以直接预览。\"},",
+                "{\"type\": \"file\", \"file_id\": \"demo-ipa-313\", \"file_name\": \"OneDay-1.0.5-313.ipa\", \"file_size\": 44196627, \"mime_type\": \"application/octet-stream\", \"sha256\": \"0fffef3fb38057ec81762bfff4afa20ad4980c476c4557103379c3a0773dbfbc\", \"download_url\": \"http://127.0.0.1:18081/api/files/stream?ticket=demo-ipa-313\"},",
+                "{\"type\": \"file\", \"file_id\": \"demo-pdf-note\", \"file_name\": \"313-更新说明.pdf\", \"file_size\": 844, \"mime_type\": \"application/pdf\", \"sha256\": \"8a67c9c9cda2c92bb52d620dd135c5bea5d7cecd61d0188ebf64fb7bec557c2a\", \"download_url\": \"http://127.0.0.1:18081/api/files/stream?ticket=demo-pdf-note\"},",
+                "]",
+                "}",
+            ].joined(separator: "\n")),
         ]
         for (index, sample) in samples.enumerated() {
             let entry = ChatEntry(role: sample.role, content: sample.content, thread: thread)

@@ -369,7 +369,7 @@ struct ContentView: View {
                 appState.router.drawerPresented = false
             }
         }
-        .sheet(
+        .blurScaleSheet(
             isPresented: $showSettings,
             onDismiss: {
                 // 台账 199：设置行深链的 AfterSettings
@@ -419,6 +419,23 @@ struct ContentView: View {
         .task(id: scenePhase) {
             if scenePhase == .active {
                 await overviewStore.poll(appState: appState)
+            }
+        }
+        // 应用锁（设置 → 服务与安全 → 应用锁）：冷启动上锁见下方 .task；
+        // 回后台即上锁，回前台门面自动弹面容。门面盖在根视图上；设置
+        // sheet 打开时回后台，门面在 sheet 收起后才露出来——sheet
+        // 本身已盖住内容，不漏信息。
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                AppLockStore.shared.noteWentBackground()
+            }
+        }
+        .task {
+            AppLockStore.shared.lockOnLaunch()
+        }
+        .overlay {
+            if AppLockStore.shared.isLocked {
+                AppLockGateView()
             }
         }
         // 0.36.20（§86.2）：业务成功信号一到即把在线判

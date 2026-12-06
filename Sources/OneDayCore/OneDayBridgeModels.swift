@@ -477,6 +477,11 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
     /// P1 五字段：旧载荷缺失时按「manual/空依据/pending/
     /// 无任务/不过期」收（0.32.0 前桥不回这些字段）
     public let source: IdeaSource
+    /// 服务端来源原值 verbatim（2026-12-06 点子 why
+    /// 节）：IdeaSource 只剩 generated/manual 两档、
+    /// 原值会被折叠丢掉；本字段留原串供「为什么推这
+    /// 条」节原样呈现，旧载荷缺失时回落到 source 原串
+    public let sourceRaw: String?
     /// 生成卡的依据一句；手记卡为空串
     public let evidence: String
     /// 依据指向的素材编号（S/G/M/K/R 编号，轮内编号），可空
@@ -508,7 +513,7 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         emoji: String? = nil, category: String? = nil,
         deliverables: [BridgeIdeaDeliverable] = [],
         domain: String? = nil, categoryLabel: String? = nil,
-        kind: IdeaKind = .chat
+        kind: IdeaKind = .chat, sourceRaw: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -518,6 +523,7 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         self.domain = domain
         self.categoryLabel = categoryLabel
         self.kind = kind
+        self.sourceRaw = sourceRaw
         self.deliverables = deliverables
         self.goalId = goalId
         self.createdAt = createdAt
@@ -540,7 +546,7 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, detail, goalId, createdAt
-        case source, evidence, evidenceRef, anchorId, dismissReason
+        case source, sourceRaw, evidence, evidenceRef, anchorId, dismissReason
         case resultGoalID, resultBoard
         case status, taskId, expiresAt
         case emoji, deliverables, category
@@ -576,9 +582,15 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         createdAt = try container.decodeIfPresent(
             Double.self, forKey: .createdAt
         ) ?? 0
-        source = IdeaSource.from(
-            try container.decodeIfPresent(String.self, forKey: .source)
+        let rawSource = try container.decodeIfPresent(
+            String.self, forKey: .source
         )
+        source = IdeaSource.from(rawSource)
+        // sourceRaw：有键取键、无键回落到 source 原串，
+        // 旧载荷也不丢原值
+        sourceRaw = try container.decodeIfPresent(
+            String.self, forKey: .sourceRaw
+        ) ?? rawSource
         evidence = try container.decodeIfPresent(
             String.self, forKey: .evidence
         ) ?? ""

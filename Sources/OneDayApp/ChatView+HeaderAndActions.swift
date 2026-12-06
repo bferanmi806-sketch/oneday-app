@@ -173,9 +173,9 @@ extension ChatView {
             AnyView(headerIdentityHero)
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
+                themeCapsule
+                    .padding(.leading, OneDayMetrics.spacingS)
                 Spacer(minLength: OneDayMetrics.spacingS)
-                bellButton
-                    .glassEffect(.regular, in: Circle())
             }
             // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -229,45 +229,104 @@ extension ChatView {
     }
 
     /// 右钮：铃铛＋角标（角标＝未读通知＋待审批，总览桥聚合；2026-11-27 改版）
+    /// 2026-12-06 墨滴切换：铃铛本体拆出 bellButtonLabel 供左上胶囊复用，
+    /// 本钮保留独立玻璃圆盘形态，顶带改用 themeCapsule。
     var bellButton: some View {
         Button {
             showNotifications = true
         } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "bell")
-                    .font(.system(
-                        size: HeaderButtonSpec.glyphPointSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(Palette.ink)
-                    .frame(
-                        width: HeaderButtonSpec.diameter,
-                        height: HeaderButtonSpec.diameter
-                    )
-                if overviewBadgeCount > 0 {
-                    Text("\(overviewBadgeCount)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, OneDayMetrics.spacingXS)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(Palette.dangerFill, in: Capsule())
-                        .offset(x: 4, y: -4)
-                        .accessibilityHidden(true)
-                }
+            bellButtonLabel
+        }
+        .buttonStyle(.odPressable)
+        .glassEffect(.regular, in: Circle())
+        .accessibilityLabel(bellAccessibilityLabel)
+    }
+
+    /// 铃铛标（钮内图形＋角标，不含玻璃容器）：顶带胶囊与独立圆钮共用。
+    var bellButtonLabel: some View {
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: "bell")
+                .font(.system(
+                    size: HeaderButtonSpec.glyphPointSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(Palette.ink)
+                .frame(
+                    width: HeaderButtonSpec.diameter,
+                    height: HeaderButtonSpec.diameter
+                )
+            if overviewBadgeCount > 0 {
+                Text("\(overviewBadgeCount)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, OneDayMetrics.spacingXS)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .background(Palette.dangerFill, in: Capsule())
+                    .offset(x: 4, y: -4)
+                    .accessibilityHidden(true)
             }
-            .contentShape(Circle())
-            .frame(
-                width: OneDayMetrics.minTapTarget,
-                height: OneDayMetrics.minTapTarget
-            )
-            .contentShape(Rectangle())
+        }
+        .contentShape(Circle())
+        .frame(
+            width: OneDayMetrics.minTapTarget,
+            height: OneDayMetrics.minTapTarget
+        )
+        .contentShape(Rectangle())
+    }
+
+    /// 铃铛无障碍文案（胶囊内钮与独立圆钮共用）。
+    var bellAccessibilityLabel: String {
+        overviewBadgeCount > 0
+            ? "通知，\(overviewBadgeCount) 条待处理"
+            : "通知"
+    }
+
+    /// 左上胶囊（墨滴切换＋通知）：切换钮与铃铛收进同一胶囊容器，
+    /// 与 2026-11-27 改版「右侧查找／铃铛收进同一胶囊」同口径；
+    /// 胶囊本身挂玻璃，内两钮不再各挂圆盘，避免双层玻璃。
+    var themeCapsule: some View {
+        HStack(spacing: 0) {
+            themeToggleButton
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(width: 1, height: 24)
+            Button {
+                showNotifications = true
+            } label: {
+                bellButtonLabel
+            }
+            .buttonStyle(.odPressable)
+            .accessibilityLabel(bellAccessibilityLabel)
+        }
+        .frame(height: HeaderButtonSpec.diameter)
+        .glassEffect(.regular, in: Capsule())
+    }
+
+    /// 墨滴切换钮：点按触发墨滴破屏翻页；图标映当前外观（深色月／浅色日，
+    /// 与参考实现同口径）；中心经 inkDropRoot 坐标系量测，供墨滴原点。
+    var themeToggleButton: some View {
+        Button {
+            inkFlipController.requestFlip()
+        } label: {
+            Image(systemName: inkFlipController.isDarkNow ? "moon.fill" : "sun.max.fill")
+                .font(.system(size: HeaderButtonSpec.glyphPointSize, weight: .regular))
+                .foregroundStyle(Palette.ink)
+                .frame(width: HeaderButtonSpec.diameter, height: HeaderButtonSpec.diameter)
+                .contentShape(Circle())
+                .onGeometryChange(for: CGPoint.self) { proxy in
+                    let frame = proxy.frame(in: .named("inkDropRoot"))
+                    return CGPoint(x: frame.midX, y: frame.midY)
+                } action: { _, center in
+                    inkFlipController.toggleOrigin = center
+                }
         }
         .buttonStyle(.odPressable)
         .accessibilityLabel(
-            overviewBadgeCount > 0
-                ? "通知，\(overviewBadgeCount) 条待处理"
-                : "通知"
+            inkFlipController.isDarkNow
+                ? L10n.string("切换到浅色模式")
+                : L10n.string("切换到深色模式")
         )
+        .accessibilityIdentifier("theme.toggle")
     }
 
     /// 居中身份区（§434）：大头像 67pt 居中＋名/状态身份胶囊

@@ -49,6 +49,10 @@ struct IdeasView: View {
     @State private var showHub = false
     /// 详情 sheet 的当前点子（0.47.0：点行不再推页）
     @State private var selectedIdeaID: String?
+    /// 2026-12-06 why 入口：卡面「为什么推这条」
+    /// 点开时置真，详情 sheet 出场即滚到 why 节；
+    /// sheet 关闭时清零（见 selectedIdeaID onChange）
+    @State private var detailStartAtWhy = false
     /// 详情 sheet 当前档位（§470）：每次打开回默认
     /// 档 .medium（onChange 于 selectedIdeaID 落定），
     /// 用户上拖到 .large 只管本次呈现
@@ -136,7 +140,8 @@ struct IdeasView: View {
                 if let selectedIdeaID {
                     IdeaDetailView(
                         store: store, kanban: kanban,
-                        ideaID: selectedIdeaID
+                        ideaID: selectedIdeaID,
+                        startAtWhy: detailStartAtWhy
                     )
                     .presentationDetents(
                         IdeaDetailSheet.detents,
@@ -171,6 +176,10 @@ struct IdeasView: View {
             .onChange(of: selectedIdeaID) { _, newValue in
                 if newValue != nil {
                     detailDetent = IdeaDetailSheet.defaultDetent
+                } else {
+                    // sheet 关了：why 起跳旗清零，下回
+                    // 点行开详情不再误滚
+                    detailStartAtWhy = false
                 }
             }
             // §219：聊天里点点子引用块的回跳——请求在
@@ -190,12 +199,11 @@ struct IdeasView: View {
                 }
                 resolveIdeaOpen()
             }
-            .alert(
-                "这个点子已不在了",
-                isPresented: $ideaGoneNotice
-            ) {
-                Button("好", role: .cancel) {}
-            }
+            .blurScaleNotice(
+                isPresented: $ideaGoneNotice,
+                title: "这个点子已不在了",
+                buttonTitle: "好"
+            )
         }
         .fullscreenPopBridge()
     }
@@ -455,11 +463,35 @@ struct IdeasView: View {
     /// 已定版的快捷放下手势；非 pending 仅有删除，禁全滑以免误触，
     /// 删除仍须经 deleteCandidate 确认。
     private func ideaRow(_ idea: BridgeIdea) -> some View {
-        rowButton(for: idea)
-            .springSwipeActions(
-                trailing: swipeActions(for: idea),
-                allowsFullSwipe: idea.status == .pending
-            )
+        VStack(
+            alignment: .leading,
+            spacing: OneDayMetrics.spacingXS
+        ) {
+            rowButton(for: idea)
+            // 2026-12-06 why 入口：生成卡才出（手记卡
+            // 没有「推」的账）；行按钮之外独立成钮，
+            // 点开详情 sheet 并滚到 why 节
+            if idea.source == .generated {
+                Button {
+                    detailStartAtWhy = true
+                    selectedIdeaID = idea.id
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingXS) {
+                        Image(systemName: "questionmark.circle")
+                        Text(L10n.string("为什么推这条"))
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                }
+                .buttonStyle(.plain)
+                // 与正文列对齐（emoji 44 ＋行间距）
+                .padding(.leading, 44 + OneDayMetrics.spacingM)
+            }
+        }
+        .springSwipeActions(
+            trailing: swipeActions(for: idea),
+            allowsFullSwipe: idea.status == .pending
+        )
     }
 
     private func rowButton(for idea: BridgeIdea) -> some View {
@@ -613,6 +645,9 @@ struct IdeaRowView: View {
 /// 「依据」随卡面收口收进本 sheet——只收依据一
 /// 件（生成卡且 evidence 非空才出），§453 退役的
 /// 信息组（来源/生成于罗列）不复活。
+/// 2026-12-06 先生亲令（再覆盖）：新增「为什么推
+/// 这条」节（来源服务端原值＋选题理由＋生成时间），
+/// 与「依据」节并存；退役口径仅就此节被覆盖。
 /// 0.48.0（§122，用户亲定）：主钮落点改开旁聊——
 /// 未动手卡的「开始吧」＝做这件事的唯一主动作：后
 /// 台照旧建 kanban 任务（台账记账不动），成功后新
@@ -632,6 +667,11 @@ struct IdeaDetailView: View {
     let store: IdeasStore
     let kanban: KanbanStore
     let ideaID: String
+    /// 2026-12-06：卡面 why 入口点开时为真，sheet
+    /// 出场即滚到 why 节；其余入口（行点按/回跳）
+    /// 保持默认顶（FeedView/GoalDetailView 调用点
+    /// 不传即 false）
+    var startAtWhy: Bool = false
 
     @State private var gallery: ImageViewerSession?
     @State private var confirmDelete = false
@@ -646,6 +686,7 @@ struct IdeaDetailView: View {
     var body: some View {
         Group {
             if let idea {
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(
                         alignment: .leading,
@@ -718,6 +759,43 @@ struct IdeaDetailView: View {
                                 alignment: .leading
                             )
                         }
+                        // 2026-12-06 why 节：生成卡才出，
+                        // 与「依据」节并存——来源取服务端
+                        // 原值 verbatim（sourceRaw，旧载
+                        // 荷回落 source 原串）、选题理由
+                        // 取 evidence 原文、生成时间取
+                        // createdAt；空证据不编理由
+                        if idea.source == .generated {
+                            GroupDivider()
+                            VStack(
+                                alignment: .leading,
+                                spacing: OneDayMetrics.spacingS
+                            ) {
+                                Text(L10n.string("为什么推这条"))
+                                    .font(.headline)
+                                    .foregroundStyle(Palette.bodyInk)
+                                Text("\(L10n.string("来源"))：\(idea.sourceRaw ?? idea.source.rawValue)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                if !idea.evidence.isEmpty {
+                                    Text(L10n.string("选题理由"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Palette.inkSecondary)
+                                    ArticleBody(idea.evidence) { gallery = $0 }
+                                }
+                                if idea.createdAt > 0 {
+                                    Text("\(L10n.string("生成时间"))：\(IdeasView.dayTimeText(idea.createdAt))")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                            .id("whySection")
+                        }
                         if let note = store.notes[idea.id] {
                             InlineError(note)
                         }
@@ -735,6 +813,18 @@ struct IdeaDetailView: View {
                 )
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     actionBar(idea)
+                }
+                // 2026-12-06：why 入口点开时出场即滚
+                // 到 why 节（下一 run loop 再滚，等布
+                // 局落定；行点按/回跳不滚）
+                .onAppear {
+                    guard startAtWhy else { return }
+                    DispatchQueue.main.async {
+                        withAnimation {
+                            proxy.scrollTo("whySection", anchor: .top)
+                        }
+                    }
+                }
                 }
             } else {
                 ContentUnavailableView(

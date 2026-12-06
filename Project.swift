@@ -86,6 +86,9 @@ let project = Project(
                 // 户点麦克风时申请；文案说清录音只在本
                 // 机处理、不出手机（规格 §3.4 定版文案）
                 "NSMicrophoneUsageDescription": "OneDay 使用麦克风在 iPhone 上将听写内容转成文字。",
+                // 应用锁（设置 → 服务与安全 → 应用锁）：面容只在本地验证
+                // 解锁，不上传面容信息；缺此键 evaluatePolicy 直接失败。
+                "NSFaceIDUsageDescription": "OneDay 使用面容 ID 确认是你本人在打开 App：只在本地验证解锁，不会上传面容信息。",
                 "NSSpeechRecognitionUsageDescription": "OneDay 使用语音识别把你的话转成文字；识别在你的 iPhone 本机完成，录音不会离开手机。",
                 // 相机（设备扩容批三）：拍照与文档扫
                 // 描都由用户当面取景完成，文案说清发

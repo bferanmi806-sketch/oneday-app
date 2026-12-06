@@ -1127,6 +1127,14 @@ public enum Palette {
     /// 强调实填：与 primary 同源同值（0.26.0 前即同
     /// 值双名，本版直接别名化，语义不变）
     public static var primaryFill: Color { primary }
+    /// 用户泡上链接色：与泡字同色（白字/深字随泡底走
+    /// 对比适配，默认蓝泡 6.54:1）——强调色 primary
+    /// 与泡底同源同色（默认浅档 1.00:1），链接在蓝
+    /// 泡上直接隐形，见 work/link-color 定因。
+    public static var userBubbleLinkColor: Color { userBubbleText }
+    /// 助手泡上链接色：强调色 primary（浅档 5.86:1、
+    /// 深档 6.54:1，压助手卡面达标）。
+    public static var aiBubbleLinkColor: Color { primary }
     /// 主钮饱和强调色：跟随当前主题与用户自定义强调色
     /// （审批「批准」、点子「开始吧」、目标主钮等全局主按钮统一跟随主题色）
     public static var primarySaturated: Color {

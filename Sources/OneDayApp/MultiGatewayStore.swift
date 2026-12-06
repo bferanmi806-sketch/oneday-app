@@ -213,7 +213,7 @@ struct MultiGatewaySection: View {
             guard !appState.isDemo else { return }
             store.ensureCurrentRecorded(config: appState.config, apiKey: appState.apiKey)
         }
-        .sheet(item: $loginTarget, onDismiss: { loginPassword = "" }) { item in
+        .blurScaleSheet(item: $loginTarget, onDismiss: { loginPassword = "" }) { item in
             NavigationStack {
                 Form {
                     Text(item.serverAddress)
@@ -249,7 +249,7 @@ struct MultiGatewaySection: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showAddSheet, onDismiss: { newAPIKey = "" }) {
+        .blurScaleSheet(isPresented: $showAddSheet, onDismiss: { newAPIKey = "" }) {
             NavigationStack {
                 Form {
                     Section("网关信息") {

@@ -93,6 +93,9 @@ struct FeedView: View {
     /// §208 回跳查无此帖的诚实提示（帖已过期/删除；
     /// 引用块里的快照仍可读，提示只管原帖不在）
     @State private var feedPostGoneNotice = false
+    /// 2026-12-06 动态删除：非种子帖动作行删除钮的
+    /// 二次确认待决帖（种子帖走既有 deleteSeed）
+    @State private var deletePostCandidate: BridgeFeedPost?
 
     /// 页顶浮层的实测重叠高度（§126）：顶距改条件
     /// 化——§122 的无条件 64pt（spacingXXL＋spacingM）
@@ -139,7 +142,7 @@ struct FeedView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if store.loadState != .ready {
                     Text("动态")
-                        .font(.pageTitle)
+                        .font(.ivoryPageTitle)
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
@@ -183,8 +186,12 @@ struct FeedView: View {
                 }
             }
             .background {
-                Palette.pageBG
-                    .ignoresSafeArea()
+                ZStack(alignment: .bottom) {
+                    IvoryTideColors.paper
+                        .ignoresSafeArea()
+                    TideBackgroundView(state: .idle, heightFraction: 0.16)
+                }
+                .ignoresSafeArea()
             }
             // §486：页头整簇改页内自持（ContentPage-
             // Header＋大标题＋字段槽，见 feedPageHead），
@@ -212,24 +219,46 @@ struct FeedView: View {
             .onChange(of: store.posts) { _, _ in
                 resolveFeedOpen()
             }
-            .alert(
-                "这篇动态已不在了",
-                isPresented: $feedPostGoneNotice
+            .blurScaleNotice(
+                isPresented: $feedPostGoneNotice,
+                title: "这篇动态已不在了",
+                buttonTitle: "好"
+            )
+            // 2026-12-06 动态删除二次确认：只删这篇
+            // 动态本身；已转成的讨论不受影响；不可逆
+            // 才写「无法撤销」（见 ConfirmAction 规矩）
+            .confirmAlert(
+                isPresented: Binding(
+                    get: { deletePostCandidate != nil },
+                    set: { if !$0 { deletePostCandidate = nil } }
+                ),
+                title: L10n.string("删除这篇动态？"),
+                message: L10n.string("只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。"),
+                actionTitle: L10n.string("删除")
             ) {
-                Button("好", role: .cancel) {}
+                if let post = deletePostCandidate {
+                    // 触感矩阵：删除确认落锤＝impact heavy
+                    //（与点子删除同式）
+                    Haptics.impact(.heavy)
+                    Task {
+                        await store.deletePost(
+                            appState: appState, post: post
+                        )
+                    }
+                }
             }
             // §233：点赞乐观翻心被后台否掉的轻提醒
             // （心已恢复原状，这里只告知一声）
-            .alert(
-                "点赞没成功，请稍后再试。",
+            .blurScaleNotice(
                 isPresented: Binding(
                     get: { store.likeNotice != nil },
                     set: { if !$0 { store.clearLikeNotice() } }
-                )
+                ),
+                title: "点赞没成功，请稍后再试。",
+                buttonTitle: "好"
             ) {
-                Button("好", role: .cancel) {
-                    store.clearLikeNotice()
-                }
+                store.clearLikeNotice()
+
             }
             .task {
                 async let feedTask: Void = loadIfNeeded()
@@ -855,6 +884,26 @@ struct FeedView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 // 第 83 条同式：命中域高外扩到 44、负内边
                 // 距抵消布局——行高仍由字形主导
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -14)
+            // 2026-12-06 动态删除：非种子帖动作行加删
+            // 除钮（与讨论钮同式同命中域），点按只挂
+            // 二次确认、确认后走 store.deletePost 乐
+            // 观删帖＋失败回滚；种子帖仍走既有 deleteSeed
+            Button {
+                deletePostCandidate = post
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingXS) {
+                    Image(systemName: "trash")
+                    Text(L10n.string("删除"))
+                        .lineLimit(1)
+                }
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
@@ -1883,21 +1932,19 @@ struct FeedBriefEditorView: View {
                 )
             }
         }
-        .confirmationDialog(
-            "有未保存的修改",
+        .blurScaleAlert(
             isPresented: $draftConflictShown,
-            titleVisibility: .visible
-        ) {
-            Button("继续编辑未保存的内容") {}
-            Button(
-                "用服务器上的版本", role: .destructive
-            ) {
-                text = baselineText
-                store.discardBriefDraft()
-            }
-        } message: {
-            Text("上次写的内容还没保存，和服务器上的简报不一样。")
-        }
+            title: "有未保存的修改",
+            message: "上次写的内容还没保存，和服务器上的简报不一样。",
+            actions: [
+                BlurScaleAlertAction(title: "继续编辑未保存的内容", role: .normal) {},
+                BlurScaleAlertAction(title: "用服务器上的版本", role: .destructive) {
+                    text = baselineText
+                    store.discardBriefDraft()
+
+                },
+            ]
+        )
     }
 
     /// 编辑卡：页头两行钉住（标题＋一句说明，错误回
