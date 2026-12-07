@@ -40,6 +40,33 @@ final class ChatRenderPlanKeyTests: XCTestCase {
         XCTAssertEqual(key(entries: entries), key(entries: entries))
     }
 
+    func testInterleavedTurnsKeepOwnersAcrossReplay() {
+        struct Row { let id: UUID; let parent: UUID?; let root: Bool }
+        let a = Row(id: UUID(), parent: nil, root: true)
+        let b = Row(id: UUID(), parent: nil, root: true)
+        let steer = Row(id: UUID(), parent: a.id, root: false)
+        let final = Row(id: UUID(), parent: a.id, root: false)
+        let answerB = Row(id: UUID(), parent: b.id, root: false)
+        let ordered = ChatTimelineOrder.grouped([a,b,steer,answerB,final], id: { $0.id }, owner: { $0.parent }, startsTurn: { $0.root })
+        XCTAssertEqual(ordered.map(\.id), [a.id, steer.id, final.id, b.id, answerB.id])
+    }
+
+    func testBackfilledRowIDInvalidatesPlanWithoutChangingTimestamp() {
+        let id = UUID()
+        let pinned = ChatRenderPlanKey.EntryStub(id: id, hasToolCardData: false, createdAt: t0, serverRowID: 7)
+        XCTAssertNotEqual(key(entries: [stub(id)]), key(entries: [pinned]))
+    }
+
+    func testInFlightBubbleOrderIndependentOfRelationshipIteration() {
+        typealias Row = (entry: String, id: UUID, row: Int?, date: Date)
+        let a: Row = ("first", UUID(), 1, t0.addingTimeInterval(2))
+        let b: Row = ("in-flight", UUID(), nil, t0.addingTimeInterval(1))
+        let c: Row = ("second", UUID(), 2, t0)
+        for permutation in [[a,b,c], [a,c,b], [b,a,c], [b,c,a], [c,a,b], [c,b,a]] {
+            XCTAssertEqual(ChatTimelineOrder.ordered(permutation), ["first", "in-flight", "second"])
+        }
+    }
+
     func testEntryOrderDoesNotAffectKey() {
         let ids = [UUID(), UUID(), UUID()]
         let entries = [

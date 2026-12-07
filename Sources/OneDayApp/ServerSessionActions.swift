@@ -249,7 +249,7 @@ struct ServerSessionRow<Content: View>: View {
             leading: managementSwipeActions,
             trailing: [deleteSwipeAction]
         )
-        .alert("重命名会话", isPresented: $showRename) {
+        .blurScaleAlert(Text("重命名会话"), isPresented: $showRename) {
             TextField("会话标题", text: $renameText)
             Button("取消", role: .cancel) {}
             Button("保存") {
@@ -287,7 +287,7 @@ struct ServerSessionRow<Content: View>: View {
                 )
             }
         }
-        .alert("没改成", isPresented: Binding(
+        .blurScaleAlert(Text("没改成"), isPresented: Binding(
             get: { errorText != nil },
             set: { if !$0 { errorText = nil } }
         )) {

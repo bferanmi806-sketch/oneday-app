@@ -294,6 +294,9 @@ protocol HermesClientProtocol: Sendable {
     /// 被 Hermes 拒绝（503 owner_unavailable，源码
     /// gateway/runtime_ownership.py）时的回退路。只落行（可带
     /// model 锁），不带种子——种子仍走 import／后台同步。
+    func fileCatalog(config: ServerConfig, apiKey: String, before: Int64?) async throws -> FileCatalogPage
+    func fileCatalogTicket(config: ServerConfig, apiKey: String, fileID: String) async throws -> FilePart
+    func hideCatalogFile(config: ServerConfig, apiKey: String, fileID: String) async throws
     func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws
     /// 种子导入（0.27.0）：POST /api/sessions/import
     /// （Dashboard 面 cookie 通道）一次落会话行＋全
@@ -521,7 +524,7 @@ protocol HermesClientProtocol: Sendable {
 
     // MARK: - 自定义模型端点与凭据池（Hermes v0.23.0 config_env.py / ops.py）
     func customEndpoints(config: ServerConfig) async throws -> CustomEndpointsResponse
-    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String?, makeDefault: Bool) async throws
+    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String, models: [String], discoverModels: Bool, makeDefault: Bool) async throws -> CustomEndpointsResponse
     func activateCustomEndpoint(config: ServerConfig, endpointID: String) async throws
     func deleteCustomEndpoint(config: ServerConfig, endpointID: String) async throws
     func validateCustomEndpoint(config: ServerConfig, baseURL: String, apiKey: String?, model: String?) async throws -> CustomEndpointValidationResult
@@ -975,6 +978,7 @@ protocol HermesClientProtocol: Sendable {
     func markServerNotificationsRead(
         config: ServerConfig, ids: [Int]
     ) async throws
+    func inboxReceipts(config: ServerConfig, lookup: [String], read: [String], removed: [String]) async throws -> InboxReceipts
     /// DELETE /api/files {path, recursive}
     func deleteFile(config: ServerConfig, path: String, recursive: Bool) async throws
     /// GET /api/files/download?path= → 原始字节（预览/下载共用）
@@ -1102,7 +1106,15 @@ protocol HermesClientProtocol: Sendable {
 /// URLSession 实现。会话 cookie 走 .shared 存储：登录一次，
 /// 后续 /api/* 自动带上；进程重启后 cookie 仍在（系统持久化），
 /// 过期则由 AppState 的自动重登兜底。
+struct InboxReceipts: Codable, Sendable {
+    var read: [String] = []
+    var removed: [String] = []
+}
+
 extension HermesClientProtocol {
+    func inboxReceipts(config: ServerConfig, lookup: [String], read: [String], removed: [String]) async throws -> InboxReceipts {
+        throw HermesError.unexpectedStatus(endpoint: "通知同步", status: 501)
+    }
     func serverNotifications(
         config: ServerConfig
     ) async throws -> ServerNotificationListResponse {
@@ -1398,7 +1410,7 @@ extension HermesClientProtocol {
         throw HermesError.unexpectedStatus(endpoint: L10n.string("自定义模型地址"), status: 501)
     }
 
-    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String?, makeDefault: Bool) async throws {
+    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String, models: [String], discoverModels: Bool, makeDefault: Bool) async throws -> CustomEndpointsResponse {
         throw HermesError.unexpectedStatus(endpoint: L10n.string("保存自定义地址"), status: 501)
     }
 

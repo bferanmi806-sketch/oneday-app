@@ -206,6 +206,7 @@ struct FeedPostCacheDTO: Codable, Equatable {
     var id: String
     var kind: String
     var title: String
+    var summary: String?
     var body: String
     var refs: [RefDTO]
     var links: [LinkDTO]
@@ -310,6 +311,7 @@ struct FeedPostCacheDTO: Codable, Equatable {
         id = post.id
         kind = post.kind.rawValue
         title = post.title
+        summary = post.summary
         body = post.body
         refs = post.refs.map(RefDTO.init)
         links = post.links.map(LinkDTO.init)
@@ -338,7 +340,7 @@ struct FeedPostCacheDTO: Codable, Equatable {
             createdAt: createdAt, expiresAt: expiresAt,
             readAt: readAt, emoji: emoji, likedAt: likedAt,
             category: category, usefulness: usefulness,
-            eventKind: eventKind
+            eventKind: eventKind, summary: summary
         )
     }
 }

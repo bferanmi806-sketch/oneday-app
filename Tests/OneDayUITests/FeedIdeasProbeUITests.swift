@@ -11,6 +11,26 @@ final class FeedIdeasProbeUITests: XCTestCase {
         continueAfterFailure = true
     }
 
+    func testPhysicalFeedRefreshAndOpenTopics() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Requires a configured physical phone")
+        #else
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-appLanguage", "zh-Hans"]
+        app.launch()
+        app.open(try XCTUnwrap(URL(string: "oneday://feed")))
+        let edit = app.buttons["关注话题"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        app.swipeDown()
+        edit.tap()
+        XCTAssertTrue(app.staticTexts["关注话题"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textViews.firstMatch.exists)
+        app.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        #endif
+    }
+
     func testFeedFrames() throws {
         var lines: [String] = []
         let app = XCUIApplication()
@@ -27,13 +47,13 @@ final class FeedIdeasProbeUITests: XCTestCase {
         tapTab(app, index: 1, label: "动态")
         Thread.sleep(forTimeInterval: 2)
         lines.append("FEED_CAPSULE exists=\(app.buttons["topbar.identityCapsule"].exists) frame=\(fmt(app.buttons["topbar.identityCapsule"].frame))")
-        lines.append("FEED_SLIDERS exists=\(app.buttons["编辑简报"].exists)")
+        lines.append("FEED_SLIDERS exists=\(app.buttons["关注话题"].exists)")
         shot(app, name: "feed-resting")
         app.swipeUp()
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         lines.append("FEED_SCROLLED_CAPSULE exists=\(app.buttons["topbar.identityCapsule"].exists)")
-        lines.append("FEED_SCROLLED_SLIDERS exists=\(app.buttons["编辑简报"].exists)")
+        lines.append("FEED_SCROLLED_SLIDERS exists=\(app.buttons["关注话题"].exists)")
         shot(app, name: "feed-scrolled")
         emit(lines + ["VERDICT=FEED-DONE"])
     }
@@ -127,6 +147,26 @@ final class FeedIdeasProbeUITests: XCTestCase {
 }
 
 extension FeedIdeasProbeUITests {
+    func testFeedArticleReturnsWithEdgeSwipe() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odFeedNavigationFixture", "-appLanguage", "zh-Hans"]
+        app.launch()
+        tapTab(app, index: 1, label: "动态")
+        let post = app.descendants(matching: .any)["feed.post.demo-navigation"].firstMatch
+        guard post.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        let title = post.label
+        XCTAssertFalse((post.value as? String ?? "").isEmpty)
+        shot(app, name: "feed-editorial-card")
+        post.tap()
+        XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(post.isHittable)
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: .init(dx: 0.015, dy: 0.48))
+            .press(forDuration: 0.08, thenDragTo: window.coordinate(withNormalizedOffset: .init(dx: 0.85, dy: 0.48)))
+        XCTAssertTrue(post.waitForExistence(timeout: 3))
+        XCTAssertTrue(post.isHittable)
+    }
+
     func testTaskRowsOpenHermesTaskDetailAndReturnWithEdgeSwipe() {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]

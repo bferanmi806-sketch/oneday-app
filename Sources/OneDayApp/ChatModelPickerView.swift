@@ -20,6 +20,8 @@ struct ChatModelPickerView: View {
     let groups: [ChatModelGroup]
     let current: ChatModelChoice
     let onSelect: (ChatModelChoice) -> Void
+    var followsDefault = false
+    var followDefault: (() -> Void)?
     /// 隐藏一组（宿主＝ChatView→AppState 落账）；nil
     /// 时不给隐藏动作（枢纽等只读复用面）。收纳组
     /// （未配置的服务商）隐藏按行原组逐家回调——本
@@ -69,6 +71,11 @@ struct ChatModelPickerView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !isSearching, let followDefault {
+                    Section {
+                        ModelListRow(title: L10n.string("跟随服务器默认"), isCurrent: followsDefault, onSelect: followDefault)
+                    }
+                }
                 Section {
                     ForEach(displayGroups) { display in
                         groupHeader(display)
@@ -80,6 +87,8 @@ struct ChatModelPickerView: View {
                     }
                 }
                 Section {
+                    NavigationLink { ModelSettingsView() } label: { Label("管理模型与服务商", systemImage: "slider.horizontal.3") }
+                } footer: {
                     Text("只对这条对话生效")
                         .font(.footnote)
                         .foregroundStyle(DesignTokens.secondaryText)
@@ -94,7 +103,7 @@ struct ChatModelPickerView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: Text("搜索模型")
             )
-            .navigationTitle("模型")
+            .navigationTitle("本对话模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -194,7 +203,7 @@ struct ChatModelPickerView: View {
         ModelListRow(
             title: choice.model,
             subline: subline(for: choice, origin: origin),
-            isCurrent: choice.providerField == current.providerField &&
+            isCurrent: !followsDefault && choice.providerField == current.providerField &&
                 ModelDisplayNames.canonicalID(for: choice.model) == ModelDisplayNames.canonicalID(for: current.model),
             titleLineLimit: 2,
             onSelect: { onSelect(choice) }

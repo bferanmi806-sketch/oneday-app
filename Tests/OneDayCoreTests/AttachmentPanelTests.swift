@@ -2,7 +2,7 @@ import OneDayCore
 import XCTest
 
 /// §147 附件面板钉测：授权政策矩阵（只读现态、不发
-/// 请求）、照片条拼装（相机恒首、去重、截断）、图片
+/// 请求）、照片条拼装（排序、去重、截断）、图片
 /// 接入闸与汇总文案（两条取图路共用）、视频入条命名。
 /// §152 修订二续：照片条多选（切换/呈现序/确认文案）。
 /// D5（台账 11）续：布局常量单源＋贴合高度三态逐值。
@@ -20,41 +20,30 @@ final class AttachmentPanelTests: XCTestCase {
 
     // MARK: 照片条拼装
 
-    func testStripStartsWithCameraThenPhotosInOrder() {
-        let cells = AttachmentPanel.stripCells(
-            photoIDs: ["a", "b", "c"]
-        )
-        XCTAssertEqual(
-            cells,
-            [.camera, .photo(id: "a"), .photo(id: "b"), .photo(id: "c")]
-        )
+    func testStripKeepsPhotoOrder() {
+        let ids = AttachmentPanel.recentPhotoIDs(["a", "b", "c"])
+        XCTAssertEqual(ids, ["a", "b", "c"])
     }
 
-    func testStripWithNoPhotosIsCameraOnly() {
-        XCTAssertEqual(AttachmentPanel.stripCells(photoIDs: []), [.camera])
+    func testStripWithNoPhotosIsEmpty() {
+        XCTAssertEqual(AttachmentPanel.recentPhotoIDs([]), [])
     }
 
     func testStripDedupesKeepingFirstOccurrence() {
-        let cells = AttachmentPanel.stripCells(
-            photoIDs: ["a", "b", "a", "c", "b"]
-        )
-        XCTAssertEqual(
-            cells,
-            [.camera, .photo(id: "a"), .photo(id: "b"), .photo(id: "c")]
-        )
+        let ids = AttachmentPanel.recentPhotoIDs(["a", "b", "a", "c", "b"])
+        XCTAssertEqual(ids, ["a", "b", "c"])
     }
 
     func testStripTruncatesAtLimit() {
         let ids = (0..<50).map { "p\($0)" }
-        let cells = AttachmentPanel.stripCells(photoIDs: ids, limit: 30)
-        XCTAssertEqual(cells.count, 31)
-        XCTAssertEqual(cells.last, .photo(id: "p29"))
+        let visible = AttachmentPanel.recentPhotoIDs(ids, limit: 30)
+        XCTAssertEqual(visible.count, 30)
+        XCTAssertEqual(visible.last, "p29")
     }
 
     func testStripDefaultLimitIsThirty() {
         let ids = (0..<40).map { "p\($0)" }
-        let cells = AttachmentPanel.stripCells(photoIDs: ids)
-        XCTAssertEqual(cells.count, 1 + AttachmentPanel.stripPhotoLimit)
+        XCTAssertEqual(AttachmentPanel.recentPhotoIDs(ids).count, AttachmentPanel.stripPhotoLimit)
     }
 
     // MARK: 图片接入闸与文案
@@ -164,35 +153,35 @@ final class AttachmentPanelTests: XCTestCase {
 
     func testLayoutConstants() {
         // 常量单源：与 AttachmentPanelView 引用同值
-        XCTAssertEqual(AttachmentPanel.Layout.cellSize, 118)
-        XCTAssertEqual(AttachmentPanel.Layout.rowHeight, 52)
-        XCTAssertEqual(AttachmentPanel.Layout.titleRowHeight, 22)
+        XCTAssertEqual(AttachmentPanel.Layout.cellSize, 104)
+        XCTAssertEqual(AttachmentPanel.Layout.actionHeight, 80)
+        XCTAssertEqual(AttachmentPanel.Layout.titleRowHeight, 44)
         XCTAssertEqual(
             AttachmentPanel.Layout.confirmButtonHeight, 56
         )
     }
 
     func testFittedSheetHeightThreeStates() {
-        // 无库态：32（padding）＋ 105（动作行）＝ 137
+        // 无库态：32（padding）＋ 80（附件入口）＝ 112
         let noLibrary = AttachmentPanel.fittedSheetHeight(
             showsLibrary: false,
             hasSelection: false
         )
-        XCTAssertEqual(noLibrary, 137)
+        XCTAssertEqual(noLibrary, 112)
 
-        // 有库未选：32 ＋ 152（库区）＋ 16 ＋ 105 ＝ 305
+        // 有库未选：32 ＋ 156（照片区）＋ 16 ＋ 80 ＝ 284
         let libraryNoSelection = AttachmentPanel.fittedSheetHeight(
             showsLibrary: true,
             hasSelection: false
         )
-        XCTAssertEqual(libraryNoSelection, 305)
+        XCTAssertEqual(libraryNoSelection, 284)
 
-        // 有库已选：305 ＋ 16 ＋ 56（§461 确认按钮）＝ 377
+        // 有库已选：284 ＋ 16 ＋ 56（确认按钮）＝ 356
         let libraryWithSelection = AttachmentPanel.fittedSheetHeight(
             showsLibrary: true,
             hasSelection: true
         )
-        XCTAssertEqual(libraryWithSelection, 377)
+        XCTAssertEqual(libraryWithSelection, 356)
     }
 
     func testFittedSheetHeightExcludesSafeArea() {
@@ -203,6 +192,6 @@ final class AttachmentPanelTests: XCTestCase {
             showsLibrary: false,
             hasSelection: false
         )
-        XCTAssertEqual(height, 137)
+        XCTAssertEqual(height, 112)
     }
 }

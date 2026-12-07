@@ -3,12 +3,6 @@ import OneDayDesign
 import SwiftUI
 import SwiftData
 
-/// 工作行详情 sheet 档位（对位 Muse Activity：默认半屏、可上拖大档）
-enum HubLedgerDetailSheet {
-    static let detents: Set<PresentationDetent> = [.medium, .large]
-    static let defaultDetent: PresentationDetent = .medium
-}
-
 /// 枢纽页「活动」段＝工作台账（规格 work-ledger-
 /// design-20261110.md §5.6：会话拼装活动流退役、段
 /// 名保留）：按天分组的工作时间线——标题是「干了
@@ -107,8 +101,6 @@ struct HubLedgerSection: View {
     @State private var snapshotCache = LedgerSnapshotCache()
     /// Muse：点行开半屏详情，不再 NavigationLink 推页
     @State private var selectedDetailItem: LedgerItem?
-    @State private var detailDetent: PresentationDetent =
-        HubLedgerDetailSheet.defaultDetent
 
     var body: some View {
         Group {
@@ -122,9 +114,9 @@ struct HubLedgerSection: View {
                         .padding(.horizontal, OneDayMetrics.hubGutter)
                 case .unavailable(let message):
                     ContentUnavailableView {
-                        Label("台账还没上线", systemImage: "list.bullet")
+                        Label("活动记录暂不可用", systemImage: "list.bullet")
                     } description: {
-                        Text(message ?? "台账功能还没开通。开通后，这里会自动开始记录每件工作的进度。")
+                        Text(message ?? L10n.string("暂时无法读取 Hermes 会话，请稍后重试。"))
                     } actions: {
                         Button("重新检查") {
                             Task { await store.load(appState: appState) }
@@ -133,7 +125,7 @@ struct HubLedgerSection: View {
                     }
                 case .failed(let message):
                     ContentUnavailableView {
-                        Label("台账没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
+                        Label("活动记录暂未同步", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(message)
                     } actions: {
@@ -147,20 +139,14 @@ struct HubLedgerSection: View {
                 }
             }
         }
-        .blurScaleSheet(item: $selectedDetailItem) { item in
+        .sheet(item: $selectedDetailItem) { item in
             NavigationStack {
                 destination(for: item, chrome: .bottomSheet)
             }
             .fullscreenPopBridge()
-            .presentationDetents(
-                HubLedgerDetailSheet.detents,
-                selection: $detailDetent
-            )
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
-            .onAppear {
-                detailDetent = HubLedgerDetailSheet.defaultDetent
-            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(32)
         }
         .task {
             await store.load(appState: appState)
@@ -208,40 +194,11 @@ struct HubLedgerSection: View {
             // §477：「正在进行」段头行（计数文案＋蓝色
             // ⊕ 新建菜单）整行退役——进行中条目并入
             // 今天段以状态副题呈现（见 ledgerRow），新
-            // 建入口回任务/监测本面。迟滞注脚是鲜度信
-            // 号、不随段头丢：降为独立弱提示行保留
-            if !store.connectionLost,
-               store.freshness == .lagging,
-               let note = store.freshness.note(
-                   ledgerUpdatedAt: store.ledgerUpdatedAt
-               ) {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, OneDayMetrics.hubGutter)
-                    .padding(.vertical, OneDayMetrics.spacingXS)
-            }
-            if store.summary?.degraded == true {
+            if let syncIssue = store.syncIssue {
                 banner(
-                    icon: "exclamationmark.triangle",
-                    text: "台账目前处于降级状态",
-                    detail: "记录可能不完整，其余部分照常更新。"
-                )
-            }
-            if store.connectionLost {
-                banner(
-                    icon: "wifi.slash",
-                    text: "台账暂时连不上",
-                    detail: "显示的是最后一次拿到的记录，恢复后会自动更新。"
-                )
-            } else if store.freshness == .stalled {
-                banner(
-                    icon: "exclamationmark.triangle",
-                    text: store.freshness.note(
-                        ledgerUpdatedAt: store.ledgerUpdatedAt
-                    ) ?? "台账已停更",
-                    detail: "负责对账的程序可能停了，新进度暂时不会出现。"
+                    icon: "arrow.clockwise",
+                    text: L10n.string("活动记录暂未同步"),
+                    detail: syncIssue
                 )
             }
             ledgerList
@@ -328,17 +285,15 @@ struct HubLedgerSection: View {
                 // 「活动记录」一节之下；今天默认展开、
                 // 其余默认折叠（初始化见 initializeCollapsedDays）
                 if snapshot.daySections.isEmpty && store.pendingTurns.isEmpty && localRequests.isEmpty {
-                    // 空态只许在「已就绪且确实为空」时宣称
-                    // 无活动；加载中/失败/未上线各归其态，
-                    // 不许把没读出来冒充没有（2026-11-28
-                    // 真机报：退出重进整页变空）
                     switch store.loadState {
                     case .ready:
-                        Text("暂无近期活动。使用工具、请求确认或交付文件时，会在这里留下记录。")
-                            .font(.footnote)
-                            .foregroundStyle(DesignTokens.secondaryText)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(rowInsets)
+                        if store.syncIssue == nil {
+                            Text("暂无近期活动。使用工具、请求确认或交付文件时，会在这里留下记录。")
+                                .font(.footnote)
+                                .foregroundStyle(DesignTokens.secondaryText)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(rowInsets)
+                        }
                     case .loading:
                         ProgressView()
                             .listRowSeparator(.hidden)
@@ -350,7 +305,7 @@ struct HubLedgerSection: View {
                             .listRowSeparator(.hidden)
                             .listRowInsets(rowInsets)
                     case .unavailable(let message):
-                        Text(message ?? "台账尚未上线")
+                        Text(message ?? L10n.string("活动记录暂不可用"))
                             .font(.footnote)
                             .foregroundStyle(DesignTokens.secondaryText)
                             .listRowSeparator(.hidden)
@@ -392,12 +347,6 @@ struct HubLedgerSection: View {
                 }
             }
             .listStyle(.plain)
-            // 陈旧呈现（§2.5）：停更或断连时旧数据弱化，
-            // 不许同字重同位置冒充现值
-            .opacity(
-                store.connectionLost || store.freshness == .stalled
-                    ? 0.55 : 1
-            )
             .refreshable {
                 await cronStore.refresh()
                 await store.load(appState: appState)
@@ -433,7 +382,7 @@ struct HubLedgerSection: View {
         chrome: LedgerDetailChrome = .pushed
     ) -> some View {
         if let step = store.eventStep(for: item) {
-            ActivityStepDetailView(record: step)
+            ActivityStepDetailView(record: step, onClose: { selectedDetailItem = nil })
         } else if item.origin == "activity_files" {
             VStack(alignment: .leading, spacing: 12) {
                 Text(item.title).font(.headline)
@@ -443,7 +392,8 @@ struct HubLedgerSection: View {
         } else if item.link?.kind == "monitor",
            let monitorID = item.link?.targetId {
             MonitorDetailView(
-                store: monitorsStore, monitorID: monitorID
+                store: monitorsStore, monitorID: monitorID,
+                onClose: { selectedDetailItem = nil }
             )
         } else {
             LedgerDetailView(

@@ -9,6 +9,7 @@ import SwiftUI
 struct MonitorDetailView: View {
     let store: MonitorsStore
     let monitorID: String
+    var onClose: (() -> Void)?
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -68,7 +69,7 @@ struct MonitorDetailView: View {
                 if await store.delete(
                     appState: appState, monitorID: monitorID
                 ) {
-                    dismiss()
+                    if let onClose { onClose() } else { dismiss() }
                 }
             }
         }

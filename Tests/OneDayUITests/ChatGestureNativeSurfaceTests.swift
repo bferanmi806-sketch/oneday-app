@@ -32,6 +32,105 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
 
     // MARK: - 用例
 
+    func testVisualLight() { captureAppearance("light") }
+    func testThinkingDrawerDetents() {
+        let app = launchDemoApp()
+        openSeededThread(in: app, locateGestureMessage: false)
+        let reject = app.buttons["驳回"].firstMatch
+        for _ in 0..<2 where reject.waitForExistence(timeout: 2) { reject.tap() }
+        let row = app.buttons["chat.turnSteps"].firstMatch
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<5 {
+            if row.exists && row.isHittable { break }
+            list.swipeDown()
+        }
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        let handle = app.descendants(matching: .any)["chat.turnSteps.handle"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5))
+        XCTAssertEqual(handle.value as? String, "2 / 3")
+        let thought = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "核对安装包版本", "核对安装包版本")
+        ).firstMatch
+        XCTAssertTrue(thought.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "thinking-drawer-half"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let halfY = handle.frame.midY
+        let start = handle.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(.init(dx: 0, dy: -180)))
+        XCTAssertEqual(handle.value as? String, "3 / 3")
+        XCTAssertLessThan(handle.frame.midY, halfY - 40)
+        handle.tap()
+        XCTAssertEqual(handle.value as? String, "1 / 3")
+        XCTAssertGreaterThan(handle.frame.midY, halfY + 40)
+        let close = app.buttons["chat.turnSteps.close"]
+        XCTAssertTrue(close.isHittable)
+        close.tap()
+        XCTAssertTrue(handle.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable)
+    }
+
+    func testReadingLongReply() {
+        let app = launchDemoApp()
+        openSeededThread(in: app)
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        // Clear the two synthetic review requests to capture the normal reading state.
+        let reject = app.buttons["驳回"].firstMatch
+        for _ in 0..<2 {
+            XCTAssertTrue(reject.waitForExistence(timeout: 5))
+            reject.tap()
+        }
+        XCTAssertTrue(reject.waitForNonExistence(timeout: 5))
+        let start = list.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.28))
+        let end = list.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.78))
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "回到底部")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertEqual(button.frame.midX, app.frame.midX, accuracy: 2)
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "chat-reading"
+        image.lifetime = .keepAlways
+        add(image)
+        button.tap()
+    }
+
+    func testVisualDark() { captureAppearance("dark") }
+    func testVisualLargeText() { captureAppearance("light", large: true) }
+    func testVisualCustomChatColors() { captureAppearance("light", custom: true) }
+
+    private func captureAppearance(_ mode: String, large: Bool = false, custom: Bool = false) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans", "-appearanceMode", mode,
+                               "-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityM" : "UICTContentSizeCategoryL"]
+        if custom {
+            app.launchArguments += ["-chatBackgroundColorOverride", String(0xF1F5FA),
+                                    "-chatUserBubbleOverride", String(0x27466E), "-chatAIBubbleOverride", String(0xDCEADB)]
+        }
+        app.launch()
+        let variant = custom ? "custom" : (large ? "large" : mode)
+        func capture(_ page: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "\(page)-\(variant)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        openSeededThread(in: app)
+        capture("chat")
+        guard !custom else { return }
+        app.buttons["drawer.open"].firstMatch.tap()
+        let settings = app.buttons["设置"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.isHittable)
+        capture("drawer")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10))
+        capture("settings")
+    }
+
     func testComposerKeepsOneHittableActionAsDraftChanges() {
         let app = launchDemoApp()
         openSeededThread(in: app)
@@ -60,6 +159,19 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
         XCTAssertTrue(microphone.isHittable)
         XCTAssertFalse(send.exists)
         XCTAssertFalse(stop.exists)
+    }
+
+    func testDeliveredReceiptDisappearsAfterSending() {
+        let app = launchDemoApp()
+        let field = app.textViews["composerField"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        app.typeText("Receipt timing")
+        app.buttons["发送"].firstMatch.tap()
+        let receipt = app.descendants(matching: .any)["chat.deliveryReceipt"].firstMatch
+        let delivered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", "已送达"), object: receipt)
+        XCTAssertEqual(XCTWaiter.wait(for: [delivered], timeout: 6), .completed)
+        XCTAssertTrue(receipt.waitForNonExistence(timeout: 6))
     }
 
     func testSendingKeepsSingleLineEditorAtKeyboardAnchor() {
@@ -482,7 +594,7 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
 
     /// 打开演示种子会话（与基线同路：抽屉本地
     /// 行点开种子会话；列表滚动口径换集合视图）
-    private func openSeededThread(in app: XCUIApplication) {
+    private func openSeededThread(in app: XCUIApplication, locateGestureMessage: Bool = true) {
         assertNativeSurface(in: app)
         let openButton = app.buttons["drawer.open"]
         XCTAssertTrue(
@@ -539,6 +651,7 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
                 .waitForExistence(timeout: 15),
             "点种子行后顶栏胶囊未出现——抽屉导航没落定"
         )
+        guard locateGestureMessage else { return }
         // 跳到底部：走生产「回到底部」钮，无钮时
         // 以列表上滑兜底；落底后末条消息物化在屏内
         let toBottom = app.buttons["chevron.down"]

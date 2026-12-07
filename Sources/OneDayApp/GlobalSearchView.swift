@@ -58,7 +58,7 @@ struct GlobalSearchView: View {
     private var cronHits: [CronJob] {
         guard !trimmedQuery.isEmpty else { return [] }
         let needle = trimmedQuery.lowercased()
-        return cronStore.jobs.filter {
+        return cronStore.userJobs.filter {
             $0.title.lowercased().contains(needle)
                 || ($0.prompt?.lowercased().contains(needle)
                     ?? false)

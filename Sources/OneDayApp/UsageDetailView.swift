@@ -57,10 +57,7 @@ struct UsageDetailView: View {
     /// 随动态字号同比例缩放）
     @ScaledMetric(relativeTo: .body) private var machinePercentLineHeight: CGFloat = 28
     @ScaledMetric(relativeTo: .caption) private var machineLabelLineHeight: CGFloat = 21
-    @ScaledMetric(relativeTo: .caption) private var totalLabelLineHeight: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var totalValueLineHeight: CGFloat = 35
-    @ScaledMetric(relativeTo: .caption) private var sectionTitleLineHeight: CGFloat = 20
-    @ScaledMetric(relativeTo: .caption) private var captionLineHeight: CGFloat = 18
+    @ScaledMetric(relativeTo: .largeTitle) private var usageTotalFontSize: CGFloat = 34
 
     /// caption＝服务器名（参照 LargeTitle 的 caption；客户端没有服务器别名，
     /// 以当前连接的 host 为名）
@@ -72,26 +69,8 @@ struct UsageDetailView: View {
 
     var body: some View {
         ScrollView {
-            // 布局照参照 server-usage-screen 的栈构成（内容栈 gap-4＝16、
-            // 报告栈 gap-5＝20、段＝题＋gap-2＝8＋卡）：前两轮用 List 承载时
-            // 段距被 settingsListLayout 的 28 顶住（本页 .listSectionSpacing
-            // 覆盖离 List 远、压不过直接挂在 List 上的值）且段头另有系统
-            // 内边距叠加，渲染净距恒大于设定值——本轮改纯栈，间距由构造决定。
-            // 间距系统：全页间距只走 4pt 阶梯（4/8/12/16/20/24）且由本容器
-            // 单源管理（容器边距 16/12/24、块距 16、报告块距 20、段距 8、
-            // 卡内边距 8/12/16），块内不留阶梯外数值；文本行盒是字阶轴、
-            // 不占阶梯（各 @ScaledMetric 处注明出处）。caption 首字母被切
-            // 亦同源于 List 宿主：二分实证去 lineLimit、去页头 frame、去
-            // settingsListLayout 横向 contentMargins 均不解，单换
-            // .listStyle(.plain) 即解——病灶在 .insetGrouped 首行单元格
-            // 的内嵌裁剪（SettingsView.swift settingsListLayout），离开
-            // List 宿主后自解。
-            VStack(alignment: .leading, spacing: 16) {
-                headerBlock
-                serverStatusSection
-                planSection
+            VStack(alignment: .leading, spacing: 20) {
                 pickerBlock
-
                 if days == 0 {
                     customDateBlock
                 }
@@ -102,13 +81,18 @@ struct UsageDetailView: View {
 
                 if let usage {
                     reportStack(usage)
-                } else if errorMessage == nil {
-                    loadingCard
+                } else {
+                    if errorMessage == nil {
+                        loadingCard
+                    }
+                    planSection
                 }
+                serverStatusSection
+                if let serverCaption { Text(verbatim: serverCaption).font(.footnote).foregroundStyle(DesignTokens.secondaryText) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
+            .padding(.horizontal, OneDayMetrics.spacingM)
+            .padding(.top, OneDayMetrics.spacingS)
             .padding(.bottom, 24)
         }
         .background(DesignTokens.pageBackground)
@@ -124,37 +108,14 @@ struct UsageDetailView: View {
 
     // MARK: - 页头与分段骨架（照参照 LargeTitle / SettingsSection）
 
-    /// LargeTitle（参照 large-title：caption 13/18＋大标题 34，横距比内容
-    /// 多 4＝px-5 对 px-4；块下留白取阶梯档 4，caption 行盒 18 走字阶轴
-    /// （参照 typeScale.caption 的 lineHeight），文本间距归零不凑数）
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let serverCaption {
-                Text(serverCaption)
-                    .font(DesignTokens.meta)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .lineLimit(1)
-                    .frame(height: captionLineHeight)
-            }
-            Text("用量")
-                .font(.largeTitle.weight(.bold))
-                .foregroundStyle(DesignTokens.primaryText)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 4)
-        .padding(.bottom, 4)
-    }
-
-    /// 分段（参照 SettingsSection：题走 sectionLabel、题左缩进 16、
-    /// 题与卡 gap-2＝8、卡＝surface 底＋16 圆角、无影）
     private func usageSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsSectionHeader(title)
-                .frame(height: sectionTitleLineHeight)
-                .padding(.leading, 16)
+            Text(title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(DesignTokens.settingsSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -192,7 +153,7 @@ struct UsageDetailView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 48)
             }
-            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(DesignTokens.settingsSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text("按服务端每日记录汇总，起止日期均计入。")
                 .font(.caption)
                 .foregroundStyle(DesignTokens.secondaryText)
@@ -210,7 +171,7 @@ struct UsageDetailView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.settingsSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var loadingCard: some View {
@@ -222,7 +183,7 @@ struct UsageDetailView: View {
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.settingsSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 服务器状态（参照 MachineUsageSummary：36pt 环＋14pt 图标＋百分比＋名称）
@@ -381,9 +342,10 @@ struct UsageDetailView: View {
             Text(rangeCaption)
                 .font(.caption)
                 .foregroundStyle(DesignTokens.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
             totalsRow(usage)
             dailySection(usage)
+            planSection
             activitySection(usage)
             breakdownSection(usage)
             if let models, !models.models.isEmpty {
@@ -416,31 +378,18 @@ struct UsageDetailView: View {
         let tokensText = totals.totalInput == nil && totals.totalOutput == nil
             ? "—" : AdminFormat.count(totals.tokens)
         let costText = totals.totalEstimatedCost.map(money) ?? "—"
-        return HStack(spacing: 12) {
-            totalCard(label: L10n.string("不含缓存读取的 Token"), value: tokensText)
-            totalCard(label: L10n.string("估算费用"), value: costText)
-        }
-    }
-
-    private func totalCard(label: String, value: String) -> some View {
-        // 卡高照参照渲染总和：内边距 16＋标签行盒 20＋gap 4＋数值行盒 35
-        // ＋内边距 16＝91（参照实测 91.3；系统字阶原生行高合计只 78）
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.caption)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("不含缓存读取的 Token")
+                .font(.subheadline)
                 .foregroundStyle(DesignTokens.secondaryText)
-                .frame(height: totalLabelLineHeight)
-            Text(value)
-                .font(DesignTokens.sectionTitle.weight(.semibold).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-                .frame(height: totalValueLineHeight)
+            UsageDrumCounter(value: tokensText, fontSize: usageTotalFontSize)
+            Divider()
+            LabeledContent("估算费用", value: costText)
+                .font(.subheadline.monospacedDigit())
         }
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: value)
+        .background(DesignTokens.settingsSurface, in: RoundedRectangle(cornerRadius: 16))
     }
 
     // MARK: - 每日（参照：指标分段＋折线图＋选中日汇总行，同卡）
@@ -540,7 +489,7 @@ struct UsageDetailView: View {
                                 .symbolSize(36)
                         }
                     }
-                    .chartYScale(domain: 0...(ticks.last ?? 1))
+                    .chartYScale(domain: 0...max(1, ticks.last ?? 1))
                     .chartXAxis {
                         AxisMarks(values: labels) { tick in
                             AxisValueLabel {
@@ -663,7 +612,7 @@ struct UsageDetailView: View {
     private func shareBar(_ ratio: Double) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(DesignTokens.separator)
+                Capsule().fill(DesignTokens.usageTrack)
                 Capsule()
                     .fill(DesignTokens.accent)
                     .frame(width: geo.size.width * CGFloat(ratio))
@@ -722,5 +671,157 @@ struct UsageDetailView: View {
             guard current() else { return }
             errorMessage = (error as? HermesError)?.userMessage ?? L10n.string("用量没读出来，可能是网络或服务暂时没响应")
         }
+    }
+}
+/// Large usage totals use the reference's per-digit 3D drum roll.
+struct UsageDrumCounter: View {
+    let value: String
+    let fontSize: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var positions: [Int: Double]
+
+    init(value: String, fontSize: CGFloat) {
+        self.value = value
+        self.fontSize = fontSize
+        _positions = State(initialValue: Self.initialPositions(for: value, offset: -1))
+    }
+
+    private var cell: CGSize {
+        CGSize(width: fontSize * 0.64, height: fontSize * 1.34)
+    }
+
+    private var slots: [Slot] {
+        let characters = Array(value)
+        return characters.enumerated().map { index, character in
+            Slot(
+                id: characters.count - index - 1,
+                character: character,
+                digit: character.wholeNumberValue,
+                order: index
+            )
+        }
+    }
+
+    var body: some View {
+        Group {
+            if reduceMotion || dynamicTypeSize.isAccessibilitySize {
+                Text(value)
+                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(slots) { slot in
+                        if let digit = slot.digit {
+                            let position = positions[slot.id] ?? Double(digit)
+                            DrumDigit(value: position, fontSize: fontSize, cell: cell)
+                                .animation(rollAnimation(order: slot.order), value: position)
+                        } else {
+                            Text(String(slot.character))
+                                .font(.system(size: fontSize * 0.82, weight: .medium, design: .rounded))
+                                .foregroundStyle(DesignTokens.primaryText)
+                                .frame(height: cell.height)
+                        }
+                    }
+                }
+                .frame(height: cell.height)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(value)
+            }
+        }
+        .onAppear {
+            positions = Self.initialPositions(for: value)
+        }
+        .onChange(of: value) { _, newValue in
+            positions = Self.advancedPositions(positions, to: newValue)
+        }
+    }
+
+    private func rollAnimation(order: Int) -> Animation {
+        .spring(response: 0.66, dampingFraction: 0.58).delay(Double(order) * 0.045)
+    }
+
+    private static func initialPositions(for value: String, offset: Double = 0) -> [Int: Double] {
+        let characters = Array(value)
+        return Dictionary(uniqueKeysWithValues: characters.enumerated().compactMap { index, character in
+            guard let digit = character.wholeNumberValue else { return nil }
+            return (characters.count - index - 1, Double(digit) + offset)
+        })
+    }
+
+    private static func advancedPositions(_ positions: [Int: Double], to value: String) -> [Int: Double] {
+        let characters = Array(value)
+        var result = positions
+        for (index, character) in characters.enumerated() {
+            guard let digit = character.wholeNumberValue else { continue }
+            let key = characters.count - index - 1
+            let current = (result[key] ?? (positions.isEmpty ? Double(digit) - 1 : Double(digit))).rounded()
+            let currentDigit = ((Int(current) % 10) + 10) % 10
+            var step = (digit - currentDigit + 10) % 10
+            if step > 5 { step -= 10 }
+            result[key] = current + Double(step)
+        }
+        return result
+    }
+}
+
+private struct Slot: Identifiable {
+    let id: Int
+    let character: Character
+    let digit: Int?
+    let order: Int
+}
+
+private struct DrumDigit: View, Animatable {
+    nonisolated var value: Double
+    let fontSize: CGFloat
+    let cell: CGSize
+
+    nonisolated var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    private static let faceStep = 80.0 * Double.pi / 180.0
+
+    var body: some View {
+        let base = Int(floor(value))
+        ZStack {
+            ForEach((base - 1)...(base + 2), id: \.self) { number in
+                face(number)
+            }
+        }
+        .frame(width: cell.width, height: cell.height)
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.24),
+                    .init(color: .black, location: 0.76),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    private func face(_ number: Int) -> some View {
+        let delta = Double(number) - value
+        let theta = delta * Self.faceStep
+        let visible = abs(delta) < 1.12
+        let front = max(cos(theta), 0)
+        let digit = ((number % 10) + 10) % 10
+
+        return Text("\(digit)")
+            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(DesignTokens.primaryText)
+            .rotation3DEffect(.radians(-theta), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
+            .scaleEffect(0.86 + 0.14 * front)
+            .offset(y: CGFloat(sin(theta) * Double(cell.height) * 0.60))
+            .opacity(visible ? pow(front, 1.6) : 0)
     }
 }

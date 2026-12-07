@@ -1,3 +1,4 @@
+import OneDayCore
 import SwiftUI
 import UIKit
 
@@ -97,6 +98,7 @@ public struct ImageZoomViewer: View {
             }
         }
         .ignoresSafeArea()
+        .imageViewerEdgeDismiss(perform: close)
     }
 
     // MARK: - 几何
@@ -329,6 +331,28 @@ public struct ImageZoomViewer: View {
         Task {
             try? await Task.sleep(for: .milliseconds(650))
             onDismiss?()
+        }
+    }
+}
+
+public extension View {
+    /// Give the leading edge a dedicated hit target so the image pan cannot take its drag.
+    func imageViewerEdgeDismiss(perform dismiss: @escaping () -> Void) -> some View {
+        overlay(alignment: .leading) {
+            Color.clear
+                .frame(width: HubEdgeSwipe.edgeWidth)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: HubEdgeSwipe.minimumDistance, coordinateSpace: .global)
+                        .onEnded { value in
+                            let delta = value.translation
+                            if delta.width > HubEdgeSwipe.triggerTranslation,
+                               delta.width > abs(delta.height) {
+                                dismiss()
+                            }
+                        }
+                )
+                .accessibilityHidden(true)
         }
     }
 }

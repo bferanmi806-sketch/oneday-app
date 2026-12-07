@@ -9,11 +9,7 @@ import Foundation
 /// 题）、AI 卡色（随基主题）、背景（跟随主题档读本表背景行）、圆角
 /// （气泡样式键）；其余细节色锁入骨架令牌、不散成开关。
 ///
-/// 值的出处纪律：有取样出处的逐值标明；无取样处沿用在册令牌并标明，
-/// 不自调新色。对比闸由 ChatThemeTests 全款钉住（泡字/卡字/强调多面
-/// ≥4.5 等）。象牙用户泡 323 重定：旧 #E9E5DC 铺纸底 #FAF8F3 对比
-/// 仅 1.18、近乎隐形；现浅 #B5A98C（泡/页 2.19、泡字 7.16）、暗
-/// #524D46（泡/页 2.15、泡字 7.23），WCAG 实算。
+/// 明暗预设来自有天配色手册，用户覆盖由外观偏好层单独解析。
 public struct ChatTheme: Equatable, Identifiable, Sendable {
     public let id: String
     public let displayName: String
@@ -62,126 +58,187 @@ public struct ChatTheme: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 主题注册表：默认「象牙」居首（defaultTheme 取首元，
-/// 顺序即外观页主题列的呈现顺序）
+/// The appearance picker and both renderers use the approved Hodie palette book.
 public enum ChatThemes {
-    public static let defaultID = "ivoryTide"
+    public static let defaultID = "plain"
+    public static let collections: [(name: String, themes: [ChatTheme])] = [
+        ("清爽", [
+            ChatTheme(
+                id: "plain", displayName: "留白",
+                bubbleLight: 0xF2F2F2, bubbleDark: 0x2B2B2B,
+                bubbleTextLight: 0x181818, bubbleTextDark: 0xF3F3F3,
+                accentLight: 0x222222, accentDark: 0xEBEBEB,
+                tintLight: 0xFFFFFF, tintDark: 0x121212,
+                aiCardLight: 0xFFFFFF, aiCardDark: 0x121212,
+                backgroundLight: 0xFFFFFF, backgroundDark: 0x121212
+            ),
+            ChatTheme(
+                id: "messageBlue", displayName: "信息蓝",
+                bubbleLight: 0x0052D9, bubbleDark: 0x234F90,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
+                accentLight: 0x0052D9, accentDark: 0x88B6FF,
+                tintLight: 0xF1F1F4, tintDark: 0x27272B,
+                aiCardLight: 0xF1F1F4, aiCardDark: 0x27272B,
+                backgroundLight: 0xFFFFFF, backgroundDark: 0x101012
+            ),
+            ChatTheme(
+                id: "layeredWhite", displayName: "分层白",
+                bubbleLight: 0xEDEDED, bubbleDark: 0x303030,
+                bubbleTextLight: 0x191919, bubbleTextDark: 0xF2F2F2,
+                accentLight: 0x087347, accentDark: 0x69D99C,
+                tintLight: 0xF7F7F7, tintDark: 0x212121,
+                aiCardLight: 0xF7F7F7, aiCardDark: 0x212121,
+                backgroundLight: 0xFFFFFF, backgroundDark: 0x151515
+            ),
+            ChatTheme(
+                id: "mintWhite", displayName: "薄荷白",
+                bubbleLight: 0xE7F5EE, bubbleDark: 0x20382D,
+                bubbleTextLight: 0x213E32, bubbleTextDark: 0xE2F6EB,
+                accentLight: 0x17644D, accentDark: 0x87D5B4,
+                tintLight: 0xFFFFFF, tintDark: 0x101613,
+                aiCardLight: 0xFFFFFF, aiCardDark: 0x101613,
+                backgroundLight: 0xFFFFFF, backgroundDark: 0x101613
+            ),
+            ChatTheme(
+                id: "silver", displayName: "银灰",
+                bubbleLight: 0xE4E8EC, bubbleDark: 0x323A43,
+                bubbleTextLight: 0x2A333D, bubbleTextDark: 0xEDF0F4,
+                accentLight: 0x455C72, accentDark: 0xABC4DC,
+                tintLight: 0xFFFFFF, tintDark: 0x1F2328,
+                aiCardLight: 0xFFFFFF, aiCardDark: 0x1F2328,
+                backgroundLight: 0xF4F5F6, backgroundDark: 0x16191D
+            ),
+        ]),
+        ("纸本", [
+            ChatTheme(
+                id: "linenBlue", displayName: "亚麻蓝",
+                bubbleLight: 0x294A79, bubbleDark: 0x364F78,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x0052D9, accentDark: 0x7199FF,
+                tintLight: 0xE2E4EA, tintDark: 0x23252C,
+                aiCardLight: 0xF1E7DE, aiCardDark: 0x26231F,
+                backgroundLight: 0xFBF4EC, backgroundDark: 0x1A1815
+            ),
+            ChatTheme(
+                id: "terracotta", displayName: "陶朱",
+                bubbleLight: 0x8E3C2C, bubbleDark: 0x773D30,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0xA63826, accentDark: 0xF18A73,
+                tintLight: 0xF3E0D9, tintDark: 0x37231E,
+                aiCardLight: 0xF3E3D9, aiCardDark: 0x30231F,
+                backgroundLight: 0xFCF3ED, backgroundDark: 0x221815
+            ),
+            ChatTheme(
+                id: "wheat", displayName: "麦穗",
+                bubbleLight: 0x6A5024, bubbleDark: 0x645025,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x795511, accentDark: 0xE2BA64,
+                tintLight: 0xEEE6D2, tintDark: 0x342D1C,
+                aiCardLight: 0xF1E8D0, aiCardDark: 0x2E291C,
+                backgroundLight: 0xFBF6E7, backgroundDark: 0x211D14
+            ),
+            ChatTheme(
+                id: "olive", displayName: "橄榄笺",
+                bubbleLight: 0x465830, bubbleDark: 0x475430,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x506522, accentDark: 0xB0C779,
+                tintLight: 0xE5E7D5, tintDark: 0x2A2F20,
+                aiCardLight: 0xE8E9D7, aiCardDark: 0x282D21,
+                backgroundLight: 0xF6F5E9, backgroundDark: 0x1B1E16
+            ),
+            ChatTheme(
+                id: "mauve", displayName: "藕荷",
+                bubbleLight: 0x72495F, bubbleDark: 0x664156,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x87446B, accentDark: 0xD79DBC,
+                tintLight: 0xEFE1E6, tintDark: 0x342630,
+                aiCardLight: 0xF1E2E8, aiCardDark: 0x30232C,
+                backgroundLight: 0xFBF2F4, backgroundDark: 0x221920
+            ),
+        ]),
+        ("浓墨", [
+            ChatTheme(
+                id: "graphite", displayName: "石墨",
+                bubbleLight: 0x353533, bubbleDark: 0x494946,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x353533, accentDark: 0xD7D7CF,
+                tintLight: 0xE2E2E1, tintDark: 0x282826,
+                aiCardLight: 0xE6E6E4, aiCardDark: 0x242423,
+                backgroundLight: 0xF5F5F4, backgroundDark: 0x141413
+            ),
+            ChatTheme(
+                id: "midnightIndigo", displayName: "午夜靛",
+                bubbleLight: 0x333D6B, bubbleDark: 0x3E486E,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x404887, accentDark: 0x9FAEF4,
+                tintLight: 0xE0E2ED, tintDark: 0x20253A,
+                aiCardLight: 0xE2E5F1, aiCardDark: 0x21263A,
+                backgroundLight: 0xF2F3F8, backgroundDark: 0x121625
+            ),
+            ChatTheme(
+                id: "pineInk", displayName: "松烟",
+                bubbleLight: 0x294C40, bubbleDark: 0x355342,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x265B46, accentDark: 0x92C5A6,
+                tintLight: 0xDCE5DF, tintDark: 0x1F2C25,
+                aiCardLight: 0xE0E8E2, aiCardDark: 0x202D26,
+                backgroundLight: 0xF0F4F0, backgroundDark: 0x121B17
+            ),
+            ChatTheme(
+                id: "burgundy", displayName: "酒红",
+                bubbleLight: 0x652D46, bubbleDark: 0x64364D,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x7B304F, accentDark: 0xDC94AD,
+                tintLight: 0xECDFE2, tintDark: 0x33222B,
+                aiCardLight: 0xEDE1E2, aiCardDark: 0x30212A,
+                backgroundLight: 0xF8F2F2, backgroundDark: 0x20151C
+            ),
+            ChatTheme(
+                id: "ebony", displayName: "乌木",
+                bubbleLight: 0x60432F, bubbleDark: 0x5B4534,
+                bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFAF7F1,
+                accentLight: 0x744525, accentDark: 0xD9AC83,
+                tintLight: 0xE9E1D9, tintDark: 0x2F2720,
+                aiCardLight: 0xEBE3D9, aiCardDark: 0x2D251E,
+                backgroundLight: 0xF6F2ED, backgroundDark: 0x1C1815
+            ),
+        ]),
+    ]
+    public static let all = collections.flatMap { $0.themes }
+    public static var defaultTheme: ChatTheme { all[0] }
 
-    /// 9 套整包。用户泡是实色加高对比字，AI 卡只比页面底
-    /// 移开一档。浅暗两档泡字对比均 ≥4.5。
-    public static let all: [ChatTheme] = [
-        /// 象牙：Ivory Tide（默认款）。强调＝墨 #1F1E1B／暗档反转为象牙
-        /// #F2EEE6；用户泡＝浅 #B5A98C／暗 #524D46、墨字（泡字对比浅
-        /// 7.16／暗 7.23，泡/页浅 2.19／暗 2.15）；AI 卡与背景＝纸
-        /// #FAF8F3／暗 #17161A，助手的话直接落在纸上、无卡面；
-        /// 弱面沿用旧发丝线 #E9E5DC／暗 #2C2A27。
-        ChatTheme(
-            id: "ivoryTide", displayName: "象牙",
-            bubbleLight: 0xB5A98C, bubbleDark: 0x524D46,
-            bubbleTextLight: 0x1F1E1B, bubbleTextDark: 0xF2EEE6,
-            accentLight: 0x1F1E1B, accentDark: 0xF2EEE6,
-            tintLight: 0xE9E5DC, tintDark: 0x2C2A27,
-            aiCardLight: 0xFAF8F3, aiCardDark: 0x17161A,
-            backgroundLight: 0xFAF8F3, backgroundDark: 0x17161A
-        ),
-        /// 系统蓝：iMessage / Apple 蓝。泡 #0052D9 白字（6.54:1），
-        /// 浅底白、暗底纯黑，浅卡系统分组灰、暗卡 #212121。
-        ChatTheme(
-            id: "tencentBlue", displayName: "系统蓝",
-            bubbleLight: 0x0052D9, bubbleDark: 0x0052D9,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x0052D9, accentDark: 0x6BA6FF,
-            tintLight: 0xE8F2FF, tintDark: 0x102240,
-            aiCardLight: 0xF2F2F7, aiCardDark: 0x212121,
-            backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
-        ),
-        /// 晴空：Material 蓝。浅泡 #0B57D0 白字，暗泡淡蓝加深字。
-        ChatTheme(
-            id: "iceBlue", displayName: "晴空",
-            bubbleLight: 0x0B57D0, bubbleDark: 0xA8C7FA,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x062E6F,
-            accentLight: 0x0B57D0, accentDark: 0xA8C7FA,
-            tintLight: 0xE8F0FE, tintDark: 0x1B2A41,
-            aiCardLight: 0xE7EEF8, aiCardDark: 0x1B2430,
-            backgroundLight: 0xF8FAFD, backgroundDark: 0x0E141B
-        ),
-        /// 极光：Stripe 靛。浅泡 #4338CA 白字，暗泡淡靛加深字。
-        ChatTheme(
-            id: "obsidian", displayName: "极光",
-            bubbleLight: 0x4338CA, bubbleDark: 0xC7D2FE,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x1E1B4B,
-            accentLight: 0x4338CA, accentDark: 0xC7D2FE,
-            tintLight: 0xEEF2FF, tintDark: 0x1E1B3A,
-            aiCardLight: 0xE7E9F6, aiCardDark: 0x1A1830,
-            backgroundLight: 0xF6F7FB, backgroundDark: 0x0B0A14
-        ),
-        /// 森绿：实心绿泡，纸面只带一点绿。
-        ChatTheme(
-            id: "sage", displayName: "森绿",
-            bubbleLight: 0x0F6B3C, bubbleDark: 0x8FDBB0,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x062E18,
-            accentLight: 0x0F6B3C, accentDark: 0x8FDBB0,
-            tintLight: 0xE7F5EC, tintDark: 0x143024,
-            aiCardLight: 0xDDECDF, aiCardDark: 0x17241C,
-            backgroundLight: 0xF4F8F5, backgroundDark: 0x0C1410
-        ),
-        /// 暖阳：赤陶实色，不是浅米色泡。
-        ChatTheme(
-            id: "yiriban", displayName: "暖阳",
-            bubbleLight: 0x9A3412, bubbleDark: 0xF5C59A,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x3B1608,
-            accentLight: 0x9A3412, accentDark: 0xF5C59A,
-            tintLight: 0xFDEDE4, tintDark: 0x3A2418,
-            aiCardLight: 0xF3E6D8, aiCardDark: 0x2A1C14,
-            backgroundLight: 0xFBF6F1, backgroundDark: 0x140F0C
-        ),
-        /// 纸本：Notion 暖纸加墨字泡，强调用可读蓝。
-        ChatTheme(
-            id: "greige", displayName: "纸本",
-            bubbleLight: 0x37352F, bubbleDark: 0xE8E6E3,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x191919,
-            accentLight: 0x0057B0, accentDark: 0x7EB6FF,
-            tintLight: 0xE7F1FB, tintDark: 0x1A2736,
-            aiCardLight: 0xE8E4DA, aiCardDark: 0x2A2926,
-            backgroundLight: 0xF7F6F3, backgroundDark: 0x191919
-        ),
-        /// 墨色：Linear / Apple 单色。浅档黑泡白字，暗档反转。
-        ChatTheme(
-            id: "sangou", displayName: "墨色",
-            bubbleLight: 0x171717, bubbleDark: 0xE8E8ED,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x111111,
-            accentLight: 0x171717, accentDark: 0xE8E8ED,
-            tintLight: 0xF0F0F2, tintDark: 0x2C2C2E,
-            aiCardLight: 0xF0F0F2, aiCardDark: 0x212121,
-            backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
-        ),
-        /// 蔷薇：粉色整包。浅泡 #C2255C 白字（对比约 5.6:1），暗泡淡粉加深字。
-        ChatTheme(
-            id: "rose", displayName: "蔷薇",
-            bubbleLight: 0xC2255C, bubbleDark: 0xF783AC,
-            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x3B0A1E,
-            accentLight: 0xC2255C, accentDark: 0xF783AC,
-            tintLight: 0xFDEEF4, tintDark: 0x33101F,
-            aiCardLight: 0xFBEFF3, aiCardDark: 0x241118,
-            backgroundLight: 0xFDFAFB, backgroundDark: 0x120A0D
-        ),
+    // Resolve old preferences at read time, including preferences restored from backups.
+    private static let legacyIDs = [
+        "ivoryTide": "linenBlue",
+        "tencentBlue": "messageBlue",
+        "iceBlue": "messageBlue",
+        "obsidian": "midnightIndigo",
+        "sage": "pineInk",
+        "yiriban": "terracotta",
+        "greige": "ebony",
+        "sangou": "graphite",
+        "rose": "mauve",
     ]
 
-    public static var defaultTheme: ChatTheme {
-        // all 首元即默认款（注册表纪律：默认恒居首）
-        all[0]
+    public static func registeredTheme(forID id: String?) -> ChatTheme? {
+        guard let id else { return nil }
+        let currentID = legacyIDs[id] ?? id
+        return all.first { $0.id == currentID }
     }
 
-    /// 按 id 查主题：nil/未注册 id 一律回默认（持久化
-    /// 读口——脏值不许让界面失去颜色）
     public static func theme(forID id: String?) -> ChatTheme {
-        guard let id, let found = all.first(where: { $0.id == id })
-        else { return defaultTheme }
-        return found
+        registeredTheme(forID: id) ?? defaultTheme
     }
 }
 
 extension ChatTheme {
+    public func actionFill(dark: Bool) -> UInt32 { dark ? accentDark : accentLight }
+
+    public func linkColor(dark: Bool) -> UInt32 {
+        if id == ChatThemes.defaultID { return dark ? 0x85B0FF : 0x0052D9 }
+        return actionFill(dark: dark)
+    }
+
     /// 用户泡底解析（明暗的唯一出口）：浅档＝同款 bubbleLight；暗档＝同款 bubbleDark
     public func bubbleFill(dark: Bool) -> UInt32 {
         dark ? bubbleDark : bubbleLight

@@ -256,6 +256,7 @@ public struct CronJob: Decodable, Sendable, Identifiable {
     public let id: String
     public let name: String?
     public let prompt: String?
+    public let script: String?
     public let scheduleDisplay: String?
     public let scheduleRaw: JSONValue?
     public let enabled: Bool
@@ -271,7 +272,7 @@ public struct CronJob: Decodable, Sendable, Identifiable {
     public let isSystem: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, prompt, enabled, paused, state, deliver, model, provider
+        case id, name, prompt, script, enabled, paused, state, deliver, model, provider
         case scheduleDisplay = "schedule_display"
         case scheduleRaw = "schedule"
         case lastRunAt = "last_run_at"
@@ -285,6 +286,7 @@ public struct CronJob: Decodable, Sendable, Identifiable {
         id = try container.decode(String.self, forKey: .id)
         name = try container.decodeIfPresent(String.self, forKey: .name)
         prompt = try container.decodeIfPresent(String.self, forKey: .prompt)
+        script = try container.decodeIfPresent(String.self, forKey: .script)
         scheduleDisplay = try container.decodeIfPresent(String.self, forKey: .scheduleDisplay)
         scheduleRaw = try container.decodeIfPresent(JSONValue.self, forKey: .scheduleRaw)
         // enabled 缺失时用 paused 反推（旧形态兼容），再缺默认启用
@@ -303,6 +305,18 @@ public struct CronJob: Decodable, Sendable, Identifiable {
         nextRunAt = try container.decodeIfPresent(String.self, forKey: .nextRunAt)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
         isSystem = try container.decodeIfPresent(Bool.self, forKey: .isSystem)
+    }
+
+    public var isManagedContentSchedule: Bool {
+        if script == "feed_ideas_tick.py" { return true }
+        switch name?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "Hodie 每日动态", "Hodie 每日点子", "Hodie 动态点子原生 tick",
+             "OneDay 每日动态", "OneDay 每日点子", "OneDay 动态点子原生 tick",
+             "每日早报（平替旧动态页）", "每日点子生成":
+            return true
+        default:
+            return false
+        }
     }
 
     /// 计划展示串：优先服务端 schedule_display，其次从
@@ -1564,11 +1578,30 @@ public struct UsageAnalytics: Decodable, Sendable {
     public let daily: [Day]
     public let totals: Totals
 
+    public struct MonthlySummary: Decodable, Sendable {
+        public let month: String
+        public let timezone: String
+        public let tokens: Double
+        public let cost: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case month, timezone
+            case tokens = "total_tokens"
+            case cost = "estimated_cost"
+        }
+    }
+
+    public let monthlySummary: MonthlySummary?
+
     /// Hermes 的 days 查询为滚动窗口；月度展示按接口返回的公历日期桶归集。
     public func monthToDate(_ date: Date = Date()) -> (tokens: Double?, cost: Double?) {
         let components = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
         guard let year = components.year, let month = components.month else { return (nil, nil) }
         let prefix = String(format: "%04d-%02d-", year, month)
+        if let monthlySummary, monthlySummary.month + "-" == prefix,
+           monthlySummary.timezone == TimeZone.current.identifier {
+            return (monthlySummary.tokens, monthlySummary.cost)
+        }
         let rows = daily.filter { $0.day.hasPrefix(prefix) }
         if rows.isEmpty {
             guard !daily.isEmpty || totals.totalSessions == 0 else { return (nil, nil) }
@@ -1594,6 +1627,7 @@ public struct UsageAnalytics: Decodable, Sendable {
     }
 
     private init(daily: [Day], totals: Totals) {
+        monthlySummary = nil
         self.daily = daily
         self.totals = totals
     }
@@ -1664,10 +1698,12 @@ public struct UsageAnalytics: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case daily, totals
+        case monthlySummary = "month_to_date"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        monthlySummary = try container.decodeIfPresent(MonthlySummary.self, forKey: .monthlySummary)
         daily = try container.decodeIfPresent([Day].self, forKey: .daily) ?? []
         if let decoded = try container.decodeIfPresent(Totals.self, forKey: .totals) {
             totals = decoded
@@ -2146,6 +2182,8 @@ public struct AudioTranscribeReceipt: Decodable, Sendable {
 // MARK: - 自定义模型端点与凭据池（Hermes v0.23.0 config_env.py / ops.py）
 
 public struct CustomModelEndpoint: Decodable, Identifiable, Sendable {
+    public let discoverModels: Bool
+    public let source: String?
     public let id: String
     public let name: String
     public let baseURL: String
@@ -2156,7 +2194,8 @@ public struct CustomModelEndpoint: Decodable, Identifiable, Sendable {
     public let hasAPIKey: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, name, model, models
+        case discoverModels = "discover_models"
+        case id, name, model, models, source
         case baseURL = "base_url"
         case contextLength = "context_length"
         case isCurrent = "is_current"
@@ -2166,7 +2205,9 @@ public struct CustomModelEndpoint: Decodable, Identifiable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        id = try c.decode(String.self, forKey: .id)
+        discoverModels = try c.decodeIfPresent(Bool.self, forKey: .discoverModels) ?? true
+        source = try c.decodeIfPresent(String.self, forKey: .source)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? id
         baseURL = try c.decodeIfPresent(String.self, forKey: .baseURL) ?? ""
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""

@@ -250,12 +250,6 @@ struct ConnectView: View {
             )
             .padding(.top, OneDayMetrics.spacingM)
 
-            if let formError {
-                InlineError(formError)
-                    .padding(.top, OneDayMetrics.spacingM)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
             connectionButton
                 .padding(.top, OneDayMetrics.spacingXL)
                 .id("loginAction")
@@ -458,7 +452,8 @@ struct ConnectView: View {
 
     private var passwordFields: some View {
         VStack(spacing: 0) {
-            ServerAddressFieldRow(text: $serverText)
+            ServerAddressFieldRow(text: $serverText, errorMessage: formError)
+                .onChange(of: serverText) { formError = nil }
             GroupDivider(inset: OneDayMetrics.spacingM)
             ServerUsernameFieldRow(text: $username)
             GroupDivider(inset: OneDayMetrics.spacingM)
@@ -472,7 +467,8 @@ struct ConnectView: View {
 
     private var keyFields: some View {
         VStack(spacing: 0) {
-            ServerAddressFieldRow(text: $serverText)
+            ServerAddressFieldRow(text: $serverText, errorMessage: formError)
+                .onChange(of: serverText) { formError = nil }
             GroupDivider(inset: OneDayMetrics.spacingM)
             ServerSecretFieldRow(
                 label: "API 密钥", text: $apiKey,

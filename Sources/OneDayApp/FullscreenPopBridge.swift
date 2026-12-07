@@ -79,7 +79,8 @@ final class FullscreenPopController: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let nav = navigationController else { return false }
+        guard let nav = navigationController, nav.viewControllers.count > 1,
+              nav.transitionCoordinator == nil else { return false }
         if FullscreenPopExemption.hierarchyContainsMarker(
             in: nav.view,
             at: gestureRecognizer.location(in: nav.view)
@@ -90,11 +91,7 @@ final class FullscreenPopController: NSObject, UIGestureRecognizerDelegate {
            previousDelegate.responds(to: #selector(UIGestureRecognizerDelegate.gestureRecognizerShouldBegin(_:))) {
             return previousDelegate.gestureRecognizerShouldBegin?(gestureRecognizer) ?? true
         }
-        if let previousDelegate,
-           previousDelegate.responds(to: #selector(UIGestureRecognizerDelegate.gestureRecognizerShouldBegin(_:))) {
-            return previousDelegate.gestureRecognizerShouldBegin?(gestureRecognizer) ?? true
-        }
-        return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+        return true
     }
 }
 

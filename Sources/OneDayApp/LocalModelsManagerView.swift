@@ -129,7 +129,7 @@ struct LocalModelsManagerView: View {
                 }
             }
         }
-        .alert("侧载本地 GGUF 模型", isPresented: $showSideloadAlert) {
+        .blurScaleAlert(Text("侧载本地 GGUF 模型"), isPresented: $showSideloadAlert) {
             TextField("宿主机 .gguf 文件绝对路径", text: $sideloadPath)
             Button("取消", role: .cancel) {}
             Button("导入") {

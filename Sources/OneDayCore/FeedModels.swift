@@ -290,6 +290,7 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let kind: FeedPostKind
     public let title: String
+    public let summary: String?
     /// 正文（Markdown）
     public let body: String
     public let refs: [BridgeFeedRef]
@@ -359,11 +360,12 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
         readAt: Double? = nil, emoji: String? = nil,
         likedAt: Double? = nil,
         category: String? = nil, usefulness: Double? = nil,
-        eventKind: String? = nil
+        eventKind: String? = nil, summary: String? = nil
     ) {
         self.id = id
         self.kind = kind
         self.title = title
+        self.summary = summary
         self.body = body
         self.refs = refs
         self.links = links
@@ -392,7 +394,7 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
             createdAt: createdAt, expiresAt: expiresAt,
             readAt: ts, emoji: emoji, likedAt: likedAt,
             category: category, usefulness: usefulness,
-            eventKind: eventKind
+            eventKind: eventKind, summary: summary
         )
     }
 
@@ -410,7 +412,7 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
             createdAt: createdAt, expiresAt: expiresAt,
             readAt: readAt, emoji: emoji, likedAt: ts,
             category: category, usefulness: usefulness,
-            eventKind: eventKind
+            eventKind: eventKind, summary: summary
         )
     }
 
@@ -427,12 +429,12 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
             createdAt: createdAt, expiresAt: expiresAt,
             readAt: readAt, emoji: emoji, likedAt: likedAt,
             category: category, usefulness: usefulness,
-            eventKind: eventKind
+            eventKind: eventKind, summary: summary
         )
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, body, refs, links, why
+        case id, kind, title, summary, body, refs, links, why
         case images, sourceCard, direction
         case createdAt, expiresAt, readAt, emoji, likedAt
         case category, usefulness, eventKind
@@ -447,6 +449,7 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
         title = try container.decodeIfPresent(
             String.self, forKey: .title
         ) ?? ""
+        summary = try container.decodeIfPresent(String.self, forKey: .summary)
         body = try container.decodeIfPresent(
             String.self, forKey: .body
         ) ?? ""
@@ -976,5 +979,37 @@ public enum FeedBoard {
             return flat
         }
         return String(flat.prefix(maxLength)) + "…"
+    }
+}
+
+/// List copy is independent of the full article and its recommendation reason.
+public enum FeedCardCopy {
+    private static let linkPattern = #"!?\[([^\]]*)\]\([^\n)]*\)"#
+
+    public static func summary(_ summary: String?, body: String) -> String {
+        if let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return summary
+        }
+
+        // Existing posts have no summary. Read the opening prose and stop at a
+        // complete sentence, keeping technical words, versions and URLs intact.
+        let lines = body.components(separatedBy: .newlines).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard let opening = lines.first(where: {
+            !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("![")
+                && !$0.hasPrefix("配图：") && !$0.hasPrefix("配图:")
+                && !$0.hasPrefix("来源：") && !$0.hasPrefix("来源:")
+                && !$0.hasPrefix("Source:") && !$0.hasPrefix("http")
+        }) else { return "" }
+        let plain = opening.replacingOccurrences(of: linkPattern, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+        let matches = plain.matches(of: #/[。！？!?]+|\.(?=\s|$)/#)
+        let longestOpening = matches.prefix(2).last { plain[..<$0.range.upperBound].count <= 120 }
+        if let end = longestOpening ?? matches.first {
+            return String(plain[..<end.range.upperBound])
+        }
+        return plain
     }
 }

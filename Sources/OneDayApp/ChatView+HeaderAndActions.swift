@@ -148,6 +148,17 @@ extension ChatView {
                 },
                 onTap: {
                     showHub = true
+                },
+                followsDefault: {
+                    let ids = currentModelAccountIDs
+                    let key = AppState.sessionModelKey(serverSessionID: ids.serverSessionID, threadID: ids.threadID)
+                    return appState.sessionModelChoices[key] == nil
+                },
+                followDefault: {
+                    let ids = currentModelAccountIDs
+                    let key = AppState.sessionModelKey(serverSessionID: ids.serverSessionID, threadID: ids.threadID)
+                    appState.sessionModelChoices.removeValue(forKey: key)
+                    appState.persistSessionModelChoices()
                 }
             )
         )
@@ -176,62 +187,12 @@ extension ChatView {
     /// 铃铛最右），胶囊共用一个玻璃容器，两钮不再各戴圆盘。
     /// 左右按钮与头像顶缘由顶对齐容器直接对齐。
     var topBand: some View {
-        ZStack(alignment: .top) {
-            AnyView(headerIdentityHero)
-            HStack(alignment: .top, spacing: 0) {
-                drawerButton
-                Spacer(minLength: OneDayMetrics.spacingS)
-                headerRightCapsule
-            }
-            // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                OneDayMetrics.spacingS + geometry.size.height
-            } action: { _, height in
-                reportTopBandHeight(height)
-            }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
+        MainTabHeader(onControlsHeightChange: reportTopBandHeight) {
+            headerIdentityHero
+        } trailing: {
+            headerRightCapsule
         }
-        .padding(.vertical, OneDayMetrics.spacingS)
-    }
-
-    /// 左钮：汉堡（开抽屉；有后台未读回复时右上角挂克制主题蓝点）
-    var drawerButton: some View {
-        Button {
-            appState.router.drawerPresented = true
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(
-                        size: HeaderButtonSpec.glyphPointSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .frame(
-                        width: HeaderButtonSpec.diameter,
-                        height: HeaderButtonSpec.diameter
-                    )
-                    .glassEffect(.regular, in: Circle())
-                if appState.hasUnreadSideChats {
-                    Circle()
-                        .fill(DesignTokens.accent)
-                        .frame(width: 8, height: 8)
-                        .overlay {
-                            Circle()
-                                .stroke(DesignTokens.pageBackground, lineWidth: 1.5)
-                        }
-                        .offset(x: -1, y: 1)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(
-                width: OneDayMetrics.minTapTarget,
-                height: OneDayMetrics.minTapTarget
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityLabel(appState.hasUnreadSideChats ? "会话列表，有未读回复" : "会话列表")
-        .accessibilityIdentifier("drawer.open")
+        .environment(appState)
     }
 
     /// 右上胶囊（2026-12-07 恢复）：主题切换＋铃铛同住一颗玻璃
@@ -302,7 +263,7 @@ extension ChatView {
         Button {
             inkFlipController.requestFlip()
         } label: {
-            Image(systemName: inkFlipController.isDarkNow ? "moon.fill" : "sun.max.fill")
+            Image(systemName: inkFlipController.isDarkNow ? "moon" : "sun.max")
                 .font(.system(size: HeaderButtonSpec.glyphPointSize, weight: .regular))
                 .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: HeaderButtonSpec.diameter, height: HeaderButtonSpec.diameter)

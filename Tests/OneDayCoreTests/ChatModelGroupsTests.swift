@@ -93,8 +93,8 @@ final class ChatModelGroupsTests: XCTestCase {
         XCTAssertTrue(ailey.choices.allSatisfy {
             $0.providerField == "custom:ailey"
         })
-        // 注册表外行：不带逐请求 provider（服务端自理）
-        XCTAssertNil(groups[2].choices[0].providerField)
+        // 内置服务商逐请求保留其来源。
+        XCTAssertEqual(groups[2].choices[0].providerField, "deepseek")
     }
 
     /// 默认标记只落在「默认模型×默认所在行」一处：
@@ -156,6 +156,36 @@ final class ChatModelGroupsTests: XCTestCase {
         XCTAssertEqual(
             ChatModelGroups.filtered(groups, query: "  ").count, 3
         )
+    }
+
+    func testGatewayRegistryCannotRestoreDeniedModelsOrUnauthenticatedRoute() {
+        for authenticated in [true, false] {
+            let root: JSONValue = .object(["providers": .array([.object([
+                "slug": .string("custom"), "authenticated": .bool(authenticated),
+                "models": .array([.string("available")]),
+                "unavailable_models": .array([.string("reg-only-model")])
+            ])])])
+            let groups = build(root: root, candidates: ["reg-only-model"])
+            let gateway = groups.first { $0.title == ChatModelGroups.gatewayGroupTitle }
+            XCTAssertEqual(gateway?.choices.map(\.model) ?? [], authenticated ? ["available"] : [])
+        }
+    }
+
+    func testLiveProviderCatalogKeepsRoutesAndOmitsDeniedModels() {
+        let root: JSONValue = .object(["providers": .array([
+            .object(["slug": .string("xai-oauth"), "is_current": .bool(true),
+                     "models": .array([.string("shared"), .string("denied")]),
+                     "unavailable_models": .array([.string("denied")])]),
+            .object(["slug": .string("other"), "models": .array([.string("shared")])]),
+        ]), "model": .string("shared")])
+        let groups = ChatModelGroups.build(optionsRoot: root, providers: [],
+            gatewayCandidates: ["shared", "denied"], defaultModel: "shared", gatewayAliases: [])
+        XCTAssertEqual(groups.map(\.title), ["xai-oauth", "other"])
+        XCTAssertEqual(groups[0].choices.map(\.model), ["shared"])
+        XCTAssertEqual(groups[1].choices[0].providerField, "other")
+        let previous = ChatModelChoice(model: "shared", providerField: "other", isDefault: true)
+        XCTAssertEqual(SessionModelResolution.resolve(stored: previous, groups: groups, serverDefault: nil),
+                       groups[1].choices[0])
     }
 
     /// B2 解析：会话自选（须仍在清单）＞服务端默认

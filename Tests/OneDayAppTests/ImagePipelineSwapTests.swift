@@ -1,5 +1,6 @@
 import Nuke
 import OneDayCore
+import SwiftUI
 import UIKit
 import XCTest
 @testable import OneDayApp
@@ -146,6 +147,54 @@ final class ImagePipelineSwapTests: XCTestCase {
             url: url, longEdgeCap: 1200)
         XCTAssertEqual(request.url, url)
         XCTAssertFalse(request.processors.isEmpty)
+    }
+
+    @MainActor
+    func testReopenedFeedCardUsesPortraitImageOnFirstLayout() throws {
+        let url = try XCTUnwrap(URL(string: "https://feed.invalid/\(UUID()).png"))
+        let request = RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: 1200)
+        let cache = OneDayImagePipelines.remote.cache
+        let portrait = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 40)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 30, height: 40))
+        }
+        cache.storeCachedImage(ImageContainer(image: portrait), for: request, caches: .memory)
+        defer { cache.removeCachedImage(for: request, caches: .memory) }
+
+        for _ in 0..<2 {
+            let host = UIHostingController(rootView: FeedPostImagePreview(
+                url: url, longEdgeCap: 1200, cornerRadius: 0, onOpen: {}
+            ))
+            let size = host.sizeThatFits(in: CGSize(width: 240, height: 800))
+            XCTAssertEqual(size.width, 240, accuracy: 1)
+            XCTAssertEqual(size.height, 320, accuracy: 1)
+        }
+    }
+
+    @MainActor
+    func testFeedPreviewRecoversFromDiskWithNetworkForbidden() async throws {
+        let url = try XCTUnwrap(URL(string: "https://feed.invalid/\(UUID()).png"))
+        let pipeline = OneDayImagePipelines.remote
+        let original = ImageRequest(url: url)
+        var preview = RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: 1200)
+        preview.options.insert(.returnCacheDataDontLoad)
+        let cache = pipeline.cache
+        defer {
+            cache.removeCachedImage(for: preview)
+            cache.removeCachedImage(for: original)
+        }
+        let portrait = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 40)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 30, height: 40))
+        }
+        cache.storeCachedData(portrait, for: original)
+        let disk = try XCTUnwrap(pipeline.configuration.dataCache as? DataCache)
+        disk.flush(for: cache.makeDataCacheKey(for: original))
+        XCTAssertNil(cache.cachedImage(for: preview, caches: .memory))
+        XCTAssertNil(cache.cachedImage(for: original, caches: .memory))
+        let image = try await pipeline.image(for: preview)
+        XCTAssertEqual(image.size.width / image.size.height, 0.75, accuracy: 0.001)
+        XCTAssertNotNil(cache.cachedImage(for: preview, caches: .memory))
     }
 
     // MARK: - ② 四路分发

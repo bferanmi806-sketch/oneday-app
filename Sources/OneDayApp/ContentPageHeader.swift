@@ -2,33 +2,17 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 内容页共同页头簇（动态／点子／目标／资源库）：
-/// 与聊天页 `topBand` **同构同数**——顶对齐 ZStack、
-/// 纵垫 `spacingS`、同一 `HubIdentityCapsule`（67 头像）。
-/// 挂 `.safeAreaBar(edge: .top)` 时高度与主页视觉一致。
-struct ContentPageHeader<Trailing: View>: View {
+/// Primary navigation shared by the five tabs. The centered identity has its own
+/// layout column so changing a trailing action never shifts the avatar.
+struct MainTabHeader<Identity: View, Trailing: View>: View {
     @Environment(AppState.self) private var appState
-
-    @Namespace private var hubZoomNamespace
-    @Binding var showHub: Bool
+    var onControlsHeightChange: ((CGFloat) -> Void)? = nil
+    @ViewBuilder var identity: Identity
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        // 对齐 ChatView+HeaderAndActions.topBand
         ZStack(alignment: .top) {
-            HubIdentityCapsule(
-                displayName: appState.agentDisplayName,
-                avatar: appState.agentAvatarImage,
-                characterPresetID: appState.agentCharacterPresetID,
-                avatarRevision: appState.agentProfileStore.revision,
-                liveActivityPhrase: appState.capsuleActivityPhrase,
-                hubZoomNamespace: hubZoomNamespace,
-                onOpenHub: { showHub = true }
-            )
-            .frame(maxWidth: .infinity, alignment: .center)
-            .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) {
-                AgentHubView()
-            }
+            identity
             HStack(alignment: .top, spacing: 0) {
                 PageHeaderCircleButton(
                     symbol: "line.3.horizontal",
@@ -37,12 +21,51 @@ struct ContentPageHeader<Trailing: View>: View {
                 ) {
                     appState.router.drawerPresented = true
                 }
+                .accessibilityIdentifier("drawer.open")
                 Spacer(minLength: OneDayMetrics.spacingS)
                 trailing
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                OneDayMetrics.spacingS + proxy.size.height
+            } action: { _, height in
+                onControlsHeightChange?(height)
+            }
         }
         .padding(.vertical, OneDayMetrics.spacingS)
+    }
+}
+
+struct ContentPageHeader<Trailing: View>: View {
+    @Environment(AppState.self) private var appState
+    @Namespace private var hubZoomNamespace
+    let title: LocalizedStringKey
+    @Binding var showHub: Bool
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MainTabHeader {
+                HubIdentityCapsule(
+                    displayName: appState.agentDisplayName,
+                    avatar: appState.agentAvatarImage,
+                    characterPresetID: appState.agentCharacterPresetID,
+                    avatarRevision: appState.agentProfileStore.revision,
+                    liveActivityPhrase: appState.capsuleActivityPhrase,
+                    hubZoomNamespace: hubZoomNamespace,
+                    onOpenHub: { showHub = true }
+                )
+            } trailing: {
+                trailing
+            }
+            Text(title)
+                .font(.title2.bold())
+                .foregroundStyle(DesignTokens.primaryText)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .padding(.bottom, OneDayMetrics.spacingXS)
+        }
+        .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) { AgentHubView() }
     }
 }
 

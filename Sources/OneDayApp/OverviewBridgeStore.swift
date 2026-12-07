@@ -24,11 +24,21 @@ final class OverviewBridgeStore {
     @ObservationIgnored private var archive: [OverviewNotification] = []
     @ObservationIgnored private var archiveLoaded = false
     @ObservationIgnored private var demoMode = false
+    private var hidden: Set<String> = []
+    private var pendingRead: Set<String> = []
+    private var pendingRemoval: Set<String> = []
+    private(set) var receiptsNeedSync = false
+
+    private var receiptKey: String { ScopedUserDefaults.scopePrefix(forHash: ServerStorageScope.shared.activeHash) + "inbox.receipts.v1" }
+
+    private func persistReceipts() {
+        UserDefaults.standard.set(["hidden": Array(hidden), "read": Array(pendingRead), "remove": Array(pendingRemoval)], forKey: receiptKey)
+    }
 
     var historyNotifications: [OverviewNotification] {
         guard !demoMode else { return notifications }
         loadArchiveIfNeeded()
-        return ReportCardHistory.merge(live: notifications, archived: archive)
+        return ReportCardHistory.merge(live: notifications, archived: archive).filter { !hidden.contains($0.id) }
     }
 
     private static var archiveFileURL: URL {
@@ -46,15 +56,24 @@ final class OverviewBridgeStore {
         liveness = ConnectionLiveness()
         archive = []
         archiveLoaded = false
+        hidden = []; pendingRead = []; pendingRemoval = []; receiptsNeedSync = false
     }
 
     private func loadArchiveIfNeeded() {
         guard !archiveLoaded else { return }
         archiveLoaded = true
+        let saved = UserDefaults.standard.dictionary(forKey: receiptKey) as? [String: [String]]
+        hidden = Set(saved?["hidden"] ?? [])
+        pendingRead = Set(saved?["read"] ?? [])
+        pendingRemoval = Set(saved?["remove"] ?? [])
         guard let data = try? Data(contentsOf: Self.archiveFileURL),
               let items = try? JSONDecoder().decode([OverviewNotification].self, from: data)
         else { return }
         archive = items
+        if saved == nil {
+            pendingRead = Set(items.filter(\.read).map(\.id))
+            persistReceipts()
+        }
     }
 
     private static let archiveWriteQueue = DispatchQueue(label: "site.didichou.oneday.notification-archive", qos: .utility)
@@ -148,9 +167,7 @@ final class OverviewBridgeStore {
         snapshot = OverviewSnapshot(
             hermesUp: hermesChannelUp ?? true,
             activeSessions: appState.sessionLedger.visibleSessions.count,
-            pendingApprovals: notifications.filter {
-                $0.kind == "approval_pending" && !$0.read
-            }.count,
+            pendingApprovals: appState.hubLiveToolApprovals.count,
             unreadNotifications: unreadCount,
             generatedAt: SharedFormatterPool.shared.formatISO8601()
         )
@@ -249,6 +266,7 @@ final class OverviewBridgeStore {
         defer { isLoadingNotifications = false }
         loadArchiveIfNeeded()
         let readIDs = Set(archive.filter(\.read).map(\.id))
+        async let replies = FeedbackService.inboxUpdates()
         var briefings: [OverviewNotification] = []
         var briefingsOK = false
         do {
@@ -301,7 +319,9 @@ final class OverviewBridgeStore {
             ledgerOK = false
         }
         guard appState.config == sourceConfig else { return }
-        if !briefingsOK && !ledgerOK {
+        let feedback = await replies
+        guard appState.config == sourceConfig, ServerStorageScope.shared.activeHash == scope else { return }
+        if !briefingsOK && !ledgerOK && feedback.isEmpty {
             if !notificationsLoaded {
                 installLoadedNotifications([])
             }
@@ -312,13 +332,23 @@ final class OverviewBridgeStore {
         // 合并去重：同 id 以账本为准（已读真值在服务端），
         // 按创建时间倒序；本地已读存档只兜简报与旧条目
         var byID: [String: OverviewNotification] = [:]
+        for item in feedback { byID[item.id] = item }
         for item in briefings { byID[item.id] = item }
         for item in ledger {
             var merged = item
             if readIDs.contains(item.id) { merged.read = true }
             byID[item.id] = merged
         }
-        let loaded = byID.values.sorted {
+        let ids = Set(byID.keys).union(archive.map(\.id))
+        let remote = await syncReceipts(appState: appState, lookup: Array(ids.prefix(600)))
+        guard appState.config == sourceConfig, ServerStorageScope.shared.activeHash == scope else { return }
+        let seen = Set(remote?.read ?? []).union(archive.filter(\.read).map(\.id)).union(pendingRead)
+        for id in Set(remote?.read ?? []) { markArchiveRead(id: id) }
+        let loaded = byID.values.filter { !hidden.contains($0.id) }.map { item in
+            var next = item
+            next.read = next.read || seen.contains(next.id)
+            return next
+        }.sorted {
             $0.createdAt > $1.createdAt
         }
         installLoadedNotifications(loaded)
@@ -342,26 +372,40 @@ final class OverviewBridgeStore {
         }
         pokeNotificationObservation()
         syncUnreadSnapshot()
-        await writeBackLedgerRead(appState: appState, ids: pending)
-        return true
+        guard !appState.isDemo else { return true }
+        pendingRead.formUnion(pending)
+        persistReceipts()
+        return await syncReceipts(appState: appState) != nil
     }
 
-    /// 账本条目（hub:<id>）已读回写服务端，网页中枢
-    /// 与 App 同消；失败不回滚本地（下轮拉取以服务端
-    /// 为准会如实恢复未读，不假装已同步）
-    private func writeBackLedgerRead(
-        appState: AppState, ids: [String]
-    ) async {
-        let ledgerIDs = ids.compactMap { id -> Int? in
-            guard id.hasPrefix("hub:") else { return nil }
-            return Int(id.dropFirst(4))
+    /// Event receipts only advance. Concurrent exchanges can acknowledge the same IDs safely.
+    private func syncReceipts(appState: AppState, lookup: [String] = []) async -> InboxReceipts? {
+        let scope = receiptKey
+        let read = Array(pendingRead.prefix(600)), removed = Array(pendingRemoval.prefix(600))
+        do {
+            let result = try await appState.performAdmin { client, config in
+                try await client.inboxReceipts(config: config, lookup: lookup, read: read, removed: removed)
+            }
+            guard receiptKey == scope else { return nil }
+            pendingRead.subtract(read); pendingRemoval.subtract(removed)
+            hidden.formUnion(result.removed)
+            persistReceipts()
+            receiptsNeedSync = !pendingRead.isEmpty || !pendingRemoval.isEmpty
+            return result
+        } catch {
+            if receiptKey == scope { receiptsNeedSync = !pendingRead.isEmpty || !pendingRemoval.isEmpty }
+            return nil
         }
-        guard !ledgerIDs.isEmpty, !appState.isDemo else { return }
-        _ = try? await appState.performAdmin { client, config in
-            try await client.markServerNotificationsRead(
-                config: config, ids: ledgerIDs
-            )
-        }
+    }
+
+    func remove(appState: AppState, ids: [String]) async {
+        guard !appState.isDemo else { return }
+        loadArchiveIfNeeded()
+        hidden.formUnion(ids); pendingRemoval.formUnion(ids)
+        persistReceipts()
+        notifications.removeAll { hidden.contains($0.id) }
+        syncUnreadSnapshot()
+        _ = await syncReceipts(appState: appState)
     }
 
     @discardableResult
@@ -394,7 +438,10 @@ final class OverviewBridgeStore {
             pokeNotificationObservation()
             syncUnreadSnapshot()
         }
-        await writeBackLedgerRead(appState: appState, ids: [id])
+        guard !appState.isDemo else { return }
+        pendingRead.insert(id)
+        persistReceipts()
+        _ = await syncReceipts(appState: appState)
     }
 
     private func pokeNotificationObservation() {

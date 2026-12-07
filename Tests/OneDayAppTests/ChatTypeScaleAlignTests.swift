@@ -204,21 +204,21 @@ final class ChatTypeScaleAlignTests: XCTestCase {
         // 径（2026-12-04 气泡限宽统一，用户亲点）：
         // 取消宽类二分，含代码块的条目与纯正文同走
         // assistantProseTextWidth 封顶式——(402−32)
-        // ×0.88−32＝293.6；用户仍旧账 0.84——(402
+        // ×0.94−32＝315.8；用户仍旧账 0.84——(402
         // −32)×0.84−32＝278.8
         XCTAssertEqual(
             LayoutProductService.textWidth(
                 isUser: false, screenWidth: 402,
                 assistantText: "结论如下：\n\n```swift\nlet x = 1\n```"
             ),
-            293.6, accuracy: 0.5
+            315.8, accuracy: 0.5
         )
         XCTAssertEqual(
             LayoutProductService.textWidth(
                 isUser: false, screenWidth: 402,
                 assistantText: "订好了，9:05 发车，提前 40 分钟到站就行。"
             ),
-            293.6, accuracy: 0.5
+            315.8, accuracy: 0.5
         )
         XCTAssertEqual(
             LayoutProductService.textWidth(
@@ -228,7 +228,7 @@ final class ChatTypeScaleAlignTests: XCTestCase {
         )
         // 固定内距口径非写死 402：换屏宽同式缩放
         // （含代码块与纯正文同式——封顶式各验一值，
-        // 两值同为 (430−32)×0.88−32＝318.24）
+        // 两值同为 (430−32)×0.94−32＝342.12）
         XCTAssertEqual(
             LayoutProductService.textWidth(
                 isUser: false, screenWidth: 430,

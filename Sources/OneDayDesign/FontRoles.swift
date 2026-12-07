@@ -14,6 +14,21 @@ import SwiftUI
 // 13 regular。rowTitleLSemi 退役、rowTitle 由系统
 // Headline 改 Body：列表行题不再有 semibold 角色。
 
+private extension TypeRole.TextStyle {
+    var font: Font {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title
+        case .title2: .title2
+        case .title3: .title3
+        case .body: .body
+        case .subheadline: .subheadline
+        case .footnote: .footnote
+        case .caption: .caption
+        }
+    }
+}
+
 public extension Font {
     /// 屏名（抽屉名字头）：Title1 28 bold——HIG 大标
     /// 题档（旧 largeTitle 34 semibold 让位：Muse 量
@@ -25,7 +40,7 @@ public extension Font {
     /// 态页旧呈现低一档、点子页系统大标题同为 34，
     /// 自此两页共用本令牌钉死）；screenName（抽屉
     /// 名头 28）是另一角色，不合并
-    static let pageTitle: Font = .largeTitle.weight(.bold)
+    static let pageTitle: Font = TypeRole.pageTitle.textStyle.font.weight(.bold)
     /// 内容标题（0.41.0 收口批 C14/P5 定点登记）：帖
     /// 子详情等「对象本体的标题」——不是界面行题、不
     /// 进 TypeRole 角色表（角色表只管界面文字）；与
@@ -38,7 +53,7 @@ public extension Font {
     /// 不是界面字阶，不进 TypeRole 角色表（与
     /// contentTitle/detailTitle 同种登记）；消费点
     /// 只许行首内容 emoji
-    static let contentEmoji: Font = DesignTokens.pageTitle
+    static let contentEmoji: Font = DesignTokens.largeTitleBase
     /// 详情页题（0.41.0 收口批 P6 定点登记）：对象详
     /// 情页的页题（目标详情头）——一页至多一处、是该
     /// 页唯一的第一级；Title2 semibold。行题/分区头
@@ -65,12 +80,6 @@ public extension Font {
     /// 不许外溢（与 contentListTitle 同为局部例外，
     /// 消费面不同：彼为行题、此为段头）
     static let groupHeader: Font = .title3.weight(.semibold)
-    /// 页题（§485）：基准 24 bold、Title2 锚——与
-    /// drawerTitle 同因（24 无文本样式档、Font 静
-    /// 态值承载不了相对缩放），本处不设静态值；规
-    /// 格单源在 Core TypeRole.pageTitle，消费形态
-    /// 在 GoalsView 的 GoalsPageTitle（@Scaled-
-    /// Metric relativeTo: .title2 基准 24）
     /// 正文：17 regular
     static let bodyText: Font = .body
     /// 行副题（设置状态副行/交付物类型小字）：15 regular
@@ -86,7 +95,7 @@ public extension Font {
     /// 色由消费点给 secondary（样式线 2026-12-05：字阶
     /// 对齐参照设置段标题 body-xs 12 口径，段标题与段
     /// 脚注同档；旧 Footnote 13 档自此让位）
-    static let sectionLabel: Font = .caption
+    static let sectionLabel: Font = TypeRole.sectionLabel.textStyle.font
     /// 抽屉导航行题（§157 局部角色，用户 2026-11-11
     /// 21:01 抽屉补充方案）：Body 17 medium——抽屉内
     /// 主要导航（五导航行/频道行）比次要行重半档，

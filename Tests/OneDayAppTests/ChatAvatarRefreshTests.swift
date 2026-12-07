@@ -1,5 +1,6 @@
 import Foundation
 import OneDayCore
+import SwiftUI
 import UIKit
 import XCTest
 
@@ -32,6 +33,31 @@ final class ChatAvatarRefreshTests: XCTestCase {
     override func tearDown() async throws {
         clearIdentityState()
         try await super.tearDown()
+    }
+
+    func testCelestialPresetsHaveTransparentInteriors() throws {
+        for palette in [PresenceOrbPalette.sun, .moon, .star] {
+            let icon = DynamicPresenceOrbView(diameter: 80, palette: palette)
+                .environment(\.avatarStaticFrame, true)
+            let renderer = ImageRenderer(content: icon)
+            let image = try XCTUnwrap(renderer.uiImage)
+            let bitmap = try XCTUnwrap(image.cgImage)
+            let context = try XCTUnwrap(CGContext(
+                data: nil, width: 80, height: 80, bitsPerComponent: 8,
+                bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            ))
+            context.draw(bitmap, in: CGRect(x: 0, y: 0, width: 80, height: 80))
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let ink = (0..<6400).filter { pixels[$0 * 4 + 3] > 100 }.count
+            XCTAssertGreaterThan(ink, 50, palette.rawValue)
+            XCTAssertLessThan(ink, 800, palette.rawValue)
+            XCTAssertLessThan(pixels[(40 * 80 + 40) * 4 + 3], 10, palette.rawValue)
+            let shot = XCTAttachment(image: image)
+            shot.name = "celestial-" + palette.rawValue
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
     }
 
     func testAvatarHistoryUsesPointerAndKeepsOneRowPerImage() {
@@ -248,12 +274,8 @@ final class ChatAvatarRefreshTests: XCTestCase {
         let pageHeader = try codeLines(source(
             "Sources/OneDayApp/ContentPageHeader.swift"
         ))
-        XCTAssertTrue(
-            pageHeader.contains(
-                "avatarRevision: appState.agentProfileStore.revision"
-            ),
-            "内容页头未喂呈现源修订号"
-        )
+        XCTAssertTrue(pageHeader.contains("HubIdentityCapsule("))
+        XCTAssertTrue(pageHeader.contains("avatarRevision: appState.agentProfileStore.revision"))
     }
 
     /// 断点②：同步图片分支的免下载必须带指针时刻比

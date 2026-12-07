@@ -337,6 +337,14 @@ struct OneDayApp: App {
     var body: some Scene {
         WindowGroup {
             rootSceneContent
+                .background {
+                    AppLockWindowAnchor(
+                        enabled: AppLockStore.shared.isEnabled,
+                        locked: AppLockStore.shared.isLocked
+                    )
+                }
+                .blurScaleStage()
+                .themeRefresh()
                 .onOpenURL { url in
                     handleDeepLink(url)
                 }

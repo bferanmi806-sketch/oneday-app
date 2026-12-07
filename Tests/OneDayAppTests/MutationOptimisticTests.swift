@@ -191,7 +191,8 @@ final class MutationOptimisticTests: XCTestCase {
             notification(id: "n2", read: false),
         ])
         let ok = await store.markAllRead(appState: AppState())
-        XCTAssertTrue(ok)
+        XCTAssertFalse(ok, "Offline local reads must not report server acknowledgement")
+        XCTAssertTrue(store.receiptsNeedSync)
         XCTAssertEqual(
             store.notifications.map(\.read), [true, true]
         )

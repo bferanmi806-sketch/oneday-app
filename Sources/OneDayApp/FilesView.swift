@@ -316,7 +316,7 @@ struct FileUploadPickerModifier: ViewModifier {
                     onCancel: { isPresented = false }
                 )
             }
-            .alert("已存在同名文件「\(pendingOverwrite?.name ?? "")」，覆盖它？", isPresented: Binding(
+            .blurScaleAlert(Text("已存在同名文件「\(pendingOverwrite?.name ?? "")」，覆盖它？"), isPresented: Binding(
                 get: { pendingOverwrite != nil },
                 set: { if !$0 { pendingOverwrite = nil } }
             )) {
@@ -425,6 +425,7 @@ struct FilesBrowserView: View {
 
     /// 图片查看器 zoom 转场命名空间（0.36.4）
     @Namespace private var browserViewerNamespace
+    @State private var browserImageViewer: ImageViewerSession?
 
     /// §415：派生快照指纹缓存（shownEntries 收口，
     /// 照资源库 LibrarySnapshotCache 模板）
@@ -519,7 +520,7 @@ struct FilesBrowserView: View {
             photosPickerItem = nil
             Task { await handlePhotoPick(item) }
         }
-        .alert("已存在同名文件「\(pendingPhotoUpload?.name ?? "")」，覆盖它？", isPresented: Binding(
+        .blurScaleAlert(Text("已存在同名文件「\(pendingPhotoUpload?.name ?? "")」，覆盖它？"), isPresented: Binding(
             get: { pendingPhotoUpload != nil },
             set: { if !$0 { pendingPhotoUpload = nil } }
         )) {
@@ -550,45 +551,19 @@ struct FilesBrowserView: View {
             Text("覆盖后原文件无法恢复。")
         }
         .task(id: currentPath) { await load() }
-        // 行目的地（0.36.4 补注册）：此前全仓无 Work-
-        // spaceFileEntry 目的地注册、行点按无落点；
-        // 图片直达查看器（zoom 转场、集合＝当前列表
-        // 全部图片），其余走文件打开页（§125 中间页）
         .navigationDestination(for: WorkspaceFileEntry.self) { entry in
-            if entry.mediaKind == .image {
-                let images = currentSnapshot().imageEntries
-                ImageViewerView(
-                    items: images.map {
-                        ChatImageViewerItem(
-                            source: .remotePath($0.path)
-                        )
-                    },
-                    initialIndex: images.firstIndex(of: entry) ?? 0,
-                    onDeleteItem: { item in
-                        if case .remotePath(let path) = item.source,
-                           let target = images.first(
-                               where: { $0.path == path }
-                           ) {
-                            Task { await deleteFromViewer(target) }
-                        }
-                    }
-                )
-                .navigationTransition(
-                    .zoom(
-                        sourceID: entry.path,
-                        in: browserViewerNamespace
-                    )
-                )
-            } else {
-                // §125：非图统一落文件打开页（中间页
-                // push 形态，与聊天 sheet 同一壳）
-                FileOpenContent(
-                    target: FileOpenTarget(entry: entry),
-                    origin: .serverFile
-                )
-            }
+            FileOpenContent(target: FileOpenTarget(entry: entry), origin: .serverFile)
         }
-        .alert("新建文件夹", isPresented: $mkdirPresented) {
+        .fullScreenCover(item: $browserImageViewer) { session in
+            ImageViewerView(items: session.items, initialIndex: session.initialIndex) { item in
+                if case .remotePath(let path) = item.source,
+                   let entry = listing?.entries.first(where: { $0.path == path }) {
+                    Task { await deleteFromViewer(entry) }
+                }
+            }
+            .imageViewerZoomTransition(sourceID: session.id, in: browserViewerNamespace)
+        }
+        .blurScaleAlert(Text("新建文件夹"), isPresented: $mkdirPresented) {
             TextField("文件夹名", text: $newFolderName)
             Button("取消", role: .cancel) {}
             Button("新建") {
@@ -891,13 +866,29 @@ struct FilesBrowserView: View {
                 }
             }
         } else {
-            NavigationLink(value: entry) {
-                FileBrowserRow(entry: entry)
-                    // zoom 转场源标记（0.36.4）：图片行
-                    // 点开自本行长成查看器卡
-                    .matchedTransitionSource(
-                        id: entry.path, in: browserViewerNamespace
-                    )
+            Group {
+                if entry.mediaKind == .image {
+                    Button {
+                        let images = currentSnapshot().imageEntries
+                        guard let initialIndex = images.firstIndex(of: entry) else { return }
+                        browserImageViewer = ImageViewerSession(
+                            items: images.map {
+                                ChatImageViewerItem(source: .remotePath($0.path), mtime: $0.mtime ?? 0)
+                            },
+                            initialIndex: initialIndex
+                        )
+                    } label: {
+                        FileBrowserRow(entry: entry)
+                            .imageViewerZoomSource(
+                                id: ChatImageViewerItem(source: .remotePath(entry.path)).id,
+                                in: browserViewerNamespace
+                            )
+                    }
+                } else {
+                    NavigationLink(value: entry) {
+                        FileBrowserRow(entry: entry)
+                    }
+                }
             }
             .buttonStyle(.odPressable)
             .background(highlightBackground(for: entry))

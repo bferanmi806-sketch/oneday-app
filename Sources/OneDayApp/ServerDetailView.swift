@@ -8,6 +8,7 @@ import SwiftUI
 /// 3) 仅「无密码」用户才看到高级密钥覆盖（开发者后门）
 struct ServerDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
 
     @State private var serverText = ""
     @State private var usernameText = ""
@@ -36,6 +37,7 @@ struct ServerDetailView: View {
     }
 
     private var heroTone: SettingsStatusTone {
+        if appState.config == nil { return .warning }
         if !isHealthy { return .error }
         if hasRetested { return .healthy }
         return appState.config != nil ? .healthy : .warning
@@ -67,14 +69,20 @@ struct ServerDetailView: View {
                 symbol: "server.rack",
                 tint: DesignTokens.secondaryText,
                 title: "服务器",
-                subtitle: appState.gatewayAuthIssueMessage
-                    ?? (appState.config?.baseString ?? "尚未配置"),
+                subtitle: appState.gatewayAuthIssueMessage ?? L10n.string("Hermes 服务器"),
                 statusText: heroStatusText,
                 statusTone: heroTone
             )
 
-            // —— 大厂主路径：已连接摘要 + 一键测试 ——
             Section {
+                if let address = appState.config?.baseString {
+                    SettingsValueRow(
+                        symbol: "link",
+                        tint: DesignTokens.secondaryText,
+                        title: "服务器地址",
+                        value: address
+                    )
+                }
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(
                         symbol: isHealthy
@@ -104,7 +112,7 @@ struct ServerDetailView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "bolt.horizontal.circle")
-                        Text(isRetesting ? "正在测试并自动同步…" : "测试连接")
+                        Text(isRetesting ? L10n.string("正在测试连接…") : L10n.string("测试连接"))
                             .font(.rowTitleL)
                             .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
@@ -124,17 +132,8 @@ struct ServerDetailView: View {
                         .foregroundStyle(retestFailed ? DesignTokens.danger : DesignTokens.successText)
                 }
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            MultiGatewaySection { newAddress, newKey in
-                serverText = newAddress
-                apiKeyText = newKey
-                hasRetested = true
-                retestFailed = false
-                saveResult = "已热切换至 \(newAddress)"
-                saveFailed = false
-            }
 
             // —— 仅异常或用户主动点开时才要密码 ——
             if !isHealthy || showPasswordReauth || !appState.hasSavedPassword {
@@ -205,7 +204,7 @@ struct ServerDetailView: View {
                             .foregroundStyle(saveFailed ? DesignTokens.danger : DesignTokens.successText)
                     }
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .listRowBackground(settingsRowSurface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
@@ -230,7 +229,7 @@ struct ServerDetailView: View {
                     }
                     .buttonStyle(.settingsRow)
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .listRowBackground(settingsRowSurface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -277,11 +276,21 @@ struct ServerDetailView: View {
                             .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .listRowBackground(settingsRowSurface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             ServerVersionSection()
+                .id(appState.accountGeneration)
+
+            MultiGatewaySection { newAddress, newKey in
+                serverText = newAddress
+                apiKeyText = newKey
+                hasRetested = true
+                retestFailed = false
+                saveResult = "已热切换至 \(newAddress)"
+                saveFailed = false
+            }
 
             Section {
                 Button(role: .destructive) {
@@ -298,7 +307,7 @@ struct ServerDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 50, alignment: .center)
                 }
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -398,7 +407,7 @@ struct ServerDetailView: View {
             saveFailed = false
             hasRetested = true
             retestFailed = false
-            retestResult = "已登录，一切可用。"
+            retestResult = L10n.string("连接测试通过。")
             showPasswordReauth = false
             saveResult = "密码正确，已登录。"
             Haptics.success()
@@ -451,7 +460,7 @@ struct ServerDetailView: View {
             retestFailed = false
             hasRetested = true
             showPasswordReauth = false
-            retestResult = "已登录，一切可用。"
+            retestResult = L10n.string("连接测试通过。")
             Haptics.success()
         } catch {
             retestFailed = true

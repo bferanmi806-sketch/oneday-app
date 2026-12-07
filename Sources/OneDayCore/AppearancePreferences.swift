@@ -4,6 +4,7 @@ import Foundation
 /// （用户泡／AI 泡／聊天背景／字色）。本枚举是键名的单一出处——AppStorage
 /// 与 UserDefaults 读口都引此，不许再散写字面量。
 public enum AppearanceStorageKeys {
+    public static let pageBackgroundStyle = "pageBackgroundStyle"
     public static let appearanceMode = "appearanceMode"
     public static let chatTheme = "chatTheme"
     public static let avatarSize = "avatarSize"
@@ -19,6 +20,38 @@ public enum AppearanceStorageKeys {
     public static let chatTextColorOverride = "chatTextColorOverride"
     /// 助手字体颜色覆盖（hex 整数，未设＝按助手气泡底色自动适配可读色）
     public static let chatAITextColorOverride = "chatAITextColorOverride"
+    /// Legacy keys retained so existing installations and archived settings tests decode safely.
+    public static let chatAccentOverride = "chatAccentOverride"
+    public static let chatBackground = "chatBackground"
+    public static let chatBackgroundPattern = "chatBackgroundPattern"
+}
+
+/// Canvas shared by native lists and SwiftUI pages. The saved custom color takes priority.
+public enum PageBackgroundStyle: String, CaseIterable, Sendable {
+    case white, softWhite, lightGray, theme
+
+    public static func selection(_ raw: String?, themeID: String?) -> Self {
+        if let raw, let style = Self(rawValue: raw) { return style }
+        // An installation with an explicitly selected theme already has a preferred canvas.
+        if ChatThemes.registeredTheme(forID: themeID) != nil { return .theme }
+        return .white
+    }
+
+    public func color(dark: Bool, theme: ChatTheme, custom: UInt32? = nil) -> UInt32 {
+        if let custom { return custom }
+        switch self {
+        case .white: return dark ? 0x000000 : 0xFFFFFF
+        case .softWhite: return dark ? 0x121212 : 0xFAFAFA
+        case .lightGray: return dark ? 0x1C1C1E : 0xF2F2F2
+        case .theme: return theme.chatBackground(dark: dark)
+        }
+    }
+}
+
+/// Legacy background choices accepted from older saved preferences.
+public enum ChatBackgroundStyle: String, CaseIterable, Sendable {
+    case standard, theme, warmPaper, mistBlue, sagePaper, mist, slate
+    case wechatGray, gptGray, dots, grid, diagonal
 }
 
 /// 虚拟形象大小三档（0.26.0）：作用面＝聊天页顶部身
@@ -126,7 +159,7 @@ public enum AppearancePreferences {
         )
     }
 
-    /// 当前主题（未设/脏值回默认象牙）。
+    /// 当前主题（未设/脏值回默认留白）。
     public static func chatTheme(
         in defaults: UserDefaults = .standard
     ) -> ChatTheme {
@@ -139,6 +172,28 @@ public enum AppearancePreferences {
         id: String, in defaults: UserDefaults = .standard
     ) {
         defaults.set(id, forKey: AppearanceStorageKeys.chatTheme)
+    }
+
+    public static func backgroundStyle(
+        in defaults: UserDefaults = .standard
+    ) -> ChatBackgroundStyle {
+        ChatBackgroundStyle(
+            rawValue: defaults.string(forKey: AppearanceStorageKeys.chatBackground)
+                ?? ""
+        ) ?? .standard
+    }
+
+    public static func setBackgroundStyle(
+        _ style: ChatBackgroundStyle,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(style.rawValue, forKey: AppearanceStorageKeys.chatBackground)
+    }
+
+    public static func setAccentOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatAccentOverride, in: defaults)
     }
 
     /// 自定义色覆盖读口（未设＝nil，跟随主题；存量值按 hex 整数读回，范围外脏值回 nil）。

@@ -92,7 +92,13 @@ enum ChatSchemaV4: VersionedSchema {
 
 /// 当前版本别名：容器工厂只许引用本别名指向的版
 /// 本立 Schema；升版时改指新版一处即可
-typealias CurrentChatSchema = ChatSchemaV4
+enum ChatSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
+    static let versionTag = "5.0.0"
+    static var models: [any PersistentModel.Type] { [ChatThread.self, ChatEntry.self] }
+}
+
+typealias CurrentChatSchema = ChatSchemaV5
 
 /// 迁移计划（§332）：版本序列与逐级迁移段的唯一
 /// 声明处。V1→V2、V2→V3、V3→V4 都只有带默认
@@ -100,7 +106,7 @@ typealias CurrentChatSchema = ChatSchemaV4
 /// 断迁移）——不许绕过计划直接换 Schema 打开旧库
 enum ChatMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ChatSchemaV1.self, ChatSchemaV2.self, ChatSchemaV3.self, ChatSchemaV4.self]
+        [ChatSchemaV1.self, ChatSchemaV2.self, ChatSchemaV3.self, ChatSchemaV4.self, ChatSchemaV5.self]
     }
 
     static var stages: [MigrationStage] {
@@ -117,6 +123,7 @@ enum ChatMigrationPlan: SchemaMigrationPlan {
                 fromVersion: ChatSchemaV3.self,
                 toVersion: ChatSchemaV4.self
             ),
+            .lightweight(fromVersion: ChatSchemaV4.self, toVersion: ChatSchemaV5.self),
         ]
     }
 }

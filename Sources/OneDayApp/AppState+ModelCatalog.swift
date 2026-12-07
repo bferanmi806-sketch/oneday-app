@@ -98,8 +98,10 @@ extension AppState {
             if let current = raw["model"]?.stringValue { defaultModel = current }
             // §119 未配模型判定输入：具名服务商的模型
             // 总数（读到配置才有值；未知时判定不报）
-            registryEntries = ProviderRegistry
-                .entries(from: raw["providers"])
+            let endpoints = try? await performAdmin { client, config in
+                try await client.customEndpoints(config: config)
+            }
+            registryEntries = ProviderRegistry.entries(from: raw["providers"], endpoints: endpoints?.endpoints ?? [])
             providerModelTotal = registryEntries
                 .reduce(0) { $0 + $1.models.count }
         }

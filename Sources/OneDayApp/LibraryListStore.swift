@@ -53,6 +53,7 @@ final class LibraryListStore {
             var mtime: Double?
             var mimeType: String?
             var deliveryID: String?
+            var filePart: FilePart?
             var source: String
 
             init(_ item: Deliverable) {
@@ -63,6 +64,7 @@ final class LibraryListStore {
                 mtime = item.entry.mtime
                 mimeType = item.entry.mimeType
                 deliveryID = item.entry.deliveryID
+                filePart = item.entry.filePart
                 source = item.source
             }
 
@@ -72,7 +74,7 @@ final class LibraryListStore {
                         name: name, path: path,
                         isDirectory: isDirectory, size: size,
                         mtime: mtime, mimeType: mimeType,
-                        deliveryID: deliveryID
+                        deliveryID: deliveryID, filePart: filePart
                     ),
                     source: source
                 )

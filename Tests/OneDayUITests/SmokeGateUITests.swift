@@ -69,6 +69,18 @@ final class SmokeGateUITests: XCTestCase {
         return app
     }
 
+    func testAppLockCoversForegroundAfterBackground() {
+        let app = launchDemo(["-appLockEnabled.v1", "YES"])
+        let title = app.staticTexts["锁得严实，为你而开。"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8)
+            || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["验证失败，请再试一次。"].exists)
+    }
+
     /// 等任一文案出现在无障碍树（轮询多元素类型）
     private func waitForAnyText(
         _ app: XCUIApplication, _ needles: [String],

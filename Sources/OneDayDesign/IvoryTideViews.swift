@@ -214,7 +214,7 @@ public struct IvoryPageHeader: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(DesignTokens.pageTitle)
+                .font(DesignTokens.largeTitleBase)
                 .foregroundStyle(DesignTokens.primaryText)
             if let meta {
                 Text(meta)

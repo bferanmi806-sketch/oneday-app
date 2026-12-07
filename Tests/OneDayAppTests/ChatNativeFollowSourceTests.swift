@@ -136,12 +136,32 @@ final class ChatNativeFollowSourceTests: XCTestCase {
         let layout = try XCTUnwrap(controller.collectionView.collectionViewLayout as? ChatMessageCollectionLayout)
         let path = try XCTUnwrap(layout.outgoingIndexPath)
         let initial = try XCTUnwrap(layout.initialLayoutAttributesForAppearingItem(at: path))
-        XCTAssertLessThan(initial.transform.a, 1)
-        XCTAssertGreaterThan(initial.transform.ty, 0)
+        XCTAssertEqual(initial.transform, .identity, "气泡入场由 SwiftUI 绘制，列表不能再次缩放")
+        XCTAssertEqual(initial.alpha, 1)
         drain(0.7)
         XCTAssertNil(layout.outgoingIndexPath)
         XCTAssertEqual(layout.layoutAttributesForItem(at: path)?.transform, .identity)
         XCTAssertLessThanOrEqual(abs(handle.latestDistance), 1)
+    }
+
+    func testFreshBubbleWaitsForDeliveryConfirmation() async throws {
+        let entry = ChatEntry(role: "user", content: "Hello")
+        let director = SendFlightDirector()
+        director.launch(entry: entry, reduceMotion: false)
+        let message = try XCTUnwrap(director.latestMessage)
+        XCTAssertNil(director.confirmedMessage)
+        await director.finishReceipt(message, reduceMotion: false)
+        XCTAssertFalse(message.showedReceipt)
+        entry.sendStateRaw = "accepted"
+        XCTAssertTrue(director.confirmedMessage === message)
+        let receipt = Task { await director.finishReceipt(message, reduceMotion: false) }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(message.showedReceipt)
+        XCTAssertFalse(message.fading)
+        await receipt.value
+        XCTAssertTrue(message.fading)
+        XCTAssertNil(director.latestMessage)
+        XCTAssertEqual(entry.content, "Hello")
     }
 
     func testDataChangeAtBottomStaysPinned() {

@@ -12,6 +12,7 @@ import SwiftUI
 @Observable
 final class ChatComposerStore {
     var text: String = ""
+    let sendFlight = SendFlightDirector()
 }
 
 /// 孤立的斜杠命令 / @提及 / 常驻分身面板槽位：
@@ -87,8 +88,9 @@ struct ChatStandardComposerRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var linkPreviewDebounceTask: Task<Void, Never>?
-    /// 发送键纸飞机起飞反馈（SendPaperPlaneFlight.swift）
-    @State private var sendFlight = SendFlightDirector()
+    @GestureState(resetTransaction: Transaction(animation: SendFlightMotion.chargeRelease))
+    private var charge: CGFloat = 0
+    private var sendFlight: SendFlightDirector { composerStore.sendFlight }
 
     private var canSend: Bool {
         !composerStore.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -113,6 +115,8 @@ struct ChatStandardComposerRowView: View {
             )
             trailingControl
         }
+        // 为右上航线留出屏内空间，三个操作沿用同一槽位，发送后不会横跳。
+        .padding(.trailing, 20)
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: composerStore.text) { _, newValue in
             linkPreviewDebounceTask?.cancel()
@@ -124,39 +128,59 @@ struct ChatStandardComposerRowView: View {
         }
         .onDisappear {
             linkPreviewDebounceTask?.cancel()
-            sendFlight.cancel()
+            sendFlight.reset()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: sendFlight.launches)
+        .onChange(of: canSend) { _, armed in
+            if armed { sendFlight.reset() }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { sendFlight.reset() }
+        }
     }
 
     /// 空输入出麦克风；有字出发送；生成中且空输入出停止。
     /// 单槽位切换，宽度不变。
     private var trailingControl: some View {
-        ZStack {
-            // 起飞全程保持圆盘：发送后草稿清空会让状态机切
-            // 麦克风/停止，飞机不许在半空被换掉
-            if trailingState.isDiscKey || sendFlight.inFlight {
-                sendStopButton
-                    .transition(.opacity)
-            } else {
+        let showStop = trailingState == .stop && (sendFlight.stage == .ready || sendFlight.finishedFlying)
+        let showPlane = !showStop && (canSend || sendFlight.stage != .ready)
+        return ZStack {
+            // 与命中层分开，清稿、打开菜单或切换麦克风均不重建飞行图层。
+            SendPaperPlaneGlyph(stage: sendFlight.stage, charge: charge, flight: sendFlight.flight, armed: canSend)
+                .opacity(showPlane ? 1 : 0)
+            if canSend {
+                sendButton
+            } else if showStop {
+                Button(action: onStop) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .bold))
+                        .foregroundStyle(DesignTokens.onAccent)
+                        .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
+                        .background(DesignTokens.accent, in: Circle())
+                        .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.odPressable)
+                .accessibilityLabel("停止生成")
+            } else if !showPlane {
                 micButton
-                    .transition(.opacity)
             }
         }
-        .animation(
-            MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion),
-            value: trailingState
-        )
+        .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
     }
 
     /// 忙时发送键：点按走默认模式；长按出菜单单次
     /// 选「插话／排队／打断」（Claude Code、Codex 同
     /// 口：模式跟着这一条消息走，不留常驻开关）
     @ViewBuilder
-    private var sendStopButton: some View {
-        if isStreaming && trailingState == .send, let onSendWithMode {
-            sendStopButtonCore
+    private var sendButton: some View {
+        if isStreaming, let onSendWithMode {
+            sendButtonCore
                 .contextMenu {
+                    Button(role: .destructive) {
+                        onSendWithMode(.interrupt)
+                    } label: {
+                        Label("打断并发送", systemImage: "stop.circle")
+                    }
                     Button {
                         onSendWithMode(.steer)
                     } label: {
@@ -167,87 +191,56 @@ struct ChatStandardComposerRowView: View {
                     } label: {
                         Label("排队（本轮结束后发送）", systemImage: "text.badge.plus")
                     }
-                    Button(role: .destructive) {
-                        onSendWithMode(.interrupt)
-                    } label: {
-                        Label("打断并发送", systemImage: "stop.circle")
-                    }
+                } preview: {
+                    SendPaperPlaneGlyph(stage: .ready, charge: 0, flight: 0, armed: true)
                 }
         } else {
-            sendStopButtonCore
+            sendButtonCore
+                .overlay {
+                    if !checkingBudget && !reduceMotion {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(pullToSend)
+                            .accessibilityHidden(true)
+                    }
+                }
         }
     }
 
-    private var sendStopButtonCore: some View {
-        let isStopDisc = trailingState == .stop && !sendFlight.inFlight
-        return Button {
-            guard !sendFlight.inFlight else { return }
-            if trailingState == .send {
-                sendFlight.launch(reduceMotion: reduceMotion, onSend: onSend)
-            } else {
-                trailingState.activateDisc(onSend: onSend, onStop: onStop)
+    private var pullToSend: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($charge) { value, charge, transaction in
+                let distance = hypot(value.translation.width, value.translation.height)
+                transaction.animation = SendFlightMotion.press
+                charge = 1 + min(distance / 70, 1) * 0.9
             }
-        } label: {
+            .onEnded { _ in
+                if canSend && !checkingBudget { onSend() }
+            }
+    }
+
+    private var sendButtonCore: some View {
+        Button(action: onSend) {
             ZStack {
-                // 停止态保留原 SF Symbol；发送态换纸飞机起飞字形
-                Image(systemName: "stop.fill")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .bold))
-                    .foregroundStyle(DesignTokens.onAccent)
-                    .opacity(isStopDisc ? 1 : 0)
-                    .contentTransition(.symbolEffect(.replace))
-                SendPaperPlaneGlyph(
-                    stage: sendFlight.stage,
-                    charge: sendFlight.charge,
-                    flight: sendFlight.flight,
-                    glyphSize: FrameworkIcon.smallGlyphSize
-                )
-                .opacity(isStopDisc ? 0 : 1)
-            }
-                .frame(
-                    width: ComposerLayout.buttonHeight,
-                    height: ComposerLayout.buttonHeight
-                )
-                // 蓄力按压（参考 plate.scaleEffect(1 - 0.06 * charge)）
-                .background(
-                    ZStack {
-                        DesignTokens.accent
-                            .clipShape(Circle())
-                        // 已发送态：参考 plate 的翠绿叠加
-                        // （emerald 16% 底 + 55% 描边，easeOut 0.24 换场）
-                        Circle()
-                            .fill(SendFlightPalette.sent.opacity(0.16))
-                            .opacity(sendFlight.stage == .sent ? 1 : 0)
-                        Circle()
-                            .strokeBorder(
-                                SendFlightPalette.sent.opacity(
-                                    sendFlight.stage == .sent ? 0.55 : 0
-                                ),
-                                lineWidth: 0.75
-                            )
-                    }
-                    .animation(.easeOut(duration: 0.24), value: sendFlight.stage)
-                    .scaleEffect(1 - 0.06 * sendFlight.charge)
-                )
-                .overlay {
-                    if checkingBudget && !isStopDisc {
-                        ProgressView().controlSize(.small)
-                            .tint(DesignTokens.onAccent)
-                            .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
-                            .background(DesignTokens.accent, in: Circle())
-                    }
+                Color.clear
+                if checkingBudget {
+                    ProgressView().controlSize(.small)
+                        .tint(.white)
+                        .frame(width: 36, height: 36)
+                        .background(SendFlightPalette.idlePlate, in: Circle())
                 }
-                .frame(
-                    width: OneDayMetrics.minTapTarget,
-                    height: OneDayMetrics.minTapTarget
-                )
-                .contentShape(Rectangle())
-                .padding(
-                    -(OneDayMetrics.minTapTarget - ComposerLayout.buttonHeight) / 2
-                )
+            }
+            .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.odPressable)
-        .disabled(checkingBudget && !isStopDisc)
-        .accessibilityLabel(isStopDisc ? "停止生成" : checkingBudget ? "正在核对预算" : "发送")
+        .buttonStyle(.plain)
+        .disabled(checkingBudget)
+        .accessibilityLabel(
+            checkingBudget ? "正在核对预算"
+                : isStreaming && BusyModeStore.oneShotOverride == nil
+                    ? "打断当前回答并发送"
+                : "发送"
+        )
     }
 
     private var micButton: some View {
@@ -387,16 +380,9 @@ struct ChatBottomBarView: View {
             // 改几何单源），不靠把钮逐出布局流——三
             // 轮浮层落位病史见 DESIGN §124
             if showsArrowRow, let scrollToBottomButtonView {
-                HStack {
-                    Spacer(minLength: 0)
-                    scrollToBottomButtonView
-                        .transition(
-                            .opacity.combined(
-                                with: .scale(scale: 0.9)
-                            )
-                        )
-                }
-                .padding(.trailing, OneDayMetrics.spacingM)
+                scrollToBottomButtonView
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
             // 朗读播放条（台账 183）：输入舱装配的
             // 一员（本栈内、舱正上方一行），非 overlay
@@ -670,7 +656,7 @@ struct ChatComposerCardView: View {
                     onComposerTap()
                 }
         }
-        .glassEffect(.regular, in: composerShape)
+        .background { Color.clear.glassEffect(.regular, in: composerShape) }
         // 实测高在布局周期内回写（0.3.5，§20）：只喂玻
         // 璃圆角的连续半径（见 composerShape），高度本
         // 身不经任何动画——形态切换一帧落定。回写点

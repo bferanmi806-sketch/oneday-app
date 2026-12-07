@@ -44,6 +44,7 @@ final class ServerVersionStore {
 
     func load(appState: AppState) async {
         guard let config = appState.config else {
+            status = nil
             unavailableMessage =
                 "还没连上服务器，连上后这里会显示这台服务器的版本信息。"
             hasLoaded = true
@@ -117,21 +118,52 @@ final class ServerVersionStore {
 
 struct ServerVersionSection: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     @State private var store = ServerVersionStore()
 
     var body: some View {
         Section {
+            if appState.config != nil {
+                NavigationLink(value: SettingsRoute.gateway) {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "network")
+                        Text("网关状态")
+                            .font(.rowTitleL)
+                            .foregroundStyle(DesignTokens.primaryText)
+                        Spacer(minLength: OneDayMetrics.spacingS)
+                        if !store.hasLoaded && store.status == nil {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(gatewayStatus)
+                                .font(.rowSubtitle)
+                                .foregroundStyle(DesignTokens.secondaryText)
+                        }
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .accessibilityIdentifier("server.gatewayStatus")
+            }
             content
         } header: {
-            SettingsSectionHeader("版本与更新")
+            SettingsSectionHeader(L10n.string("服务状态"))
         } footer: {
             footerContent
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
         .task(id: appState.config?.baseString ?? "") {
             await store.load(appState: appState)
         }
+    }
+
+    private var gatewayStatus: String {
+        guard !store.statusFailed, let status = store.status else {
+            return L10n.string("状态暂不可用")
+        }
+        guard status.gatewayState != nil || status.gatewayRunning != nil else {
+            return L10n.string("未知")
+        }
+        return ServerLabels.gatewayState(status.gatewayState, running: status.gatewayRunning)
     }
 
     @ViewBuilder

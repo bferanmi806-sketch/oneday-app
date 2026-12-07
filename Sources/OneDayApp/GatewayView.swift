@@ -23,13 +23,15 @@ struct GatewayView: View {
                 let running = status.gatewayRunning == true
                     || status.gatewayState?.lowercased() == "running"
 
+                let draining = status.gatewayState?.lowercased() == "draining"
+                let accepting = running && !draining
                 SettingsHeroCard(
                     symbol: "network",
-                    tint: running ? DesignTokens.success : DesignTokens.warning,
+                    tint: accepting ? DesignTokens.success : DesignTokens.warning,
                     title: "网关",
                     subtitle: status.version.map { "服务端 v\($0) · \(status.platforms.count) 个接入平台" } ?? "管理宿主机网关生命周期与系统资源。",
                     statusText: stateWord(status),
-                    statusTone: running ? .healthy : .warning
+                    statusTone: accepting ? .healthy : .warning
                 )
 
                 if let systemStats {
@@ -53,7 +55,7 @@ struct GatewayView: View {
                         Spacer()
                         SettingsStatusPill(
                             text: stateWord(status),
-                            tone: running ? .healthy : .warning
+                            tone: accepting ? .healthy : .warning
                         )
                     }
                     .frame(minHeight: 54)
@@ -150,11 +152,15 @@ struct GatewayView: View {
 
                     Button {
                         Haptics.impact(.soft)
-                        Task { await performDrain() }
+                        if draining {
+                            Task { await performDrain(cancel: true) }
+                        } else {
+                            pendingAction = "drain"
+                        }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(symbol: "hourglass")
-                            Text("优雅排空任务 (Drain)")
+                            Text(draining ? "恢复接收新消息" : "暂停接收新消息")
                                 .font(.rowTitleL)
                                 .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
@@ -340,6 +346,7 @@ struct GatewayView: View {
     private var dialogTitle: String {
         switch pendingAction {
         case "restart": return "重启网关？"
+        case "drain": return "暂停接收新消息？"
         case "stop": return "停止网关？"
         case "clearAuth": return "清除认证信息？"
         default: return "启动网关？"
@@ -349,6 +356,7 @@ struct GatewayView: View {
     private var dialogButton: String {
         switch pendingAction {
         case "restart": return "重启"
+        case "drain": return "暂停接收"
         case "stop": return "停止"
         case "clearAuth": return "清除"
         default: return "启动"
@@ -357,6 +365,8 @@ struct GatewayView: View {
 
     private var dialogMessage: String {
         switch pendingAction {
+        case "drain":
+            return "正在处理的消息会继续。所有设备的新消息将暂停接收，可以回到这里恢复。"
         case "stop":
             return "停止后 Agent 将无法收发消息，直到重新启动。"
         case "restart":
@@ -420,6 +430,10 @@ struct GatewayView: View {
     }
 
     private func perform(_ action: String) async {
+        if action == "drain" {
+            await performDrain(cancel: false)
+            return
+        }
         isActing = true
         defer { isActing = false }
 
@@ -511,14 +525,15 @@ struct GatewayView: View {
         await load()
     }
 
-    private func performDrain() async {
+    private func performDrain(cancel: Bool) async {
         isActing = true
         defer { isActing = false }
         do {
             let res = try await appState.performAdmin { client, config in
-                try await client.gatewayDrain(config: config)
+                try await client.gatewayDrain(config: config, cancel: cancel)
             }
-            notice = res.message ?? "已发送优雅排空指令，等待活跃任务完成后停止接收新任务。"
+            notice = res.message ?? (cancel ? "已请求恢复接收新消息。" : "已请求暂停接收新消息，正在处理的消息会继续。")
+            try? await Task.sleep(for: .seconds(1))
             Haptics.success()
             await load()
         } catch {
@@ -529,16 +544,16 @@ struct GatewayView: View {
                 let fresh = await readGatewayStatus()
                 if let fresh { status = fresh }
                 switch GatewayActionReadback.verdict(
-                    action: .drain, status: fresh
+                    action: cancel ? .cancelDrain : .drain, status: fresh
                 ) {
                 case .delivered:
-                    notice = "排空指令已送达（回读确认），等待活跃任务完成后停止接收新任务。"
+                    notice = cancel ? "网关已恢复接收新消息。" : "网关已暂停接收新消息。"
                     Haptics.success()
                 case .notApplied:
                     notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
                     Haptics.error()
                 case .unconfirmed:
-                    notice = "排空指令回执未确认，网关状态也没读到，请稍后下拉刷新核对。"
+                    notice = "操作结果待确认，请稍后下拉刷新网关状态。"
                     Haptics.error()
                 }
                 await load()

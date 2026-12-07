@@ -1,68 +1,42 @@
-import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-// MARK: - 发送键纸飞机起飞反馈（Send Paper Plane Flight）
-//
-// 参考实现：stringers.io「E12 · Send Micro Flight」
-// （send-paper-plane-micro-flight.swift，真机 60fps 实录）。
-// 只取发送键本体的「蓄力 → 起飞 → 对勾 → 回位」一段；参考里
-// 的自动演示循环、聊天卡、弹弓长按不接（本键长按已归
-// 「插话／排队／打断」菜单）。
-//
-// 参数纪律：弹簧／时序／缓动／飞行路径逐值照抄参考，改动只在
-// 配色（走项目 Palette）与尺寸（圆盘随 ComposerLayout.buttonHeight
-// 30pt，参考为 36pt——几何按 30/36 等比缩放，见 SendFlightGeometry）。
-// 不用 symbolEffect，不入符号动效登记册。
-
-/// 参考实现的「已发送」配色：翠绿 #34D399。
-/// 对勾与已发送圆盘都用它——项目主题色里没有这一档，
-/// 且这段是本动效的语义色（成功），不随主题漂移。
+// Stringers E12 · Send Micro Flight — 手动发送分支。
+// https://stringers.io/motion/code/swiftui/send-paper-plane-micro-flight.swift
 enum SendFlightPalette {
-    static let sent = Color(.sRGB, red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255, opacity: 1)
+    static let sent = Color(hex: 0x34D399)
+    static let idlePlate = Color(hex: 0x222838)
+    static let cobalt = Color(hex: 0x2E5BFF)
+    static let skyTick = Color(hex: 0x8FA9FF)
 }
 
-/// 起飞相位（参考 SendStage）
 enum SendFlightStage: Equatable {
     case ready, flying, sent
 }
 
-/// 参考实现的全部动效参数，一处集中、逐值对照
 enum SendFlightMotion {
-    /// 蓄力：easeOut 0.17s
-    static let charge = Animation.easeOut(duration: 0.17)
-    static let chargeHold: Double = 0.17
-    /// 起飞瞬间蓄力回弹：spring 0.3 / 0.55
+    static let press = Animation.interactiveSpring(response: 0.22, dampingFraction: 0.7)
     static let chargeRelease = Animation.spring(response: 0.3, dampingFraction: 0.55)
-    /// 飞行：timingCurve(0.32, 0.04, 0.24, 1) 0.72s
-    static let flight = Animation.timingCurve(0.32, 0.04, 0.24, 1, duration: 0.72)
-    /// 起飞 → 「已发送」对勾：间隔 0.07 + 0.25s，spring 0.34 / 0.56
-    static let sentDelay: Double = 0.07 + 0.25
+    static let flightDuration = 0.72
+    static let flight = Animation.timingCurve(0.32, 0.04, 0.24, 1, duration: flightDuration)
+    static let bubbleDelay = 0.07
+    static let bubble = Animation.spring(response: 0.44, dampingFraction: 0.7)
+    static let sentDelay = bubbleDelay + 0.25
+    static let receiptDelay = sentDelay + 0.36
+    static let receipt = Animation.easeOut(duration: 0.34)
     static let sent = Animation.spring(response: 0.34, dampingFraction: 0.56)
-    /// 对勾停留：参考 performSend 余段 0.36 + finishCycle 1.31 中
-    /// 回位前的展示时间；发送键只需看清对勾，取参考 0.36+0.34
-    /// （Delivered 描线时长）为停留
-    static let sentHold: Double = 0.36 + 0.34
-    /// 回位：spring 0.4 / 0.64（飞行进度无动画清零）
+    // released(): performSend 的最后 0.36 秒，加手动发送后停留的 2.6 秒。
+    static let sentHold = 2.6
+    static let dockDelay = receiptDelay + sentHold
+    static let receiptHold = sentHold + 0.6
+    static let fadeDuration = 0.42
     static let dock = Animation.spring(response: 0.4, dampingFraction: 0.64)
-    /// 圆盘相位换色：easeOut 0.24s
     static let plate = Animation.easeOut(duration: 0.24)
 }
 
-/// 飞行几何（参考 FlightPath，相对按钮中心的二次贝塞尔）。
-/// 参考圆盘 36pt，本键 30pt：路径与位移按 30/36 等比缩放，
-/// 飞出距离视觉占比与参考一致
 enum SendFlightGeometry {
-    static let referencePlate: CGFloat = 36
-    static var scale: CGFloat {
-        ComposerLayout.buttonHeight / referencePlate
-    }
-    static var control: CGPoint {
-        CGPoint(x: 40 * scale, y: -46 * scale)
-    }
-    static var end: CGPoint {
-        CGPoint(x: 52 * scale, y: -158 * scale)
-    }
+    static let control = CGPoint(x: 40, y: -46)
+    static let end = CGPoint(x: 52, y: -158)
 
     static func point(_ t: CGFloat) -> CGPoint {
         let a = 2 * (1 - t) * t
@@ -80,131 +54,172 @@ enum SendFlightGeometry {
     }
 }
 
-/// 发送键动效状态与编排（参考 performSend + dock 的发送键子集）。
-/// 引用型、@Observable：编排 Task 跨视图刷新存活
 @MainActor
 @Observable
 final class SendFlightDirector {
     private(set) var stage: SendFlightStage = .ready
-    private(set) var charge: CGFloat = 0
     private(set) var flight: CGFloat = 0
-    /// 触感触发计数（sensoryFeedback 的 trigger）
-    private(set) var launches = 0
-
-    /// 整段编排在跑（含蓄力段）：发送键在此期间保持圆盘、
-    /// 不切麦克风／停止，且不再接受点按
-    private(set) var inFlight = false
-
+    private(set) var finishedFlying = false
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var receiptTask: Task<Void, Never>?
 
-    /// 起飞：蓄力 → 起飞 → 对勾 → 回位。
-    ///
-    /// 与参考的唯一时序差异：真正发送（`onSend`）在点按当帧
-    /// 同步执行，不等 0.17s 蓄力——发送不被动画拖慢、也杜绝蓄
-    /// 力窗口内的重复点按与草稿竞态；动画本身逐值不变。
-    /// reduceMotion 时只发送、不播动画
-    func launch(reduceMotion: Bool, onSend: () -> Void) {
-        guard !inFlight else { return }
-        onSend()
-        guard !reduceMotion else { return }
-        inFlight = true
-        launches += 1
-        task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                withAnimation(SendFlightMotion.charge) { self.charge = 1 }
-                try await Self.nap(SendFlightMotion.chargeHold)
+    private(set) var latestMessage: SendFlightMessage?
 
-                withTransaction(Transaction(animation: nil)) {
-                    self.stage = .flying
-                }
-                withAnimation(SendFlightMotion.chargeRelease) { self.charge = 0 }
-                withAnimation(SendFlightMotion.flight) { self.flight = 1 }
+    var confirmedMessage: SendFlightMessage? {
+        guard let message = latestMessage,
+              message.entry.sendState == .accepted || message.entry.sendState == .delivered
+        else { return nil }
+        return message
+    }
 
-                try await Self.nap(SendFlightMotion.sentDelay)
-                withAnimation(SendFlightMotion.sent) { self.stage = .sent }
+    func startReceiptIfConfirmed(reduceMotion: Bool) {
+        guard receiptTask == nil, let message = confirmedMessage else { return }
+        receiptTask = Task { [weak self] in
+            await self?.finishReceipt(message, reduceMotion: reduceMotion)
+        }
+    }
 
-                try await Self.nap(SendFlightMotion.sentHold)
-                self.dock()
-            } catch {
-                self.dock()
+    // Owned by the conversation, so recycling a cell cannot restart the receipt clock.
+    func finishReceipt(_ message: SendFlightMessage, reduceMotion: Bool) async {
+        guard latestMessage === message, confirmedMessage === message else { return }
+        let earliest = message.launchTime.advanced(by: .seconds(reduceMotion ? 0 : SendFlightMotion.receiptDelay))
+        let start = message.receiptTime ?? max(earliest, .now)
+        message.receiptTime = start
+        let fade = start.advanced(by: .seconds(SendFlightMotion.receiptHold))
+        do {
+            try await Task.sleep(until: start, clock: .continuous)
+            guard latestMessage === message else { return }
+            withAnimation(reduceMotion ? nil : SendFlightMotion.receipt) { message.showedReceipt = true }
+            try await Task.sleep(until: fade, clock: .continuous)
+            guard latestMessage === message else { return }
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: SendFlightMotion.fadeDuration)) { message.fading = true }
+                try await Task.sleep(until: fade.advanced(by: .seconds(SendFlightMotion.fadeDuration)), clock: .continuous)
             }
+            if latestMessage === message {
+                message.receiptFinished = true
+                latestMessage = nil
+                receiptTask = nil
+            }
+        } catch { /* A new send or a change of conversation cancelled this receipt. */ }
+    }
+
+    func leaveConversation() {
+        reset()
+        cancelReceipt()
+        latestMessage = nil
+    }
+
+    func launch(entry: ChatEntry, reduceMotion: Bool) {
+        reset()
+        cancelReceipt()
+        latestMessage = SendFlightMessage(entry: entry)
+        guard !reduceMotion else { return }
+        withTransaction(Transaction(animation: nil)) { stage = .flying }
+        withAnimation(SendFlightMotion.flight) { flight = 1 }
+
+        task = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(SendFlightMotion.sentDelay))
+                withAnimation(SendFlightMotion.sent) { stage = .sent }
+                try await Task.sleep(for: .seconds(SendFlightMotion.flightDuration - SendFlightMotion.sentDelay))
+                finishedFlying = true
+                try await Task.sleep(for: .seconds(SendFlightMotion.dockDelay - SendFlightMotion.flightDuration))
+                withTransaction(Transaction(animation: nil)) { flight = 0 }
+                withAnimation(SendFlightMotion.dock) { stage = .ready }
+                task = nil
+            } catch { /* A new press or a departing composer cancelled this flight. */ }
         }
     }
 
-    /// 回位（参考 dock）：飞行进度无动画清零、相位弹簧回 ready
-    func dock() {
-        withTransaction(Transaction(animation: nil)) { flight = 0 }
-        withAnimation(SendFlightMotion.dock) {
-            stage = .ready
-            charge = 0
-        }
-        inFlight = false
-        task = nil
+    private func cancelReceipt() {
+        receiptTask?.cancel()
+        receiptTask = nil
     }
 
-    func cancel() {
+    func reset() {
         task?.cancel()
-    }
-
-    private static func nap(_ seconds: Double) async throws {
-        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        task = nil
+        withTransaction(Transaction(animation: nil)) {
+            stage = .ready
+            flight = 0
+            finishedFlying = false
+        }
     }
 }
 
-/// 发送键字形层（参考 SendButton 的 plate 之外各层）：圆盘本体
-/// 由调用方保留项目原样式，本视图只叠飞机／尾迹／涟漪／对勾
 struct SendPaperPlaneGlyph: View {
     let stage: SendFlightStage
     let charge: CGFloat
     let flight: CGFloat
-    /// 字形尺寸（随项目 FrameworkIcon 令牌）
-    let glyphSize: CGFloat
+    let armed: Bool
 
     private var isReady: Bool { stage == .ready }
     private var isSent: Bool { stage == .sent }
-    private var s: CGFloat { SendFlightGeometry.scale }
 
     var body: some View {
         ZStack {
+            plate
             SendLaunchRipple(progress: flight)
+                .animation(flight == 0 ? nil : SendFlightMotion.flight, value: flight)
             SendFlightTrail(progress: flight)
+                .animation(flight == 0 ? nil : SendFlightMotion.flight, value: flight)
             restingPlane
             flyingPlane
+                .animation(flight == 0 ? nil : SendFlightMotion.flight, value: flight)
             checkMark
         }
-        .frame(
-            width: ComposerLayout.buttonHeight,
-            height: ComposerLayout.buttonHeight
-        )
+        // ChatBottomBarView 清除父事务以固定输入行；在字形内部恢复各相位的动画。
+        .animation(isSent ? SendFlightMotion.sent : (isReady ? SendFlightMotion.dock : nil), value: stage)
+        .animation(charge == 0 ? SendFlightMotion.chargeRelease : SendFlightMotion.press, value: charge)
+        .frame(width: 36, height: 36)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private var plate: some View {
+        let lit = isReady && armed
+        return ZStack {
+            Circle().fill(SendFlightPalette.idlePlate)
+            Circle().fill(DesignTokens.sendActionFill).opacity(lit ? 1 : 0)
+            Circle().fill(SendFlightPalette.sent.opacity(0.16)).opacity(isSent ? 1 : 0)
+            Circle().strokeBorder(
+                isSent ? SendFlightPalette.sent.opacity(0.55) : Color.white.opacity(0.1),
+                lineWidth: 0.75
+            )
+        }
+        .shadow(color: SendFlightPalette.cobalt.opacity(lit ? 0.5 : 0), radius: 9, x: 0, y: 3)
+        .scaleEffect(1 - 0.06 * charge)
+        .animation(SendFlightMotion.plate, value: stage)
+        .animation(SendFlightMotion.plate, value: armed)
     }
 
     private var restingPlane: some View {
         Image(systemName: "paperplane.fill")
-            .font(.system(size: glyphSize, weight: .semibold))
-            .foregroundStyle(DesignTokens.onAccent)
+            .font(.system(size: 14.5, weight: .semibold))
+            .foregroundStyle(armed ? DesignTokens.sendActionText : Color(hex: 0x6F7890))
             .rotationEffect(.degrees(isReady ? Double(-4 * charge) : -18))
             .scaleEffect(isReady ? 1 - 0.1 * charge : 0.4)
             .offset(
-                x: isReady ? (-1 - 3.4 * charge) * s : -11 * s,
-                y: isReady ? (1 + 3.4 * charge) * s : 11 * s
+                x: isReady ? -1 - 3.4 * charge : -11,
+                y: isReady ? 1 + 3.4 * charge : 11
             )
             .opacity(isReady ? 1 : 0)
     }
 
     private var flyingPlane: some View {
         Image(systemName: "paperplane.fill")
-            .font(.system(size: glyphSize, weight: .semibold))
-            .foregroundStyle(DesignTokens.onAccent)
-            .shadow(color: DesignTokens.accent.opacity(0.9), radius: 6, x: 0, y: 0)
-            .offset(x: -1 * s, y: 1 * s)
+            .font(.system(size: 14.5, weight: .semibold))
+            .foregroundStyle(DesignTokens.sendActionText)
+            .shadow(color: SendFlightPalette.cobalt.opacity(0.9), radius: 6, x: 0, y: 0)
+            .offset(x: -1, y: 1)
             .modifier(SendPlaneFlight(progress: flight))
             .allowsHitTesting(false)
     }
 
     private var checkMark: some View {
         Image(systemName: "checkmark")
-            .font(.system(size: glyphSize, weight: .heavy))
+            .font(.system(size: 14, weight: .heavy))
             .foregroundStyle(SendFlightPalette.sent)
             .scaleEffect(isSent ? 1 : 0.2)
             .rotationEffect(.degrees(isSent ? 0 : -30))
@@ -265,7 +280,7 @@ struct SendFlightTrail: View, Animatable {
         return SendTrailShape()
             .trim(from: tail, to: head)
             .stroke(
-                DesignTokens.accent.opacity(0.75),
+                SendFlightPalette.skyTick.opacity(0.75),
                 style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1.5, 5])
             )
             .opacity(Double(alpha))
@@ -284,9 +299,96 @@ struct SendLaunchRipple: View, Animatable {
         let p = min(max(progress, 0), 1)
         let alpha: CGFloat = p <= 0.001 ? 0 : (1 - p) * 0.55
         return Circle()
-            .stroke(DesignTokens.accent, lineWidth: 1.2)
+            .stroke(SendFlightPalette.skyTick, lineWidth: 1.2)
             .scaleEffect(1 + 0.85 * p)
             .opacity(Double(alpha))
             .allowsHitTesting(false)
+    }
+}
+
+// 只给本次新发的消息保留回执；cell 重配后沿用同一起飞时刻。
+@Observable
+final class SendFlightMessage: Identifiable {
+    static let receiptHeight: CGFloat = 14
+    static let spacing: CGFloat = 4
+
+    let entry: ChatEntry
+    var id: UUID { entry.id }
+    let launchTime = ContinuousClock.now
+    var arrived = false
+    var showedReceipt = false
+
+    var receiptTime: ContinuousClock.Instant?
+    var fading = false
+    var receiptFinished = false
+
+    init(entry: ChatEntry) { self.entry = entry }
+}
+
+struct SendFlightBubble<Content: View>: View {
+    let message: SendFlightMessage
+    let confirmed: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let arrived = reduceMotion || message.arrived
+        let delivered = confirmed && message.showedReceipt
+        VStack(alignment: .trailing, spacing: SendFlightMessage.spacing) {
+            content
+            if !message.receiptFinished {
+                receipt(delivered: delivered)
+            }
+        }
+        .scaleEffect(arrived ? 1 : 0.55, anchor: .bottomTrailing)
+        .offset(y: arrived ? 0 : 26)
+        .opacity(arrived ? 1 : 0)
+        .task {
+            guard !message.arrived else { return }
+            let start = message.launchTime.advanced(by: .seconds(SendFlightMotion.bubbleDelay))
+            if !reduceMotion {
+                try? await Task.sleep(until: start, clock: .continuous)
+            }
+            guard !Task.isCancelled else { return }
+            let animate = !reduceMotion && ContinuousClock.now < start.advanced(by: .seconds(0.44))
+            withAnimation(animate ? SendFlightMotion.bubble : nil) { message.arrived = true }
+        }
+    }
+
+    private func receipt(delivered: Bool) -> some View {
+        HStack(spacing: 4) {
+            ZStack(alignment: .trailing) {
+                Text("发送中").opacity(delivered ? 0 : 1)
+                Text("已送达").opacity(delivered ? 1 : 0)
+            }
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(DesignTokens.secondaryText)
+            SendFlightDoubleCheck()
+                .trim(from: 0, to: delivered ? 1 : 0)
+                .stroke(DesignTokens.accent, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                .frame(width: 13, height: 7.5)
+        }
+        .padding(.trailing, 2)
+        .frame(height: SendFlightMessage.receiptHeight)
+        .accessibilityElement(children: .ignore)
+        .opacity(message.fading ? 0 : 1)
+        .accessibilityHidden(message.fading)
+        .accessibilityLabel(delivered ? "已送达" : "发送中")
+        .accessibilityIdentifier("chat.deliveryReceipt")
+    }
+}
+
+private struct SendFlightDoubleCheck: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + 0.55 * h))
+        path.addLine(to: CGPoint(x: rect.minX + 0.25 * w, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + 0.68 * w, y: rect.minY + 0.05 * h))
+        path.move(to: CGPoint(x: rect.minX + 0.38 * w, y: rect.minY + 0.74 * h))
+        path.addLine(to: CGPoint(x: rect.minX + 0.57 * w, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + 0.05 * h))
+        return path
     }
 }

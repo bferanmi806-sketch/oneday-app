@@ -11,6 +11,15 @@ final class SessionScope {
     private let isDemo: Bool
     let usageSnapshots = UsageSnapshots()
     lazy var feedStore = FeedStore()
+    private var modelSettings: (generation: UUID, store: ModelManagementStore)?
+
+    var modelSettingsStore: ModelManagementStore {
+        let generation = appState.accountGeneration
+        if let modelSettings, modelSettings.generation == generation { return modelSettings.store }
+        let store = ModelManagementStore()
+        modelSettings = (generation, store)
+        return store
+    }
 
     private var _hubStore: AgentHubStore?
     private var _cronStore: CronStore?

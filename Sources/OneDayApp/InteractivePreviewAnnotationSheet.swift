@@ -201,7 +201,7 @@ struct InteractivePreviewAnnotationSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .alert("添加画布批注 #\(pins.count + 1)", isPresented: Binding(
+            .blurScaleAlert(Text("添加画布批注 #\(pins.count + 1)"), isPresented: Binding(
                 get: { pendingPinCoord != nil },
                 set: { if !$0 { pendingPinCoord = nil } }
             )) {

@@ -242,7 +242,7 @@ struct FileOpenContent: View {
                 modifiedAt: resolvedModified
             )
         }
-        .alert("重命名", isPresented: $renamePresented) {
+        .blurScaleAlert(Text("重命名"), isPresented: $renamePresented) {
             TextField("文件名", text: $renameDraft)
             Button("取消", role: .cancel) {}
             Button("保存") {

@@ -24,6 +24,7 @@ final class CronStore {
 
     /// 全量任务名单（服务端原序，排序归各呈现面）
     private(set) var jobs: [CronJob] = []
+    var userJobs: [CronJob] { jobs.filter { $0.isSystem != true && !$0.isManagedContentSchedule } }
     /// 最近一次运行时刻（job id → 时刻）：枢纽概览
     /// 的间隔行「上次运行」补拉所得，懒加载、只补缺
     private(set) var lastRuns: [String: Date] = [:]
@@ -72,7 +73,7 @@ final class CronStore {
     var hubGroups: [(kind: HubCronKind, items: [HubCronItem])] {
         _ = deploymentRevision
         let ids = appState.config.flatMap { UserDefaults.standard.stringArray(forKey: Self.deploymentKey($0)) } ?? []
-        return CronHubClassifier.grouped(jobs, lastRuns: lastRuns,
+        return CronHubClassifier.grouped(userJobs, lastRuns: lastRuns,
             deployedIDs: Set(ids), bundledPresets: Self.bundledPresets)
     }
 

@@ -63,6 +63,16 @@ final class CacheFreshnessGateC1Tests: XCTestCase {
 
     // MARK: - 动态店计数
 
+    func testFeedPullOnlyReads() async {
+        let script = BridgeScript()
+        let store = FeedStore(client: ScriptedBridgeClient(script: script), snapshotFileURL: isolatedSnapshot())
+        store.startPullRefresh(appState: makeAppState())
+        await store.refreshFeedback.waitUntilSettled()
+        XCTAssertEqual(script.feedPostsCount, 1)
+        XCTAssertEqual(script.generateFeedCount, 0)
+        XCTAssertEqual(store.refreshFeedback.phase, .finished(0))
+    }
+
     func testFeedGateCountsRequests() async {
         let script = BridgeScript()
         let store = FeedStore(

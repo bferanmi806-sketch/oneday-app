@@ -1,69 +1,281 @@
 import SwiftUI
 
-// MARK: - 居中缩放模糊弹窗（Blur-Scale Modal Dialog）
-//
-// 参考实现：stringers.io E16《Blur-Scale Modal — Aurora Frosted Glass Modal》
-// （真机 60fps 实录验证，2026-12-06 拉取，见 workspace/blur-scale-modal-20261206/
-// ref-blur-scale-modal-dialog.swift）。动效参数逐值照抄参考实现，不自调；
-// 颜色与文案走项目既有令牌（DesignTokens.accent / DesignTokens.danger / .primary /
-// .secondary），不抄参考的极光配色（抄形不抄色）。
-// 三件齐全：背景模糊（backdrop blur 16＋后退缩放 0.94）＋居中缩放（0.92→1.0）
-// ＋弹簧收尾（settle spring 0.42/0.78）；点穿拦截（底衬禁点＋遮罩拦点）、
-// 单弹（每处修饰器只持一个绑定）、拖拽关闭（橡皮筋＋110/260 阈值）。
-//
-// 适用范围：仅页面级 sheet。二次确认/.alert/.confirmationDialog
-// 已回系统原生（2026-12-06：居中浮卡巨卡误用，见 ConfirmAction 注释）。系统分享单（UIActivityViewController）、全屏查看器
-// （fullScreenCover：图片/浏览器/相机/文档选择）、依赖系统 dismiss 环境
-// 的编辑器 sheet 保留原生（清单见
-// workspace/blur-scale-modal-20261206/modal-inventory.md）。
-// 原因（已实查）：DismissAction 无公开初始化器，\.dismiss 环境值只读
-// （SwiftUI.swiftinterface，Xcode 27.2 SDK），overlay 内 content 调
-// dismiss() 会静默失效——编辑器取消按钮会点不动，故不强行换。
-
-// MARK: - 动效令牌（逐值照抄参考实现 Motion enum）
-
+// Stringers E16: https://stringers.io/motion/code/swiftui/blur-scale-modal-dialog.swift
 public enum BlurScaleMotion {
-    /// 出场：弹簧 0.52s / 阻尼 0.68
     public static let present = Animation.spring(response: 0.52, dampingFraction: 0.68)
-    /// 纵深进入：平滑 0.60s
     public static let depthIn = Animation.smooth(duration: 0.60)
-    /// 退场：平滑 0.42s
     public static let dismiss = Animation.smooth(duration: 0.42)
-    /// 落定回弹：弹簧 0.42s / 阻尼 0.78
     public static let settle = Animation.spring(response: 0.42, dampingFraction: 0.78)
-    /// 按压：snappy 0.16s
     public static let press = Animation.snappy(duration: 0.16)
-    /// 卡片静止缩放 0.92 → 1.0
+
     public static let restScale: CGFloat = 0.92
-    /// 卡片隐藏时模糊 2.5
     public static let hiddenBlur: CGFloat = 2.5
-    /// 背景模糊 16 × depth
     public static let backdropBlur: CGFloat = 16
-    /// 遮罩不透明度 0.36 × depth
     public static let dimOpacity: Double = 0.36
-    /// 背景后退缩放 1 → 0.94
     public static let backdropRecede: CGFloat = 0.06
-    /// 拖拽关闭：下滑超 110pt 或预判超 260pt
     public static let dragDismissDistance: CGFloat = 110
     public static let dragDismissFling: CGFloat = 260
-    /// 橡皮筋上限 46pt；下滑自由行程系数 0.86；拖拽卡片缩放 0.06
     public static let rubberBandLimit: CGFloat = 46
     public static let dragFreeFactor: CGFloat = 0.86
     public static let dragScale: CGFloat = 0.06
-    /// 卡片圆角（参考 GlassModal radius 36）
     public static let cornerRadius: CGFloat = 36
-    /// 卡片宽度：对话 min(84%, 360)；sheet min(92%, 560)
-    public static let dialogMaxWidth: CGFloat = 360
+    public static let dialogMaxWidth: CGFloat = 330
     public static let sheetMaxWidth: CGFloat = 560
-    /// 卡片最大高度占屏 86%
     public static let maxHeightFraction: CGFloat = 0.86
 }
 
-/// 弹窗尺寸：对话（确认/提示）或 sheet（编辑器/列表页）。
-public enum BlurScaleModalSize: Equatable {
-    case dialog
-    case sheet
+@Observable
+private final class BlurScaleBackdrop {
+    var owner: UUID?
+    var depth: CGFloat = 0
 }
+
+extension EnvironmentValues {
+    @Entry fileprivate var blurScaleBackdrop: BlurScaleBackdrop?
+}
+
+private struct BlurScaleStage: ViewModifier {
+    @State private var backdrop = BlurScaleBackdrop()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let depth = reduceMotion ? 0 : backdrop.depth
+        content
+            .scaleEffect(1 - BlurScaleMotion.backdropRecede * depth)
+            .blur(radius: BlurScaleMotion.backdropBlur * depth)
+            .environment(\.blurScaleBackdrop, backdrop)
+    }
+}
+
+private struct BlurScaleModalHost<Content: View>: View {
+    @Binding var isPresented: Bool
+    let backdrop: BlurScaleBackdrop
+    let dismissDisabled: Bool
+    let onFinish: () -> Void
+    let content: () -> Content
+
+    @State private var shown = false
+    @State private var depth: CGFloat = 0
+    @State private var drag: CGSize = .zero
+    @State private var transitionID = UUID()
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var dragProgress: CGFloat { min(max(drag.height / 240, 0), 1) }
+    private var effectiveDepth: CGFloat { depth * (1 - 0.55 * dragProgress) }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                DesignTokens.scrimBlack
+                    .opacity(BlurScaleMotion.dimOpacity * Double(effectiveDepth))
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if !dismissDisabled { requestDismiss() }
+                    }
+                    .accessibilityHidden(true)
+
+                card(in: geometry.size)
+                    .allowsHitTesting(shown)
+                    .accessibilityHidden(!shown)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .blurScaleStage()
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            if !dismissDisabled { requestDismiss() }
+        }
+        .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            if isPresented { present() } else { dismiss() }
+        }
+        .onChange(of: isPresented) { _, presented in
+            if presented { present() } else { dismiss() }
+        }
+    }
+
+    private func card(in available: CGSize) -> some View {
+        let shape = RoundedRectangle(cornerRadius: BlurScaleMotion.cornerRadius)
+        let visibility: Double = shown ? 1 : 0
+        let scale = reduceMotion ? 1 : (shown ? 1 : BlurScaleMotion.restScale) * (1 - BlurScaleMotion.dragScale * dragProgress)
+
+        return content()
+            .frame(width: min(available.width * 0.80, BlurScaleMotion.dialogMaxWidth))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.8).allowsHitTesting(false))
+            .blur(radius: shown || reduceMotion ? 0 : BlurScaleMotion.hiddenBlur)
+            .opacity(visibility)
+            .background {
+                Group {
+                    if !reduceTransparency {
+                        shape.fill(.ultraThinMaterial)
+                            .overlay(shape.fill(DesignTokens.sheetBackground.opacity(0.72)))
+                    } else {
+                        shape.fill(DesignTokens.sheetBackground)
+                    }
+                }
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.28), radius: 34, x: 0, y: 22)
+                    .opacity(visibility)
+            }
+            .contentShape(shape)
+            .gesture(modalDrag, isEnabled: !dismissDisabled && !reduceMotion)
+            .scaleEffect(scale)
+            .offset(drag)
+    }
+
+    private var modalDrag: some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { value in
+                guard shown, !reduceMotion, !dismissDisabled else { return }
+                let t = value.translation
+                drag = CGSize(
+                    width: soften(t.width),
+                    height: t.height > 0 ? t.height * BlurScaleMotion.dragFreeFactor : soften(t.height)
+                )
+                backdrop.depth = effectiveDepth
+            }
+            .onEnded { value in
+                guard shown, !dismissDisabled else { return }
+                if value.translation.height > BlurScaleMotion.dragDismissDistance ||
+                    value.predictedEndTranslation.height > BlurScaleMotion.dragDismissFling {
+                    requestDismiss()
+                } else {
+                    withAnimation(reduceMotion ? nil : BlurScaleMotion.settle) {
+                        drag = .zero
+                        backdrop.depth = depth
+                    }
+                }
+            }
+    }
+
+    private func soften(_ value: CGFloat) -> CGFloat {
+        let limit = BlurScaleMotion.rubberBandLimit
+        let sign: CGFloat = value < 0 ? -1 : 1
+        return sign * limit * (1 - 1 / (abs(value) / limit * 0.55 + 1))
+    }
+
+    private func present() {
+        guard !shown else { return }
+        transitionID = UUID()
+        drag = .zero
+        withAnimation(reduceMotion ? nil : BlurScaleMotion.present) { shown = true }
+        withAnimation(reduceMotion ? nil : BlurScaleMotion.depthIn) {
+            depth = 1
+            backdrop.depth = 1
+        }
+    }
+
+    private func dismiss() {
+        guard shown else { onFinish(); return }
+        let id = UUID()
+        transitionID = id
+        withAnimation(reduceMotion ? nil : BlurScaleMotion.dismiss, completionCriteria: .removed) {
+            shown = false
+            depth = 0
+            backdrop.depth = 0
+        } completion: {
+            guard transitionID == id, !isPresented else { return }
+            onFinish()
+        }
+    }
+
+    private func requestDismiss() {
+        isPresented = false
+    }
+}
+
+private struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let dismissDisabled: Bool
+    let onDismiss: (() -> Void)?
+    @ViewBuilder let modalContent: () -> ModalContent
+
+    @State private var id = UUID()
+    @State private var fallbackBackdrop = BlurScaleBackdrop()
+    @State private var mounted = false
+    @State private var finishedAnimation = false
+    @Environment(\.blurScaleBackdrop) private var inheritedBackdrop
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var backdrop: BlurScaleBackdrop { inheritedBackdrop ?? fallbackBackdrop }
+
+    func body(content: Content) -> some View {
+        Group {
+            if inheritedBackdrop == nil {
+                let depth = reduceMotion ? 0 : fallbackBackdrop.depth
+                content
+                    .scaleEffect(1 - BlurScaleMotion.backdropRecede * depth)
+                    .blur(radius: BlurScaleMotion.backdropBlur * depth)
+            } else {
+                content
+            }
+        }
+            // Keep the cover alive until SwiftUI finishes the card's exit.
+            .fullScreenCover(isPresented: $mounted, onDismiss: didDismiss) {
+                BlurScaleModalHost(
+                    isPresented: $isPresented,
+                    backdrop: backdrop,
+                    dismissDisabled: dismissDisabled,
+                    onFinish: {
+                        finishedAnimation = true
+                        setMounted(false)
+                    },
+                    content: modalContent
+                )
+                .presentationBackground(.clear)
+                .interactiveDismissDisabled()
+            }
+            .onChange(of: isPresented, initial: true) { _, _ in presentIfAvailable() }
+            .onChange(of: backdrop.owner) { _, _ in presentIfAvailable() }
+    }
+
+    private func presentIfAvailable() {
+        guard isPresented, !mounted, backdrop.owner == nil else { return }
+        backdrop.owner = id
+        finishedAnimation = false
+        setMounted(true)
+    }
+
+    private func setMounted(_ mounted: Bool) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { self.mounted = mounted }
+    }
+
+    private func didDismiss() {
+        guard backdrop.owner == id else { return }
+        if !finishedAnimation && isPresented { isPresented = false }
+        backdrop.depth = 0
+        backdrop.owner = nil
+        onDismiss?()
+        presentIfAvailable()
+    }
+}
+
+public extension View {
+    /// 每个窗口及每张弹窗各自为下一层呈现提供底衬。
+    func blurScaleStage() -> some View {
+        modifier(BlurScaleStage())
+    }
+
+    func blurScaleModal<Content: View>(
+        isPresented: Binding<Bool>,
+        dismissDisabled: Bool = false,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        modifier(BlurScaleModalModifier(
+            isPresented: isPresented,
+            dismissDisabled: dismissDisabled, onDismiss: onDismiss, modalContent: content
+        ))
+    }
+
+}
+
+// MARK: - Existing sheet presentation
 
 /// sheet 高度档：large＝占屏 86%（默认，原值不动），medium＝占屏 50%
 /// （系统 `.medium` detent 对位；H5 补齐）。
@@ -74,10 +286,9 @@ public enum BlurScaleDetent: Equatable {
 
 // MARK: - 弹窗宿主（overlay 实现）
 
-private struct BlurScaleModalHost<Content: View>: View {
+private struct BlurScaleSheetHost<Content: View>: View {
     @Binding var isPresented: Bool
     @Binding var depth: CGFloat
-    let size: BlurScaleModalSize
     let detent: BlurScaleDetent
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
@@ -115,7 +326,7 @@ private struct BlurScaleModalHost<Content: View>: View {
                     }
                     .allowsHitTesting(isPresented)
                 // 卡片：居中。
-                modalCard(width: cardWidth(geo.size.width), maxHeight: sheetMaxHeight(geo.size.height))
+                modalCard(width: min(geo.size.width * 0.92, BlurScaleMotion.sheetMaxWidth), maxHeight: sheetMaxHeight(geo.size.height))
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -153,19 +364,10 @@ private struct BlurScaleModalHost<Content: View>: View {
 
     /// sheet 高度：medium 档占屏一半，其余沿用 86% 上限。
     private func sheetMaxHeight(_ screenHeight: CGFloat) -> CGFloat {
-        if size == .sheet && detent == .medium {
+        if detent == .medium {
             return screenHeight * 0.5
         }
         return screenHeight * BlurScaleMotion.maxHeightFraction
-    }
-
-    private func cardWidth(_ screenWidth: CGFloat) -> CGFloat {
-        switch size {
-        case .dialog:
-            return min(screenWidth * 0.84, BlurScaleMotion.dialogMaxWidth)
-        case .sheet:
-            return min(screenWidth * 0.92, BlurScaleMotion.sheetMaxWidth)
-        }
     }
 
     private func modalCard(width: CGFloat, maxHeight: CGFloat) -> some View {
@@ -174,15 +376,13 @@ private struct BlurScaleModalHost<Content: View>: View {
         return VStack(spacing: 0) {
             // H5：sheet 尺寸补系统式抓手（36x5），拖拽关闭的可见把手；
             // 纯装饰，VoiceOver 忽略。
-            if size == .sheet {
-                Capsule()
-                    .fill(Color.primary.opacity(0.35))
-                    .frame(width: 36, height: 5)
-                    .padding(.top, 8)
-                    .accessibilityHidden(true)
-            }
+            Capsule()
+                .fill(Color.primary.opacity(0.35))
+                .frame(width: 36, height: 5)
+                .padding(.top, 8)
+                .accessibilityHidden(true)
             if contentMounted {
-                content()
+                content().blurScaleStage()
             }
         }
         .frame(width: width)
@@ -283,7 +483,7 @@ private struct BlurScaleModalHost<Content: View>: View {
 
 // MARK: - 底衬后退（背景模糊＋缩放，照抄参考 backdrop）
 
-private struct BlurScaleBackdropModifier: ViewModifier {
+private struct BlurScaleSheetBackdropModifier: ViewModifier {
     let depth: CGFloat
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -298,9 +498,8 @@ private struct BlurScaleBackdropModifier: ViewModifier {
 
 // MARK: - 修饰器（对齐 .sheet API，用法与系统 sheet 同形）
 
-public struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
+private struct BlurScaleSheetModifier<ModalContent: View>: ViewModifier {
     @Binding var isPresented: Bool
-    let size: BlurScaleModalSize
     let detent: BlurScaleDetent
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
@@ -308,14 +507,13 @@ public struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
 
     @State private var depth: CGFloat = 0
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         content
-            .modifier(BlurScaleBackdropModifier(depth: depth, active: isPresented))
+            .modifier(BlurScaleSheetBackdropModifier(depth: depth, active: isPresented))
             .overlay {
-                BlurScaleModalHost(
+                BlurScaleSheetHost(
                     isPresented: $isPresented,
                     depth: $depth,
-                    size: size,
                     detent: detent,
                     dismissDisabled: dismissDisabled,
                     onDismiss: onDismiss,
@@ -326,31 +524,6 @@ public struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
 }
 
 public extension View {
-    /// 居中缩放模糊弹窗（对话尺寸，等价 .sheet 的 overlay 形态）。
-    func blurScaleModal<Content: View>(
-        isPresented: Binding<Bool>,
-        dismissDisabled: Bool = false,
-        onDismiss: (() -> Void)? = nil,
-        @ViewBuilder content: @escaping () -> Content
-    ) -> some View {
-        modifier(BlurScaleModalModifier(
-            isPresented: isPresented, size: .dialog, detent: .large,
-            dismissDisabled: dismissDisabled, onDismiss: onDismiss,
-            modalContent: content
-        ))
-    }
-
-    /// 居中缩放模糊弹窗（item 形态；退场动画期间保留最后一次内容，
-    /// 避免绑定先置 nil 导致卡片瞬间坍缩）。
-    func blurScaleModal<Item: Identifiable, Content: View>(
-        item: Binding<Item?>,
-        dismissDisabled: Bool = false,
-        onDismiss: (() -> Void)? = nil,
-        @ViewBuilder content: @escaping (Item) -> Content
-    ) -> some View {
-        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .dialog, detent: .large, modalContent: content))
-    }
-
     /// 居中缩放模糊弹窗（sheet 尺寸，等价 .sheet 的 overlay 形态）。
     func blurScaleSheet<Content: View>(
         isPresented: Binding<Bool>,
@@ -359,8 +532,8 @@ public extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        modifier(BlurScaleModalModifier(
-            isPresented: isPresented, size: .sheet, detent: detent,
+        modifier(BlurScaleSheetModifier(
+            isPresented: isPresented, detent: detent,
             dismissDisabled: dismissDisabled, onDismiss: onDismiss,
             modalContent: content
         ))
@@ -374,50 +547,32 @@ public extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .sheet, detent: detent, modalContent: content))
+        modifier(BlurScaleSheetItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, detent: detent, modalContent: content))
     }
 }
 
 /// item 形态的宿主：记住最后一次非 nil 内容，供退场动画使用。
-private struct BlurScaleItemModifier<Item: Identifiable, ModalContent: View>: ViewModifier {
+private struct BlurScaleSheetItemModifier<Item: Identifiable, ModalContent: View>: ViewModifier {
     @Binding var item: Item?
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
-    let size: BlurScaleModalSize
     let detent: BlurScaleDetent
     let modalContent: (Item) -> ModalContent
 
     @State private var lastValue: Item?
 
     func body(content: Content) -> some View {
-        Group {
-            if size == .dialog {
-                content.blurScaleModal(
-                    isPresented: Binding(
-                        get: { item != nil },
-                        set: { if !$0 { item = nil } }
-                    ),
-                    dismissDisabled: dismissDisabled,
-                    onDismiss: onDismiss
-                ) {
-                    if let value = item ?? lastValue {
-                        modalContent(value)
-                    }
-                }
-            } else {
-                content.blurScaleSheet(
-                    isPresented: Binding(
-                        get: { item != nil },
-                        set: { if !$0 { item = nil } }
-                    ),
-                    detent: detent,
-                    dismissDisabled: dismissDisabled,
-                    onDismiss: onDismiss
-                ) {
-                    if let value = item ?? lastValue {
-                        modalContent(value)
-                    }
-                }
+        content.blurScaleSheet(
+            isPresented: Binding(
+                get: { item != nil },
+                set: { if !$0 { item = nil } }
+            ),
+            detent: detent,
+            dismissDisabled: dismissDisabled,
+            onDismiss: onDismiss
+        ) {
+            if let value = item ?? lastValue {
+                modalContent(value)
             }
         }
         .onChange(of: item?.id) { _, _ in

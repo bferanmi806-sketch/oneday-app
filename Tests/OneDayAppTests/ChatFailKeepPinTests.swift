@@ -461,6 +461,63 @@ final class ChatFailKeepPinTests: XCTestCase {
 
     // MARK: - 路三：未发送编辑原位写回
 
+    func testUnconsumedSteerRequeuesSameBubbleAtMostOnce() throws {
+        let container = try makeContainer()
+        _ = try seedThread(in: container, entries: [("user", "question"), ("user", "correction"), ("assistant", "answer")])
+        let context = ModelContext(container)
+        let thread = try XCTUnwrap(try context.fetch(FetchDescriptor<ChatThread>()).first)
+        let rows = thread.sortedEntries
+        rows[1].turnOwnerID = rows[0].id
+        rows[1].steerTargetRunID = "run"
+        rows[2].turnOwnerID = rows[0].id
+        rows[2].turnPartRole = "answer"
+        XCTAssertFalse(rows[1].startsChatTurn)
+        XCTAssertTrue(ChatView.turnPartialCandidates(in: thread, userEntry: rows[0]).isEmpty)
+        guard case .prepared(let message) = BusyModeStore.prepareUnconsumedSteer(thread: thread, runID: "run", text: "correction", context: context) else { return XCTFail("Missing requeue") }
+        XCTAssertEqual(message.id, rows[1].id)
+        XCTAssertTrue(message.startsChatTurn)
+        XCTAssertTrue(message.isPendingSend)
+        let key = try XCTUnwrap(message.clientMessageID)
+        guard case .alreadyPrepared = BusyModeStore.prepareUnconsumedSteer(thread: thread, runID: "run", text: "correction", context: context) else { return XCTFail("Duplicate requeue") }
+        XCTAssertEqual(message.clientMessageID, key)
+        XCTAssertEqual(thread.entries.count, 3)
+    }
+
+    func testAnswerIdentitySurvivesSteerRecoveryAndNextQuestion() throws {
+        let container = try makeContainer()
+        _ = try seedThread(in: container, entries: [("user", "question"), ("assistant", "A cannot work offline"), ("user", "check B"), ("user", "next question"), ("assistant", "choose B"), ("assistant", "next answer")])
+        let context = ModelContext(container)
+        let thread = try XCTUnwrap(try context.fetch(FetchDescriptor<ChatThread>()).first)
+        let rows = thread.sortedEntries
+        for index in [1, 2, 4] { rows[index].turnOwnerID = rows[0].id }
+        rows[2].steerTargetRunID = "r"
+        rows[5].turnOwnerID = rows[3].id
+        let ordered = ChatTimelineOrder.grouped(rows, id: { $0.id }, owner: { $0.turnOwnerID }, startsTurn: { $0.startsChatTurn }, followsAnswer: { $0.role == "user" && !$0.startsChatTurn })
+        XCTAssertEqual(ordered.map(\.id), [0, 1, 4, 2, 3, 5].map { rows[$0].id })
+        for roles in [["partialText", "partialAnswer"], ["narration", "answer"]] {
+            rows[1].turnPartRole = roles[0]; rows[4].turnPartRole = roles[1]
+            XCTAssertEqual(rows[4].answerRowKey, StreamingRowIdentity.streamRowKey(userEntryID: rows[0].id.uuidString))
+        }
+    }
+
+    func testHistoryKeepsNarrationAndAnswerInSeparateCells() async throws {
+        let container = try makeContainer()
+        let thread = try seedThread(in: container, entries: [("user", "离线选哪个？"), ("assistant", "方案甲不能离线。"), ("assistant", "所以选择方案乙。")])
+        let appState = try await makeConnectedAppState(mainThreadID: thread.id)
+        await mountRoot(container: container, appState: appState)
+        func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+        func answerCells() -> [String] {
+            descendants(window).compactMap { $0 as? UICollectionViewCell }.map { cell in
+                descendants(cell).compactMap { ($0 as? UITextView)?.attributedText?.string ?? ($0 as? UILabel)?.text }.joined(separator: " ")
+            }.filter { $0.contains("方案甲不能离线") || $0.contains("所以选择方案乙") }
+        }
+        let rendered = await pollUntil(seconds: 5) { answerCells().count == 2 }
+        XCTAssertTrue(rendered, "Both segments must have their own cells: \(answerCells())")
+        XCTAssertFalse(answerCells().contains {
+            $0.contains("方案甲不能离线") && $0.contains("所以选择方案乙")
+        })
+    }
+
     func testApplyUnsentEditRewritesContentInPlace() throws {
         let container = try makeContainer()
         let thread = try seedThread(in: container, entries: [

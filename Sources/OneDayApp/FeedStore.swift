@@ -284,6 +284,19 @@ final class FeedStore {
     }
 
     func load(appState: AppState, now: Date = Date()) async {
+        #if DEBUG
+        if appState.isDemo, ProcessInfo.processInfo.arguments.contains("-odFeedNavigationFixture") {
+            installLoadedPosts([
+                BridgeFeedPost(
+                    id: "demo-navigation", kind: .digest, title: "动态导航测试",
+                    body: "这是一篇用于验证详情页返回手势的演示简报。",
+                    createdAt: now.timeIntervalSince1970, emoji: nil
+                ),
+            ])
+            loadState = .ready
+            return
+        }
+        #endif
         guard let config = appState.config else {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
@@ -375,10 +388,7 @@ final class FeedStore {
         }
     }
 
-    /// 保存生效全文：只发 {text}；回执即保存后全文，
-    /// 润色在桥侧异步进行，回来时以 expandStarted 知
-    /// 会「已开始整理/调研」，润色稿与新帖在下次加
-    /// 载/回读时对账。保存成功即清草稿
+    /// 保存用户原文，后台生成进度由动态列表读取。
     @discardableResult
     func saveBriefText(appState: AppState, _ text: String) async -> Bool {
         let ok = await saveBrief(appState: appState) {
@@ -407,116 +417,49 @@ final class FeedStore {
         guard let config = appState.config, !briefSaving else {
             return false
         }
+        let owner = appState.accountGeneration
         briefSaving = true
         defer { briefSaving = false }
         do {
-            briefDoc = try await call(client, config)
+            let doc = try await call(client, config)
+            guard appState.accountGeneration == owner, appState.config == config else { return false }
+            briefDoc = doc
             briefError = nil
-            // 对账：扩写状态与账面一并回读，呈现不靠猜
-            if let gen = try? await client.feedGeneration(
-                config: config
-            ) {
-                generation = gen
-                persistSnapshot()
-            }
             return true
         } catch let error as OneDayBridgeError {
+            guard appState.accountGeneration == owner, appState.config == config else { return false }
             briefError = GoalsStore.message(for: error)
             return false
         } catch {
+            guard appState.accountGeneration == owner, appState.config == config else { return false }
             briefError = L10n.string("保存失败，请稍后再试。")
             return false
         }
     }
 
-    /// 手动起一轮调研（编辑器/空态入口）；在跑时桥回
-    /// 409，错误原样回给呈现层
-    @discardableResult
-    func generateNow(appState: AppState) async -> Bool {
-        guard let config = appState.config else { return false }
-        do {
-            try await client.generateFeed(config: config)
-            if let gen = try? await client.feedGeneration(
-                config: config
-            ) {
-                generation = gen
-                persistSnapshot()
-            }
-            return true
-        } catch let error as OneDayBridgeError {
-            briefError = GoalsStore.message(for: error)
-            return false
-        } catch {
-            briefError = L10n.string("没能开始生成，请稍后再试。")
-            return false
-        }
-    }
-
-    /// 下拉刷新（老口径定版，与点子同式）：先请一轮生成再重拉。
-    /// 触发走 Hermes 定时任务手动运行接口、同步回执——服务端等
-    /// 任务跑完才返回，回来再重拉读到的就是新文件；触发失败不挡
-    /// 刷新，账面时刻只认 briefings 文件 mtime、不假装已生成。
     let refreshFeedback = ContentRefreshFeedback()
 
     func startPullRefresh(appState: AppState) {
         guard let token = refreshFeedback.begin() else { return }
-        Task { await generateAndReload(appState: appState, token: token) }
+        Task { await readLatestPosts(appState: appState, token: token) }
     }
 
-    private func generateAndReload(appState: AppState, token: UUID) async {
+    private func readLatestPosts(appState: AppState, token: UUID) async {
         guard let config = appState.config else {
             refreshFeedback.update(.failed("尚未连接服务器"), token: token)
             return
         }
         let initialIDs = Set(posts.map(\.id))
         let owner = appState.accountGeneration
-        // 本轮之前账面上最近一轮生成的时刻：收口时只认
-        // 本轮新落账的那一轮状态，不拿旧账冒充本轮结果
-        let previousRunAt = generation?.segmentTwo?.history.map(\.at).max()
-        var issue: String?
-        do {
-            // 店侧 30 秒上限：超时不等服务端生成跑完，按失败收口；服务端任务
-            // 继续跑，文件落盘后下次下拉即读到新内容。文案复用 90 秒兜底同一
-            // 条，四语已在目录，不新增键。
-            let client = self.client
-            try await ContentRefreshFeedback.awaitGeneration {
-                try await client.generateFeed(config: config)
-            }
-        } catch is ContentRefreshFeedback.GenerationTimeoutError {
-            issue = L10n.string("更新等待时间较长，当前进度无法确认。可以重试。")
-        } catch let error as OneDayBridgeError {
-            issue = GoalsStore.message(for: error)
-        } catch {
-            issue = (error as? HermesError)?.userMessage ?? "更新请求未得到确认，请下拉重试。"
-        }
-        guard appState.accountGeneration == owner, appState.config == config, refreshFeedback.token == token else { return }
         refreshFeedback.update(.reading, token: token)
         let readAt = Date()
         await load(appState: appState, now: readAt)
         guard appState.accountGeneration == owner, appState.config == config else { return }
-        if let issue {
-            refreshFeedback.update(.failed(issue), token: token)
-        } else if latestGenerationFailed(previousRunAt: previousRunAt) {
-            // 服务端本轮生成失败：如实报失败，不许拿
-            // 「新增 0 条」冒充「已检查，暂无新增内容」
-            refreshFeedback.update(.failed(L10n.string("生成失败，请稍后再试。")), token: token)
-        } else if contentUpdatedAt == readAt {
+        if contentUpdatedAt == readAt {
             refreshFeedback.update(.finished(Set(posts.map(\.id)).subtracting(initialIDs).count), token: token)
         } else {
             refreshFeedback.update(.failed("更新请求已结束，最新列表尚未确认，请刷新核对。"), token: token)
         }
-    }
-
-    /// 本轮新落账的最近一轮生成是否失败（账面回读口径）：
-    /// 与刷新前记录的最近一轮时刻不同（本轮新落账）且
-    /// status 为 failed/error 才算。账面 run 没有 error
-    /// 明细字段，失败文案用通用人话，明细看通知中心。
-    private func latestGenerationFailed(previousRunAt: Double?) -> Bool {
-        guard let run = generation?.segmentTwo?.history.max(by: { $0.at < $1.at })
-        else { return false }
-        guard run.at != previousRunAt else { return false }
-        let status = run.status.lowercased()
-        return status == "failed" || status == "error"
     }
 
     // MARK: - 点赞（§233 乐观时序：点即翻心，桥回执对账）
@@ -660,14 +603,23 @@ final class FeedStore {
             return
         }
         guard let config = appState.config else { return }
-        let removed = posts
-        posts = posts.filter { $0.id != post.id }
+        let generation = appState.accountGeneration
+        guard let index = posts.firstIndex(where: { $0.id == post.id }) else { return }
+        let removed = posts.remove(at: index)
         persistSnapshot()
         do {
             try await client.deleteFeedPost(config: config, id: post.id)
+            guard appState.accountGeneration == generation else { return }
+            if let refreshedIndex = posts.firstIndex(where: { $0.id == post.id }) {
+                posts.remove(at: refreshedIndex)
+                persistSnapshot()
+            }
         } catch {
-            posts = removed
-            persistSnapshot()
+            guard appState.accountGeneration == generation else { return }
+            if !posts.contains(where: { $0.id == post.id }) {
+                posts.insert(removed, at: min(index, posts.count))
+                persistSnapshot()
+            }
             deleteNotice = L10n.string("删除没成功，请稍后再试。")
         }
     }

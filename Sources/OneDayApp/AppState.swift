@@ -293,7 +293,7 @@ final class AppState {
         )
         let stored = sessionModelChoices[key]
         let effectiveStored: ChatModelChoice?
-        if let serverSessionID,
+        if stored?.providerField == nil, let serverSessionID,
            !serverSessionID.isEmpty,
            serverSessionID == sessionLedger.mainServerSessionID,
            let serverModel = sessionLedger.visibleSessions

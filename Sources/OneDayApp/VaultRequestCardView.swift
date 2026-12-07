@@ -723,7 +723,7 @@ private struct VaultCredentialSheet: View {
                 VStack(spacing: 18) {
                     VStack(spacing: 8) {
                         Image(systemName: "lock.shield.fill")
-                            .font(DesignTokens.pageTitle.weight(.semibold))
+                            .font(DesignTokens.largeTitleBase.weight(.semibold))
                             .foregroundStyle(DesignTokens.accent)
                         Text("安全凭证存储库")
                             .font(.title3.weight(.semibold))

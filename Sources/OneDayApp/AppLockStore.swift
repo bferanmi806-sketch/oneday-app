@@ -23,7 +23,9 @@ import SwiftUI
     }
 
     /// 门面是否正在盖住主界面（冷启动上锁 / 回后台上锁后为真）。
-    var isLocked = false
+    private(set) var isLocked: Bool
+    private(set) var lockGeneration = UUID()
+    @ObservationIgnored private var activeContext: LAContext?
     /// 本机生物识别可用性（开关置灰与否、面容按钮文案都看它）。
     var biometryKind: LABiometryType = .none
     var biometryAvailable = false
@@ -43,7 +45,9 @@ import SwiftUI
     }
 
     private init() {
-        isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        let enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        isEnabled = enabled
+        isLocked = enabled
         refreshBiometry()
     }
 
@@ -57,21 +61,29 @@ import SwiftUI
     /// 一次验证：Face ID 优先，失败自动退回设备密码。
     /// - Returns: 验证是否通过（用户取消/失败都返回 false，不抛错）。
     func evaluate() async -> Bool {
+        guard UIApplication.shared.applicationState == .active,
+              UIApplication.shared.isProtectedDataAvailable, activeContext == nil else { return false }
         let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            lastFailureText = L10n.string("此设备不支持生物识别，无法开启应用锁。")
-            return false
-        }
+        activeContext = context
+        defer { if activeContext === context { activeContext = nil } }
+        lastFailureText = nil
         do {
-            let ok = try await context.evaluatePolicy(
+            return try await context.evaluatePolicy(
                 .deviceOwnerAuthentication,
                 localizedReason: L10n.string("确认是你本人在打开 Hodie")
-            )
-            if ok { lastFailureText = nil }
-            return ok
+            ) && activeContext === context
         } catch {
-            lastFailureText = L10n.string("验证失败，请再试一次。")
+            guard activeContext === context, !Task.isCancelled else { return false }
+            switch (error as? LAError)?.code {
+            case .userCancel, .appCancel, .systemCancel, .notInteractive, .invalidContext:
+                break
+            case .authenticationFailed:
+                lastFailureText = L10n.string("验证失败，请再试一次。")
+            case .passcodeNotSet:
+                lastFailureText = L10n.string("请先在系统设置中设置设备密码。")
+            default:
+                lastFailureText = L10n.string("暂时无法启动设备验证，请再试一次。")
+            }
             return false
         }
     }
@@ -96,14 +108,17 @@ import SwiftUI
         return true
     }
 
-    /// 冷启动：开关开着就先上锁（不看会话态——锁的是 App 本身，
-    /// 面容通过后登录流程照常走，不会把没登录的人挡在门外）。
-    func lockOnLaunch() {
-        if isEnabled { isLocked = true }
+    func finishUnlock(generation: UUID) {
+        guard generation == lockGeneration, UIApplication.shared.applicationState == .active,
+              UIApplication.shared.isProtectedDataAvailable else { return }
+        isLocked = false
     }
 
-    /// 回后台：开关开着就上锁，回前台再验。
     func noteWentBackground() {
+        activeContext?.invalidate()
+        activeContext = nil
+        lastFailureText = nil
+        lockGeneration = UUID()
         if isEnabled { isLocked = true }
     }
 }

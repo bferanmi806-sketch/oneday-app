@@ -2,28 +2,24 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 模型与服务商（§119 两块骨架＋§151 管理面重构，
-/// 报告 hermes-studio-model-picker-20261111.md 的
-/// B3/B5/B6；用户 2026-11-11 批准按报告全做）：
-/// 本页改系统 List 三段——①「默认」只有一行（模型
-/// 的唯一语义＝新对话起点，作用域在段下写全，B3）；
-/// ②「服务商」一家一行（名＋计数＋默认徽标，徽标
-/// 全页只用「默认」一种说法），点进详情页再展开清
-/// 单与动作；③「辅助模型」一行入口，预设降为其下
-/// 一行入口（B5）。卡面信息定额：部署说明与「渠道」
-/// 行话段撤出用户面（渠道读面 store.channelsFace
-/// 本体保留、仅视图段退场，留合并合裁）。设默认点
-/// 即生效、不再弹窗（B6）；弹窗只留删除服务商与刷
-/// 新清单有移除项两类不可逆事。模型清单呈现走
-/// Core ModelListGovernance（搜索＋超 40 折叠）。
-/// 管道沿 §119：密钥经 /api/env 保存、配置只存引
-/// 用；本包只动设置侧，顶栏选择器与 AppState 模型
-/// 取数层不碰（交叉点见 DESIGN §151 记账）。
+/// Connection management and server defaults share one destination. Per-conversation
+/// model choices stay in the hub and reference the same provider catalog.
 struct ModelSettingsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let defaultScopeText = L10n.string("新对话使用这里的默认模型。已有对话可单独选模型。")
 
-    @State private var store = ModelManagementStore()
+    var body: some View {
+        let store = appState.sessionScope.modelSettingsStore
+        ModelSettingsContent(store: store)
+            .id(ObjectIdentifier(store))
+    }
+}
+
+private struct ModelSettingsContent: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
+
+    let store: ModelManagementStore
     @State private var showProviderEditor = false
     @State private var editingProvider: ProviderRegistry.Entry?
     @State private var pendingDeleteProvider: ProviderRegistry.Entry?
@@ -52,10 +48,6 @@ struct ModelSettingsView: View {
 
     private static let mainCardID = "默认服务商"
 
-    /// 作用域成文（B3，Codex 式写全：管什么、不管
-    /// 什么、例外是什么；全 App 只此一处口径）
-    static let defaultScopeText = L10n.string("新对话使用这里的默认模型。已有对话可在中枢单独选择模型。")
-
     /// 默认是否在默认服务商（网关）名下（回读未到/
     /// 归属不明时回落 §119 旧呈现：默认归主通道）
     private var gatewayOwnsDefault: Bool {
@@ -67,60 +59,56 @@ struct ModelSettingsView: View {
         }
     }
 
-    /// 第一段「默认模型」行右值：服务商名 · 模型名
-    private var defaultRowValue: String {
-        guard let model = store.defaultAssignment?.model
-            ?? store.currentModel else {
-            return L10n.string("未配置")
-        }
-        switch store.defaultAssignment?.owner {
-        case .named(let name):
-            return "\(name) · \(model)"
-        case .other(let slug):
-            return "\(slug) · \(model)"
-        case .gateway, .unknown, nil:
-            return L10n.format(L10n.string("默认服务商 · %@"), model)
-        }
+    private var gatewayModels: [String] {
+        appState.chatModelGroups.models(providerField: ChatModelGroups.gatewayProviderField)
     }
 
-    private enum Area: String, CaseIterable {
-        case conversation = "对话", providers = "服务商", assignments = "用途与预设"
+    private func modelProviderField(for entry: ProviderRegistry.Entry) -> String {
+        "custom:" + MainModelAssignment.slug(forProviderName: entry.name)
     }
-    @State private var area = Area.conversation
+
+    private func accountChanged() async {
+        await store.loadAccounts(appState: appState, force: true)
+        guard !Task.isCancelled, store === appState.sessionScope.modelSettingsStore else { return }
+        await store.load(appState: appState, forceCatalog: true)
+    }
 
     var body: some View {
         List {
+            defaultSection
+            providersSection
+            auxSection
             Section {
-                Picker(L10n.string("模型设置"), selection: $area) {
-                    ForEach(Area.allCases, id: \.self) { area in
-                        Text(LocalizedStringKey(area.rawValue)).tag(area)
+                NavigationLink {
+                    List {
+                        Section {
+                            NavigationLink { ProviderCredentialPoolView() } label: {
+                                ModelConnectionRow(symbol: "key.2.on.ring", title: L10n.string("多 Key 凭据池"))
+                            }
+                            NavigationLink { ProviderKeyValidationView() } label: {
+                                ModelConnectionRow(symbol: "checkmark.shield", title: L10n.string("密钥测试"))
+                            }
+                        }
+                        .settingsSectionRows(settingsRowSurface)
                     }
-                }.pickerStyle(.segmented)
-            }.listRowBackground(Color.clear)
-             .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-
-            switch area {
-            case .conversation: defaultSection
-            case .providers: providersSection
-            case .assignments: auxSection
-            }
-            if store.isLoading, store.userProviders.isEmpty,
-               store.defaultAssignment == nil {
-                Section {
-                    ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
+                    .settingsListLayout()
+                    .navigationTitle("高级")
+                    .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    ModelConnectionRow(symbol: "slider.horizontal.3", title: L10n.string("高级"))
                 }
-                .listRowBackground(Color.clear)
             }
+            .settingsSectionRows(settingsRowSurface)
             if let errorMessage = store.errorMessage {
                 Section {
                     InlineError(errorMessage)
                 }
+                .settingsSectionRows(settingsRowSurface)
             }
         }
-        .pageSelectionMotion(area)
-        .settingsListLayout()
-        .navigationTitle("模型")
-        .modifier(SettingsDetailTitle())
+        .settingsListLayout(minimumRowHeight: OneDayMetrics.settingsNavigationRowHeight)
+        .navigationTitle("模型与服务商")
+        .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
         .overlay(alignment: .top) {
             if gatewayHideUndo {
@@ -148,8 +136,12 @@ struct ModelSettingsView: View {
             toast = isError ? .error(notice) : .info(notice)
             store.notice = nil
         }
-        .refreshable { await store.load(appState: appState, forceCatalog: true) }
-        .task { await store.load(appState: appState) }
+        .refreshable { await accountChanged() }
+        .task(id: appState.accountGeneration) {
+            async let readAccounts: Void = store.loadAccounts(appState: appState)
+            await store.load(appState: appState)
+            await readAccounts
+        }
         .sheet(isPresented: $showProviderEditor) {
             ProviderEditorView(store: store) { added in
                 if added { Task { await store.load(appState: appState) } }
@@ -217,48 +209,34 @@ struct ModelSettingsView: View {
     private var defaultSection: some View {
         Section {
             NavigationLink {
-                DefaultModelPickerView(
-                    store: store,
-                    gatewayModels: appState.availableModels,
-                    isCurrentDefault: isCurrentDefault
-                )
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("默认模型").font(.subheadline).foregroundStyle(.secondary)
-                    Text(defaultRowValue).font(.title3.weight(.semibold)).foregroundStyle(DesignTokens.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }.padding(.vertical, 12)
-
-            }
-
-            let activeModelName = store.defaultAssignment?.model ?? store.currentModel ?? "default"
-            NavigationLink {
-                ReasoningEffortSheet(modelName: activeModelName)
+                DefaultModelPickerView(store: store, gatewayModels: gatewayModels, isCurrentDefault: isCurrentDefault)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "brain.head.profile")
-                    Text("推理强度与 Fast 档位")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    Text(ReasoningEffortStore.shared.summaryBadge(for: activeModelName))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(DesignTokens.accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(DesignTokens.accent.opacity(0.10), in: Capsule())
-                        .lineLimit(1)
+                    SettingsRowIcon(symbol: "cpu")
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text("默认模型").font(.rowTitleL).fixedSize()
+                            Spacer(minLength: OneDayMetrics.spacingSM)
+                            Text(defaultModelTitle).font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText).fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("默认模型").font(.rowTitleL)
+                            Text(defaultModelTitle).font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                .frame(minHeight: 54)
             }
-        } header: {
-            SettingsSectionHeader(L10n.string("默认"))
-        } footer: {
-            Text(Self.defaultScopeText)
-                .font(.footnote)
-                .foregroundStyle(DesignTokens.secondaryText)
+            .settingsSeparatorToIconEdge()
+            .accessibilityHint(ModelSettingsView.defaultScopeText)
+            .accessibilityIdentifier("models.default")
         }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .settingsSectionRows(settingsRowSurface)
+    }
+
+    private var defaultModelTitle: String {
+        guard let model = store.defaultAssignment?.model ?? store.currentModel ?? appState.defaultModel else { return L10n.string("未配置") }
+        return ChatModels.displayName(for: ModelDisplayNames.canonicalID(for: model))
     }
 
     /// 某家某模型是不是当前默认（默认的唯一判定口，
@@ -290,68 +268,68 @@ struct ModelSettingsView: View {
 
     // MARK: - 第二段：服务商（B5，一家一行；§158 行组折叠＋隐藏治理）
 
+    @ViewBuilder
     private var providersSection: some View {
-        Section {
-            if !gatewayGroupHidden {
-                NavigationLink {
-                    gatewayDetail
-                } label: {
-                    providerRowLabel(
-                        name: L10n.string("默认服务商"),
-                        modelCount: appState.availableModels.count,
-                        isDefaultOwner: gatewayOwnsDefault
-                    )
-                }
-                // 网关组隐藏（§158）：长按行给动作。
-                // 287 件六：纯切换摘确认——点按直接
-                // 隐藏＋可撤销小通知（恢复入口另在设
-                // 置页「已隐藏的服务商」）
-                .contextMenu {
-                    Button {
-                        appState.hideProviderGroup(key: "gateway")
-                        gatewayHideUndo = true
-                    } label: {
-                        Label(L10n.string("从列表中隐藏"), systemImage: "eye.slash")
+        let accounts = store.accounts ?? []
+        let connected = accounts.filter(\.connected)
+        let disconnected = accounts.filter { !$0.connected }
+        let showsGateway = !gatewayGroupHidden && (!gatewayModels.isEmpty || store.gatewayEntry != nil)
+        if store.accounts == nil && store.accountError == nil {
+            Section { ListSkeletonPlaceholder(rows: 2, showsAvatar: true) }
+                .listRowBackground(Color.clear)
+        }
+        if !connected.isEmpty || showsGateway {
+            Section {
+                ForEach(connected) { account in accountLink(account) }
+                if showsGateway {
+                    NavigationLink { gatewayDetail } label: {
+                        ModelConnectionRow(symbol: "server.rack", title: L10n.string("服务器网关"))
+                    }
+                    .contextMenu {
+                        Button {
+                            appState.hideProviderGroup(key: "gateway")
+                            gatewayHideUndo = true
+                        } label: { Label("从列表中隐藏", systemImage: "eye.slash") }
                     }
                 }
-            }
-            ForEach(store.userProviders, id: \.name) { entry in
-                NavigationLink {
-                    providerDetail(entry)
-                } label: {
-                    providerRowLabel(
-                        name: entry.name,
-                        modelCount: entry.models.count,
-                        isDefaultOwner: store.defaultAssignment?.owner
-                            == .named(entry.name)
-                    )
+            } header: { SettingsSectionHeader(L10n.string("已连接")) }
+            .settingsSectionRows(settingsRowSurface)
+        }
+        if !disconnected.isEmpty || store.accountError != nil {
+            Section {
+                ForEach(disconnected) { account in accountLink(account) }
+                if let accountError = store.accountError {
+                    InlineError(accountError)
+                    Button("重试") { Task { await store.loadAccounts(appState: appState, force: true) } }
+                }
+            } header: { SettingsSectionHeader(L10n.string("未连接")) }
+            .settingsSectionRows(settingsRowSurface)
+        }
+        Section {
+            ForEach(store.userProviders) { entry in
+                NavigationLink { providerDetail(entry) } label: {
+                    ModelConnectionRow(symbol: "link", title: entry.displayName, brandID: entry.displayName)
                 }
                 .springSwipeActions(trailing: [
-                    .destructive(L10n.string("删除")) {
-                        pendingDeleteProvider = entry
-                    },
+                    .destructive(L10n.string("删除")) { pendingDeleteProvider = entry }
                 ])
             }
-            Button {
-                showProviderEditor = true
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "plus.circle", color: DesignTokens.accent)
-                    Text("添加服务商")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.accent)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            Button { showProviderEditor = true } label: {
+                ModelConnectionRow(symbol: "plus", title: L10n.string("添加自定义服务商"), action: true)
             }
-            hiddenProvidersRows
-        } header: {
-            SettingsSectionHeader(L10n.string("服务商"))
-        } footer: {
-            Text("填接口和密钥，获取模型，再选用。密钥只保存在你的服务端，App 不留存。")
-                .font(.footnote)
-                .foregroundStyle(DesignTokens.secondaryText)
+            .accessibilityIdentifier("providers.add")
+        } header: { SettingsSectionHeader(L10n.string("自定义服务商")) }
+        .settingsSectionRows(settingsRowSurface)
+        hiddenProvidersRows
+    }
+
+    private func accountLink(_ account: OAuthProviderItem) -> some View {
+        NavigationLink {
+            ProviderOAuthPortalView(provider: account, onChange: accountChanged)
+        } label: {
+            ModelConnectionRow(symbol: "person.crop.circle", title: account.displayName, brandID: account.id)
         }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .accessibilityIdentifier("provider." + account.id)
     }
 
     /// 网关组是否已被隐藏（本机账，AppState 唯一账本）
@@ -395,32 +373,32 @@ struct ModelSettingsView: View {
         }
     }
 
-    /// 服务商行定额：名＋计数＋默认徽标（只此一种
-    /// 说法），地址/密钥状态/清单一律进详情页
-    private func providerRowLabel(
-        name: String, modelCount: Int, isDefaultOwner: Bool
-    ) -> some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: "server.rack")
-            Text(name)
-                .font(.rowTitleL)
-                .foregroundStyle(DesignTokens.primaryText)
-                .lineLimit(1)
-            if isDefaultOwner {
-                SettingsStatusPill(text: L10n.string("默认"), tone: .healthy)
-            }
-            Spacer(minLength: OneDayMetrics.spacingS)
-            Text(L10n.format(L10n.string("%lld 个"), modelCount))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(DesignTokens.secondaryText)
-        }
-        .frame(minHeight: 54)
-    }
 
     // MARK: - 第三段：辅助模型＋预设入口（B5，降权）
 
     private var auxSection: some View {
         Section {
+            let activeModelName = store.defaultAssignment?.model ?? store.currentModel ?? "default"
+            NavigationLink {
+                ReasoningEffortSheet(modelName: activeModelName)
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: "brain.head.profile")
+                    Text("推理强度与 Fast 档位")
+                        .font(.rowTitleL)
+                        .foregroundStyle(DesignTokens.primaryText)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    Text(ReasoningEffortStore.shared.summaryBadge(for: activeModelName))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(DesignTokens.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(DesignTokens.accent.opacity(0.10), in: Capsule())
+                        .lineLimit(1)
+                }
+                .frame(minHeight: 54)
+            }
+
             NavigationLink {
                 AuxModelsView(store: store)
             } label: {
@@ -461,9 +439,9 @@ struct ModelSettingsView: View {
                 .frame(minHeight: 54)
             }
         } header: {
-            SettingsSectionHeader(L10n.string("辅助模型"))
+            SettingsSectionHeader(L10n.string("用途与预设"))
         }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .settingsSectionRows(settingsRowSurface)
     }
 
     private var auxSummaryLine: String {
@@ -481,11 +459,12 @@ struct ModelSettingsView: View {
             Section {
                 detailInfoRow(L10n.string("密钥"), "在服务器上保管")
             } header: {
-                Text("默认服务商")
+                SettingsSectionHeader(L10n.string("默认服务商"))
             }
+            .settingsSectionRows(settingsRowSurface)
             Section {
                 GovernedModelRows(
-                    models: appState.availableModels,
+                    models: gatewayModels,
                     query: detailQuery,
                     isDefault: { model in
                         isCurrentDefault(owner: .gateway, model: model)
@@ -495,21 +474,18 @@ struct ModelSettingsView: View {
                     }
                 )
             } header: {
-                Text(L10n.format(L10n.string("模型（%lld）"), appState.availableModels.count))
+                SettingsSectionHeader(L10n.format(L10n.string("模型（%lld）"), gatewayModels.count))
             }
+            .settingsSectionRows(settingsRowSurface)
             Section {
-                actionRow(L10n.string("获取模型"), busy: busyCards.contains(Self.mainCardID)) {
+                actionRow(L10n.string("刷新模型目录"), busy: busyCards.contains(Self.mainCardID)) {
                     await refreshMainCard()
-                }
-                actionRow(L10n.string("测连接"), busy: busyCards.contains(Self.mainCardID)) {
-                    testResults[Self.mainCardID] = await store.testMainEndpoint(
-                        appState: appState
-                    )
                 }
                 if let outcome = testResults[Self.mainCardID] {
                     outcomeRow(outcome)
                 }
             }
+            .settingsSectionRows(settingsRowSurface)
         }
         .settingsListLayout()
         .searchable(text: $detailQuery, prompt: Text("搜索模型"))
@@ -521,6 +497,7 @@ struct ModelSettingsView: View {
 
     private func providerDetail(_ initialEntry: ProviderRegistry.Entry) -> some View {
         let entry = store.userProviders.first { $0.name == initialEntry.name } ?? initialEntry
+        let models = appState.chatModelGroups.models(providerField: modelProviderField(for: entry))
         return List {
             Section {
                 if let baseURL = entry.baseURL, !baseURL.isEmpty {
@@ -530,16 +507,17 @@ struct ModelSettingsView: View {
                     (entry.keyEnv?.isEmpty == false) ? L10n.string("已保存") : L10n.string("未保存")
                 )
             } header: {
-                Text(entry.name)
+                SettingsSectionHeader(entry.displayName)
             }
+            .settingsSectionRows(settingsRowSurface)
             Section {
-                if entry.models.isEmpty {
-                    Text("还没有模型清单。获取一次，或在编辑里手动填。")
+                if models.isEmpty {
+                    Text("暂无可用模型")
                         .font(.callout)
                         .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     GovernedModelRows(
-                        models: entry.models,
+                        models: models,
                         query: detailQuery,
                         isDefault: { model in
                             isCurrentDefault(
@@ -552,16 +530,12 @@ struct ModelSettingsView: View {
                     )
                 }
             } header: {
-                Text(L10n.format(L10n.string("模型（%lld）"), entry.models.count))
+                SettingsSectionHeader(L10n.format(L10n.string("模型（%lld）"), models.count))
             }
+            .settingsSectionRows(settingsRowSurface)
             Section {
-                actionRow(L10n.string("获取模型"), busy: busyCards.contains(entry.name)) {
+                actionRow(L10n.string("检测接口并获取模型"), busy: busyCards.contains(entry.name)) {
                     await refreshProviderCard(entry)
-                }
-                actionRow(L10n.string("测连接"), busy: busyCards.contains(entry.name)) {
-                    testResults[entry.name] = await store.testConnection(
-                        entry: entry, appState: appState
-                    )
                 }
                 actionRow(L10n.string("编辑"), busy: false) {
                     editingProvider = entry
@@ -577,6 +551,7 @@ struct ModelSettingsView: View {
                     }
                 }
             }
+            .settingsSectionRows(settingsRowSurface)
             Section {
                 Button(role: .destructive) {
                     pendingDeleteProvider = entry
@@ -585,10 +560,11 @@ struct ModelSettingsView: View {
                         .font(.rowTitleL)
                 }
             }
+            .settingsSectionRows(settingsRowSurface)
         }
         .settingsListLayout()
         .searchable(text: $detailQuery, prompt: Text("搜索模型"))
-        .navigationTitle(entry.name)
+        .navigationTitle(entry.displayName)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -644,9 +620,9 @@ struct ModelSettingsView: View {
         defer { busyCards.remove(Self.mainCardID) }
         // §368：手动刷新走强制口，必真拉不清 TTL 的账
         await appState.refreshModelCatalogForced()
-        testResults[Self.mainCardID] = appState.availableModels.isEmpty
+        testResults[Self.mainCardID] = gatewayModels.isEmpty
             ? .failed(message: L10n.string("没能读到网关的模型清单，检查网络与登录状态后再试。"))
-            : .connected(modelCount: appState.availableModels.count)
+            : .connected(modelCount: gatewayModels.count)
     }
 
     /// 获取模型（具名家）：先拉新清单算差异——没变
@@ -688,17 +664,19 @@ enum DefaultPickOwner: Equatable {
 enum DefaultPickSelection {
     case gateway(String)
     case provider(ProviderRegistry.Entry, String)
+    case builtin(String, String)
 
     var owner: DefaultPickOwner {
         switch self {
         case .gateway: .gateway
         case .provider(let entry, _): .provider(entry.name)
+        case .builtin(let slug, _): .provider(slug)
         }
     }
 
     var model: String {
         switch self {
-        case .gateway(let model), .provider(_, let model): model
+        case .gateway(let model), .provider(_, let model), .builtin(_, let model): model
         }
     }
 }
@@ -762,6 +740,7 @@ struct DefaultModelPickerView: View {
     let store: ModelManagementStore
     let gatewayModels: [String]
     @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     @State private var loadingProvider: String?
     @State private var discoveryErrors: [String: String] = [:]
     let isCurrentDefault: (DefaultPickOwner, String) -> Bool
@@ -781,10 +760,25 @@ struct DefaultModelPickerView: View {
     var body: some View {
         let gateway = ChatModelGroups.gatewayGroupTitle
         let gatewayMatches = matches(gatewayModels)
-        let providers = store.userProviders.filter { search.isEmpty || !matches($0.models).isEmpty }
-        let showGateway = search.isEmpty || !gatewayMatches.isEmpty
+        let providerChoices = appState.chatModelGroups
+            .flatMap(\.choices)
+            .filter { $0.providerField?.hasPrefix("custom:") == true }
+        let providers = store.userProviders.filter { entry in
+            let field = "custom:" + MainModelAssignment.slug(forProviderName: entry.name)
+            let models = providerChoices.filter { $0.providerField == field }.map(\.model)
+            return models.isEmpty || search.isEmpty || !matches(models).isEmpty
+        }
+        let showGateway = !gatewayMatches.isEmpty
+        let builtins = appState.chatModelGroups.filter { ProviderGroupVisibility.isBuiltinGroup($0) && !$0.choices.isEmpty && !matches($0.choices.map(\.model)).isEmpty }
         List {
             Section {
+                ForEach(builtins) { group in
+                    let models = matches(group.choices.map(\.model))
+                    disclosure.row(group.title, count: models.count, searching: !search.isEmpty)
+                    if !disclosure.collapsed(group.title, searching: !search.isEmpty) {
+                        rows(models, owner: .provider(group.title)) { .builtin(group.title, $0) }
+                    }
+                }
                 if showGateway {
                     disclosure.row(gateway, count: gatewayMatches.count, searching: !search.isEmpty)
                     if !disclosure.collapsed(gateway, searching: !search.isEmpty) {
@@ -792,9 +786,13 @@ struct DefaultModelPickerView: View {
                     }
                 }
                 ForEach(providers, id: \.name) { entry in
-                    let models = matches(entry.models)
-                    disclosure.row(entry.name, count: models.count, searching: !search.isEmpty)
-                    if !disclosure.collapsed(entry.name, searching: !search.isEmpty) {
+                    let field = "custom:" + MainModelAssignment.slug(forProviderName: entry.name)
+                    let catalogModels = providerChoices
+                        .filter { $0.providerField == field }
+                        .map(\.model)
+                    let models = matches(catalogModels)
+                    disclosure.row(entry.displayName, count: models.count, searching: !search.isEmpty)
+                    if !disclosure.collapsed(entry.displayName, searching: !search.isEmpty) {
                         if models.isEmpty {
                             discover(entry)
                         }
@@ -802,10 +800,11 @@ struct DefaultModelPickerView: View {
                     }
                 }
             }
+            .settingsSectionRows(settingsRowSurface)
         }
-        .listStyle(.insetGrouped)
+        .settingsListLayout(minimumRowHeight: OneDayMetrics.settingsNavigationRowHeight)
         .overlay {
-            if !showGateway && providers.isEmpty { ContentUnavailableView.search(text: query) }
+            if !showGateway && providers.isEmpty && builtins.isEmpty { ContentUnavailableView.search(text: query) }
         }
         .onChange(of: query) { disclosure.resetSearch() }
         .toolbar {
@@ -825,7 +824,7 @@ struct DefaultModelPickerView: View {
                 .disabled(store.pendingDefault != nil || draft.map { isCurrentDefault($0.owner, $0.model) } != false)
             }
         }
-        .alert(L10n.string("默认模型未保存"), isPresented: $saveFailed) {
+        .blurScaleAlert(Text(L10n.string("默认模型未保存")), isPresented: $saveFailed) {
             Button("好", role: .cancel) {}
         } message: {
             Text("已保留你的选择，可以再次保存。")
@@ -876,5 +875,77 @@ struct DefaultModelPickerView: View {
         if let message = discoveryErrors[entry.name] {
             Text(message).font(.footnote).foregroundStyle(.secondary)
         }
+    }
+}
+
+private extension Array where Element == ChatModelGroup {
+    func models(providerField: String) -> [String] {
+        flatMap(\.choices)
+            .filter { $0.providerField == providerField }
+            .map(\.model)
+    }
+}
+
+struct ProviderBrandMark: View {
+    let id: String
+    let fallback: String
+    var size: CGFloat = 22
+
+    static func asset(for id: String) -> String? {
+        switch id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "claude-code", "claude": "ProviderClaude"
+        case "anthropic": "ProviderAnthropic"
+        case "openai-codex", "chatgpt", "openai", "codex": "ProviderOpenAI"
+        case "xai-oauth", "xai", "grok": "ProviderGrok"
+        case "nous", "nous portal", "nous research": "ProviderNous"
+        case "qwen-oauth", "qwen": "ProviderQwen"
+        case "minimax-oauth", "minimax": "ProviderMiniMax"
+        case "deepseek": "ProviderDeepSeek"
+        case "gemini", "google-gemini-cli": "ProviderGemini"
+        case "openrouter": "ProviderOpenRouter"
+        case "copilot", "github-copilot": "ProviderCopilot"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let asset = Self.asset(for: id) {
+                Image(asset).resizable().scaledToFit()
+            } else {
+                Image(systemName: fallback).font(.body)
+            }
+        }
+        .frame(width: size, height: size)
+        .foregroundStyle(.primary)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ModelConnectionRow: View {
+    let symbol: String
+    let title: String
+    var brandID: String? = nil
+    var action = false
+
+    var body: some View {
+        HStack(spacing: OneDayMetrics.spacingSM) {
+            if let brandID {
+                ProviderBrandMark(id: brandID, fallback: symbol, size: FrameworkIcon.settingsGlyphSize)
+                    .frame(width: OneDayMetrics.settingsIconColumnWidth)
+            } else if action {
+                Image(systemName: symbol)
+                    .font(.system(size: FrameworkIcon.settingsGlyphSize))
+                    .frame(width: OneDayMetrics.settingsIconColumnWidth)
+                    .accessibilityHidden(true)
+            } else {
+                SettingsRowIcon(symbol: symbol)
+            }
+            Text(title).font(.rowTitleL).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(action ? DesignTokens.accent : DesignTokens.primaryText)
+        .contentShape(Rectangle())
+        .settingsSeparatorToIconEdge()
     }
 }

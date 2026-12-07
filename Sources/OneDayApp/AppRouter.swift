@@ -118,6 +118,7 @@ enum SettingsRoute: Hashable {
     /// AI 设置变更审计与一键撤销（对接 /v1/settings/events & /v1/settings/revoke）
     case aiSettingsAudit
     /// 安全护栏与风控策略中心（Smart 风险审批 / 命令黑名单 / 网站策略 / OSV 扫描）
+    case appLock
     case securityGuardrails
     /// ACP 编辑器直连协议与移动端远程审批（#13）
     case acpEditorBridge
@@ -160,7 +161,6 @@ enum SettingsRoute: Hashable {
     /// 智能体工作台二级收口页（记忆 / 技能 / 工具集 / 委派路由 / 定时任务）
     case agentWorkspace
     /// 主动动态与点子设置页（大厂偏好开关 + 知情同意 + 定时调度 + AI 自然语言调整）
-    case proactiveAutomation
     /// 消息渠道（抽屉频道区迁入）：配对、平台状态、
     /// 服务器会话浏览入口；日常续聊仍走全部对话
     case messagingChannels
@@ -193,7 +193,6 @@ extension SettingsRoute {
     ) -> SettingsRoute? {
         switch destination {
         case .cloudComputers: return .cloudComputers
-        case .proactiveAutomation: return .proactiveAutomation
         case .developerSettings: return .agentWorkspace
         case .identity: return .identity
         case .profiles: return .profiles
@@ -234,6 +233,7 @@ extension SettingsRoute {
         case .crashReports: return .crashReports
         case .messagingChannels: return .messagingChannels
         case .authSessions: return .authSessions
+        case .appLock: return .appLock
         case .securityGuardrails: return .securityGuardrails
         case .aiSettingsAudit: return .aiSettingsAudit
         case .acpEditorBridge: return .acpEditorBridge
@@ -299,6 +299,7 @@ final class AppRouter {
     /// 并清零——置位—消费—清零与 settingsSheet-
     /// Requested 同式；目标格枚举与底栏本体同源
     /// （ContentView.MainTab），不另立第二套格名
+    var requestsFeedTopics = false
     var mainTabSwitchRequest: ContentView.MainTab?
     /// 文件页定位请求（§131，D8「在文件页中打开」）：
     /// 打开页动作置位目标路径并同行置 mainTabSwitch-
@@ -545,6 +546,7 @@ final class AppRouter {
         pendingSettingsRoute = nil
         settingsSheetRequested = false
         allConversationsRequested = false
+        requestsFeedTopics = false
         mainTabSwitchRequest = nil
         fileRevealPath = nil
         pendingChatSessionID = nil

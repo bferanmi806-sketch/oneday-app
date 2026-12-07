@@ -33,6 +33,23 @@ struct AppIconOption: Identifiable {
     }
 }
 
+/// Read the installed icon at launch. During this process UIKit's successful
+/// completion is authoritative, even if alternateIconName still reads its old value.
+@MainActor @Observable
+final class AppIconSelection {
+    static let shared = AppIconSelection()
+    private(set) var currentName = UIApplication.shared.alternateIconName
+    private(set) var isApplying = false
+
+    func apply(_ name: String?) async throws {
+        guard !isApplying, name != currentName else { return }
+        isApplying = true
+        defer { isApplying = false }
+        try await UIApplication.shared.setAlternateIconName(name)
+        currentName = name
+    }
+}
+
 /// App 图标选择页（2026-12-05 轮播轮）：全屏轮播，
 /// 形态与参数照参照源码 app-icon-settings-screen
 /// .tsx 原实现——顶部滚动数字计数、图标沿斜率
@@ -48,7 +65,7 @@ struct AppIconOption: Identifiable {
 struct AppIconPickerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
+    private let selection = AppIconSelection.shared
     /// 轮播连续进度（源码 progress 同义：整数位＝当前
     /// 图标，拖拽期为小数）
     @State private var progress: Double = 0
@@ -75,7 +92,7 @@ struct AppIconPickerView: View {
     }
 
     private var isCurrentSelected: Bool {
-        selectedOption.iconName == currentIconName
+        selectedOption.iconName == selection.currentName
     }
 
     var body: some View {
@@ -123,9 +140,8 @@ struct AppIconPickerView: View {
         .navigationTitle("App 图标")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            currentIconName = UIApplication.shared.alternateIconName
             let start = AppIconOption.all.firstIndex(
-                where: { $0.iconName == currentIconName }
+                where: { $0.iconName == selection.currentName }
             ) ?? 0
             progress = Double(start)
         }
@@ -146,14 +162,14 @@ struct AppIconPickerView: View {
         HStack(alignment: .bottom, spacing: 0) {
             RollingDigit(digit: (index + 1) / 10)
             RollingDigit(digit: (index + 1) % 10)
-            Text("/ 09")
+            Text(verbatim: String(format: "/ %02d", AppIconOption.all.count))
                 .font(DesignTokens.meta.weight(.medium))
                 .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.leading, 4)
                 .padding(.bottom, 4)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("第 \(index + 1) 个，共 9 个")
+        .accessibilityLabel("第 \(index + 1) 个，共 \(AppIconOption.all.count) 个")
     }
 
     // MARK: 轮播
@@ -197,7 +213,8 @@ struct AppIconPickerView: View {
         .simultaneousGesture(tapGesture(width: width, size: size, geometry: geometry))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("App 图标")
-        .accessibilityValue("\(selectedOption.displayName)，第 \(index + 1) 个，共 9 个")
+        .accessibilityValue("\(selectedOption.displayName)，第 \(index + 1) 个，共 \(AppIconOption.all.count) 个")
+        .accessibilityIdentifier("appearance.iconCarousel")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: moveTo(index + 1)
@@ -277,7 +294,8 @@ struct AppIconPickerView: View {
                     isCurrentSelected ? DesignTokens.secondaryText : DesignTokens.highlightWhite
                 )
         }
-        .disabled(isCurrentSelected || !UIApplication.shared.supportsAlternateIcons)
+        .disabled(isCurrentSelected || selection.isApplying || !UIApplication.shared.supportsAlternateIcons)
+        .accessibilityIdentifier("appearance.applyIcon")
         .animation(
             .timingCurve(0.23, 1, 0.32, 1, duration: 0.2),
             value: isCurrentSelected
@@ -290,29 +308,16 @@ struct AppIconPickerView: View {
     private func applySelected() {
         let option = selectedOption
         guard UIApplication.shared.supportsAlternateIcons,
-              option.iconName != currentIconName
+              !selection.isApplying, option.iconName != selection.currentName
         else { return }
         errorText = nil
         Haptics.impact(.soft)
-        UIApplication.shared.setAlternateIconName(option.iconName) { error in
-            if error != nil {
+        Task { @MainActor in
+            do {
+                try await selection.apply(option.iconName)
+            } catch {
                 Haptics.error()
-                Task { @MainActor in
-                    errorText = "更换失败，请稍后再试。"
-                }
-                return
-            }
-            Task { @MainActor in
-                // 回调无错即系统已确认切换：先以刚成功应用的值定
-                // 标记——立刻回读 alternateIconName 会撞上系统值
-                // 更新滞后、读回旧值（标记停在旧图标，实机已换）
-                currentIconName = option.iconName
-                // 延迟回读对账：系统值若与本地不一致，以系统为准
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                let systemIconName = UIApplication.shared.alternateIconName
-                if systemIconName != currentIconName {
-                    currentIconName = systemIconName
-                }
+                errorText = "更换失败，请稍后再试。"
             }
         }
     }

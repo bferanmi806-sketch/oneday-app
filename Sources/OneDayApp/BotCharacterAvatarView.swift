@@ -666,7 +666,9 @@ struct AgentLiveAvatarView: View {
         let preset = presetID.map { AgentAvatarPreset.resolve(id: $0) }
         ZStack {
             // 星云光球底：环绕头像，不挡脸；外框 1.4 倍直径，布局仍占直径
-            NebulaOrbView(diameter: diameter * 1.4, isStatic: reduceMotion || avatarStaticFrame)
+            if preset?.isYiribanOutfit != true {
+                NebulaOrbView(diameter: diameter * 1.4, isStatic: reduceMotion || avatarStaticFrame)
+            }
             if let preset, preset.isYiribanOutfit {
                 livePlateAvatar(preset: preset)
             } else if let preset, preset.isCharacter {

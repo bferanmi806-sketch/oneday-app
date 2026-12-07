@@ -38,6 +38,7 @@ struct HubAuditSection: View {
                         .foregroundStyle(DesignTokens.successText)
                         .listRowSeparator(.hidden)
                         .listRowInsets(rowInsets)
+                        .listRowBackground(Color.clear)
                 }
             }
             if let errorText {
@@ -45,10 +46,14 @@ struct HubAuditSection: View {
                     InlineError(errorText)
                         .listRowSeparator(.hidden)
                         .listRowInsets(rowInsets)
+                        .listRowBackground(Color.clear)
                 }
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(DesignTokens.pageBackground)
+        .tint(DesignTokens.accent)
         .navigationDestination(isPresented: Binding(get: { inspectedApproval != nil },
             set: { if !$0 { inspectedApproval = nil } })) {
             if let inspectedApproval {
@@ -90,10 +95,13 @@ struct HubAuditSection: View {
                     if let reason = record.statusCause { Text(reason) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            }.navigationTitle("审核详情").navigationBarTitleDisplayMode(.inline)
+            }
+                .background(DesignTokens.pageBackground)
+                .navigationTitle("审核详情").navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
             } else {
                 ContentUnavailableView("此请求已结束等待", systemImage: "checkmark.circle")
+                    .background(DesignTokens.pageBackground)
             }
             }
         }
@@ -139,6 +147,7 @@ struct HubAuditSection: View {
                 ProgressView()
                     .listRowSeparator(.hidden)
                     .listRowInsets(rowInsets)
+                    .listRowBackground(Color.clear)
             } else if pending.isEmpty {
                 quietRow(
                     approvalsAvailable
@@ -273,6 +282,7 @@ struct HubAuditSection: View {
         }
         .listRowSeparator(.hidden)
         .listRowInsets(rowInsets)
+        .listRowBackground(Color.clear)
         .padding(.vertical, OneDayMetrics.spacingXS)
     }
 
@@ -295,6 +305,7 @@ struct HubAuditSection: View {
                 ProgressView()
                     .listRowSeparator(.hidden)
                     .listRowInsets(rowInsets)
+                    .listRowBackground(Color.clear)
             } else if pending.isEmpty {
                 quietRow("当前没有待审批的平台配对申请")
             } else {
@@ -325,6 +336,7 @@ struct HubAuditSection: View {
                     }
                     .listRowSeparator(.hidden)
                     .listRowInsets(rowInsets)
+                    .listRowBackground(Color.clear)
                     .padding(.vertical, OneDayMetrics.spacingXS)
                 }
             }
@@ -382,6 +394,7 @@ struct HubAuditSection: View {
                     }
                     .listRowSeparator(.hidden)
                     .listRowInsets(rowInsets)
+                    .listRowBackground(Color.clear)
                     .padding(.vertical, OneDayMetrics.spacingXS)
                 }
             }
@@ -529,6 +542,7 @@ struct HubAuditSection: View {
             .foregroundStyle(DesignTokens.secondaryText)
             .listRowSeparator(.hidden)
             .listRowInsets(rowInsets)
+            .listRowBackground(Color.clear)
             .padding(.vertical, OneDayMetrics.spacingXS)
     }
 

@@ -89,14 +89,6 @@ public enum SymbolMotionRegistry {
             reduceMotion: "系统符号效果自理（平台行为）"
         ),
         SymbolMotionSite(
-            id: "SM-6",
-            file: "Sources/OneDayApp/ChatBottomBarViews.swift",
-            component: "输入舱圆盘键 停止 stop.fill 符号过渡（发送态 2026-12-06 起改纸飞机起飞反馈 SendPaperPlaneFlight，非 symbolEffect）",
-            kind: .morphReplace,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
-        ),
-        SymbolMotionSite(
             id: "SM-7",
             file: "Sources/OneDayApp/FeedbackView.swift",
             component: "反馈工单号复制 doc.on.doc↔对勾",
@@ -135,14 +127,6 @@ public enum SymbolMotionRegistry {
             kind: .feedbackReplace,
             status: .registered,
             reduceMotion: "系统符号效果自理（平台行为）"
-        ),
-        SymbolMotionSite(
-            id: "SM-12",
-            file: "Sources/OneDayApp/SettingsSupportViews.swift",
-            component: "设置支持页版本号复制 doc.on.doc↔对勾",
-            kind: .feedbackReplace,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
         ),
         SymbolMotionSite(
             id: "SM-13",

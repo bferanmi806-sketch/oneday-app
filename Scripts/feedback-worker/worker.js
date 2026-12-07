@@ -36,7 +36,7 @@ function jsonResponse(body, status = 200) {
 function generateTicketId() {
   const now = new Date();
   const ymd = now.toISOString().slice(0, 10).replace(/-/g, "");
-  const rand = crypto.randomUUID().slice(0, 4).toUpperCase();
+  const rand = crypto.randomUUID().toUpperCase();
   return `OD-${ymd}-${rand}`;
 }
 
@@ -192,11 +192,20 @@ async function sendViaResend(env, ticketId, payload, meta) {
 
 export default {
   async fetch(request, env) {
+    const path = new URL(request.url).pathname;
     if (request.method === "OPTIONS") {
-      return jsonResponse({ ok: true }, 204);
+      return new Response(null, {status: 204});
     }
-    if (request.method !== "POST") {
-      return jsonResponse({ ok: false, error: "Method Not Allowed" }, 405);
+    if (path === '/feedback/team-reply' && request.method === 'POST') {
+      if (!env.FEEDBACK_REPLY_ADMIN || request.headers.get('Authorization') !== `Bearer ${env.FEEDBACK_REPLY_ADMIN}`) return jsonResponse({}, 403);
+      if (!env.FEEDBACK_DB) return jsonResponse({}, 503);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body.ticket !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(body.id || '') || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return jsonResponse({}, 422);
+      const ticket = await env.FEEDBACK_DB.prepare('SELECT id FROM feedback_tickets WHERE id=?').bind(body.ticket).first();
+      if (!ticket) return jsonResponse({}, 404);
+      await env.FEEDBACK_DB.prepare('INSERT INTO feedback_replies VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(body.id, body.ticket, body.message.trim(), new Date().toISOString()).run();
+      const stored = await env.FEEDBACK_DB.prepare('SELECT ticket,message FROM feedback_replies WHERE id=?').bind(body.id).first();
+      return jsonResponse({ok: stored.ticket === body.ticket && stored.message === body.message.trim()}, stored.ticket === body.ticket && stored.message === body.message.trim() ? 200 : 409);
     }
 
     if (env.FEEDBACK_APP_TOKEN) {
@@ -205,6 +214,21 @@ export default {
         return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
       }
     }
+
+    const secret = request.headers.get('X-OneDay-Reply-Key') || '';
+    const owner = /^[a-f0-9-]{36}$/i.test(secret) ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))), b => b.toString(16).padStart(2, '0')).join('') : null;
+    if (path === '/feedback/replies' && request.method === 'GET') {
+      if (!owner) return jsonResponse({}, 403);
+      if (!env.FEEDBACK_DB) return jsonResponse({}, 503);
+      const {results} = await env.FEEDBACK_DB.prepare('SELECT r.id,r.ticket,r.message,r.created_at FROM feedback_replies r JOIN feedback_tickets t ON t.id=r.ticket WHERE t.owner=? ORDER BY r.created_at DESC LIMIT 200').bind(owner).all();
+      return new Response(JSON.stringify(results), {headers: {'Content-Type':'application/json', 'Cache-Control':'private, no-store'}});
+    }
+    if (path === '/feedback/status' && request.method === 'GET' && env.FEEDBACK_DB) {
+      const q = new URL(request.url).searchParams;
+      const row = q.has('client_id') ? await env.FEEDBACK_DB.prepare('SELECT id,status,updated_at FROM feedback_tickets WHERE submission=?').bind(q.get('client_id')).first() : await env.FEEDBACK_DB.prepare('SELECT id,status,updated_at FROM feedback_tickets WHERE id=?').bind(q.get('id') || '').first();
+      return jsonResponse(row || {}, row ? 200 : 404);
+    }
+    if (request.method !== 'POST' || !['/', '/feedback'].includes(path)) return jsonResponse({}, 404);
 
     const contentLength = Number(request.headers.get("Content-Length") || 0);
     if (contentLength > MAX_BODY_BYTES) {
@@ -223,7 +247,15 @@ export default {
     }
 
     const meta = CATEGORY_META[payload.category] || CATEGORY_META.other;
-    const ticketId = generateTicketId();
+    let ticketId = generateTicketId();
+    if (env.FEEDBACK_DB && owner && typeof payload.client_submission_id === 'string') {
+      const submission = payload.client_submission_id;
+      const inserted = await env.FEEDBACK_DB.prepare('INSERT INTO feedback_tickets(id,submission,owner,updated_at) VALUES(?,?,?,?) ON CONFLICT(submission) DO NOTHING').bind(ticketId, submission, owner, new Date().toISOString()).run();
+      if (!inserted.meta.changes) {
+        const prior = await env.FEEDBACK_DB.prepare('SELECT id FROM feedback_tickets WHERE submission=? AND owner=?').bind(submission, owner).first();
+        return jsonResponse(prior ? {ok:true, ticket_id:prior.id} : {}, prior ? 200 : 409);
+      }
+    }
 
     const tasks = [];
     if (env.FEISHU_WEBHOOK_URL) {

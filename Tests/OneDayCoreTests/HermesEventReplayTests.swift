@@ -31,9 +31,11 @@ final class HermesEventReplayTests: XCTestCase {
             }
             switch envelope.event {
             case .contentDelta(let delta):
-                turn.appendTextDelta(delta, now: now)
+                turn.appendTextDelta(delta, now: now, phase: envelope.textPhase)
             case .interim(let text):
                 turn.applyInterim(text, now: now)
+            case .interimBoundary:
+                turn.sealCurrentText(now: now)
             case .reasoningPreview(let text):
                 turn.applyStepReasoning(text, now: now)
             case .toolStarted(let id, let name, _):
@@ -120,6 +122,21 @@ final class HermesEventReplayTests: XCTestCase {
 
     // MARK: - 根因 1：interim 是替换，不是增量
 
+    func testConsecutiveInterimItemsSurviveDirectFinalWithoutTools() {
+        let turn = replay([interim(1, "先查资料", streamed: false),
+                           interim(2, "查到两份", streamed: false), completed(3, "结论")])
+        XCTAssertEqual(texts(turn), ["先查资料", "查到两份", "结论"])
+    }
+
+    func testTypedFinalStartsANewBubbleAtFirstDelta() {
+        let turn = replay([json(["event": "message.delta", "phase": "commentary", "delta": "正在检查"]),
+                           json(["event": "message.delta", "phase": "analysis", "delta": "hidden"]),
+                           json(["event": "message.delta", "phase": "final_answer", "delta": "结果"]),
+                           delta(4, "如下")])
+        XCTAssertEqual(texts(turn), ["正在检查", "结果如下"])
+        XCTAssertEqual(turn.parts.last?.kind, .final)
+    }
+
     /// 服务端判定「增量只流了半截」→ interim 全文重发。
     /// 旧实现 += 拼接，得「我先查一我先查一下目录」。
     func testInterimAfterPartialStreamReplacesStepText() {
@@ -134,8 +151,7 @@ final class HermesEventReplayTests: XCTestCase {
         XCTAssertEqual(texts(turn), ["我先查一下目录", "查到了"])
     }
 
-    /// already_streamed=true 由解析器滤掉，零影响
-    func testInterimAlreadyStreamedIsIgnored() {
+    func testInterimAlreadyStreamedClosesWithoutRepeatingText() {
         let turn = replay([
             delta(1, "我先查一下"),
             interim(2, "我先查一下", streamed: true),
@@ -253,18 +269,17 @@ final class HermesEventReplayTests: XCTestCase {
             completed(6, "完成"),
         ])
         let items = turn.renderItems()
-        guard case .processFold(let fold, _) = items.first else {
-            return XCTFail("首项应为过程折叠")
+        let folded = items.flatMap { item -> [TurnPartKind] in
+            guard case .processFold(let fold, _) = item else { return [] }
+            return fold.map(\.kind)
         }
-        XCTAssertEqual(
-            fold.map(\.kind), [.thinking, .narration, .tool]
-        )
-        guard case .part(let last) = items.last else {
-            return XCTFail("末项应为终条")
+        let bubbles = items.compactMap { item -> TurnPart? in
+            guard case .part(let part) = item, part.kind.isText else { return nil }
+            return part
         }
-        XCTAssertEqual(last.kind, .final)
-        XCTAssertEqual(last.text, "完成")
-        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(folded, [.thinking, .tool])
+        XCTAssertEqual(bubbles.map(\.kind), [.narration, .final])
+        XCTAssertEqual(bubbles.map(\.text), ["我查", "完成"])
     }
 
     /// 逐字流式期间文本部件 id 恒定（行键不变＝气泡原位
@@ -276,7 +291,11 @@ final class HermesEventReplayTests: XCTestCase {
         turn.appendTextDelta("二", now: 2)
         turn.applyInterim("一二三", now: 3)
         XCTAssertEqual(turn.parts.last?.id, id)
-        XCTAssertEqual(turn.currentText, "一二三")
+        XCTAssertEqual(turn.sealedTextSegments, ["一二三"])
+        XCTAssertTrue(turn.currentText.isEmpty)
+        turn.appendTextDelta("下一段", now: 4)
+        XCTAssertNotEqual(turn.parts.last?.id, id)
+        XCTAssertEqual(turn.fullTextSegments, ["一二三", "下一段"])
     }
 
     /// 段首只剥换行，不剥缩进（缩进代码块首行空格是内容）

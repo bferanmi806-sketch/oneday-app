@@ -349,9 +349,9 @@ public struct ContentRow: View {
 /// 是 List/Form，裸放进 ScrollView 的 odGroup 卡会
 /// 脱离其他行的几何（无内边距无行高、贴边溢出，
 /// 用量/网关两页实拍定案）——组卡内的键值行自此
-/// 只许走本件，不许再裸放 LabeledContent。值截断
-/// 规则：单行、中间截断（版本/日期类长值两头都留）
+/// 只许走本件。宽度不足或使用辅助字号时，标签和值上下排。
 public struct KeyValueRow<Value: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let label: String
     private let value: Value
 
@@ -361,22 +361,45 @@ public struct KeyValueRow<Value: View>: View {
     }
 
     public var body: some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            Text(label)
-                .font(.body)
-                .foregroundStyle(DesignTokens.primaryText)
-                .lineLimit(1)
-            Spacer(minLength: OneDayMetrics.spacingS)
-            value
-                .font(.metaMonospaced)
-                .tabularDigits()
-                .foregroundStyle(DesignTokens.secondaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        labelText.fixedSize()
+                        Spacer(minLength: OneDayMetrics.spacingS)
+                        valueText.fixedSize()
+                    }
+                    stacked
+                }
+            }
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .frame(minHeight: OneDayMetrics.rowHeight)
         .contentShape(Rectangle())
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
+            labelText
+            valueText
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var labelText: some View {
+        Text(label)
+            .font(.body)
+            .foregroundStyle(DesignTokens.primaryText)
+    }
+
+    private var valueText: some View {
+        value
+            .font(.metaMonospaced)
+            .tabularDigits()
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 }
 
@@ -394,15 +417,17 @@ public struct FieldRow<Content: View>: View {
     private let label: String
     private let isActive: Bool
     private let content: Content
-    @Environment(\.colorScheme) private var colorScheme
+    private let errorMessage: String?
 
     public init(
         label: String,
         isActive: Bool = false,
+        errorMessage: String? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.label = label
         self.isActive = isActive
+        self.errorMessage = errorMessage
         self.content = content()
     }
 
@@ -414,6 +439,7 @@ public struct FieldRow<Content: View>: View {
             content
                 .font(.body)
                 .foregroundStyle(DesignTokens.primaryText)
+            if let errorMessage { InlineError(errorMessage) }
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .padding(.vertical, OneDayMetrics.spacingSM)
@@ -445,24 +471,32 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
     public init() {}
 
+    private var isLoading = false
+
+    fileprivate init(isLoading: Bool) { self.isLoading = isLoading }
+
     public func makeBody(configuration: Configuration) -> some View {
-        PrimaryButtonBody(configuration: configuration)
+        PrimaryButtonBody(configuration: configuration, isLoading: isLoading)
     }
 
     private struct PrimaryButtonBody: View {
         let configuration: Configuration
+        let isLoading: Bool
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            configuration.label
+            HStack(spacing: OneDayMetrics.spacingS) {
+                if isLoading { ProgressView().tint(DesignTokens.onAccent).accessibilityHidden(true) }
+                configuration.label
+            }
                 .font(DesignTokens.bodyText.weight(.semibold))
                 .foregroundStyle(DesignTokens.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.primaryButtonHeight)
                 .background(
                     // Ivory Tide 2026-12-06：主操作改强调蓝实色（无渐变胶囊）＋同色光晕
-                    isEnabled
+                    isEnabled || isLoading
                         ? AnyShapeStyle(DesignTokens.accent)
                         : AnyShapeStyle(DesignTokens.accent.opacity(0.35)),
                     in: Capsule(style: .continuous)
@@ -491,6 +525,13 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
 public extension ButtonStyle where Self == PrimaryButtonStyle {
     static var odPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
+}
+
+public extension View {
+    /// Apply to a Button; keep the action label visible and prevent repeat submissions.
+    func primaryAction(isLoading: Bool) -> some View {
+        buttonStyle(PrimaryButtonStyle(isLoading: isLoading)).disabled(isLoading)
+    }
 }
 
 /// 次按钮：surface 面＋墨字，靠一级表面差成面（定版 §3.5）。

@@ -124,59 +124,14 @@ struct DynamicPresenceOrbView: View {
         )
     }
 
-    private func glowColor(day: Bool) -> Color {
-        tone(day: day, white: day ? 0.12 : 0.42)
-    }
-
-    /// 天体本色（固定身份色，与昼夜／主题强调色无关）：
-    /// 太阳恒暖金、月亮恒银蓝、星星恒暖金——昼夜只换形状，不换本色。
-    /// 旧口径（tone＋掺白量）会让同一天体白天蓝、夜间白，看着像两个头像，故退役。
-    private var sunCoreColors: [Color] {
-        [
-            Color(red: 1.00, green: 0.84, blue: 0.38),
-            DesignTokens.celestialGold,
-            Color(red: 0.96, green: 0.62, blue: 0.00),
-        ]
-    }
-
-    private var sunRayColors: [Color] {
-        [DesignTokens.celestialGold, Color(red: 0.98, green: 0.72, blue: 0.10)]
-    }
-
-    private var sunGlow: Color { DesignTokens.celestialGold }
-
-    private var moonCoreColors: [Color] {
-        [
-            Color(red: 0.95, green: 0.97, blue: 1.00),
-            Color(red: 0.85, green: 0.91, blue: 1.00),
-            Color(red: 0.72, green: 0.86, blue: 1.00),
-        ]
-    }
-
-    private var moonGlow: Color { Color(red: 0.72, green: 0.86, blue: 1.00) }
-
-    private var starCoreColors: [Color] {
-        [
-            Color(red: 1.00, green: 0.87, blue: 0.50),
-            DesignTokens.celestialGold,
-            Color(red: 0.98, green: 0.70, blue: 0.08),
-        ]
-    }
-
-    private var starGlow: Color { DesignTokens.celestialGold }
-
-    /// 伴星微光：固定暖白，不跟昼夜走。
-    private var companionStarWhite: Color { DesignTokens.highlightWhite }
-
-    private var activeTint: Color {
-        switch motion {
-        case .waiting:
-            return DesignTokens.warning // 琥珀提醒
-        case .milestone:
-            return DesignTokens.success // 达成绿
-        default:
-            return glowColor(day: !isNight)
+    /// Single stroke color with enough contrast against both light and dark pages.
+    private var outlineColor: Color {
+        if effectivePalette == .moon {
+            return isNight ? Color(red: 0.74, green: 0.85, blue: 1.0)
+                : Color(red: 0.30, green: 0.42, blue: 0.56)
         }
+        return isNight ? Color(red: 1.0, green: 0.81, blue: 0.41)
+            : Color(red: 0.66, green: 0.43, blue: 0.12)
     }
 
     private var activeRim: Color {
@@ -214,11 +169,16 @@ struct DynamicPresenceOrbView: View {
 
     var body: some View {
         ZStack {
-            if isNight {
-                nightModeOrb
-            } else {
-                dayModeTransparentHero
+            if motion == .connecting || motion == .creating || motion == .waiting {
+                Circle()
+                    .strokeBorder(activeRim.opacity(0.42), lineWidth: max(1, diameter * 0.018))
+                    .scaleEffect(ripplePhase ? 1.05 : 0.90)
+                    .opacity(ripplePhase ? 0.2 : 0.8)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 1.5).repeatForever(autoreverses: true), value: ripplePhase)
             }
+            celestialHero
+                .scaleEffect(breathePhase ? 1.025 : 0.975)
+                .animation(reduceMotion ? nil : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true), value: breathePhase)
         }
         .frame(width: diameter, height: diameter)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isNight)
@@ -231,462 +191,55 @@ struct DynamicPresenceOrbView: View {
         .accessibilityLabel(accessibilityStateLabel)
     }
 
-    // MARK: - 白天模式：完全透明底 + 主题色动态天体（白雾底盘已删，见 nightModeOrb 注）
-
-    private var dayModeTransparentHero: some View {
-        ZStack {
-            // 极轻柔光晕
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            activeTint.opacity(0.22),
-                            activeTint.opacity(0.06),
-                            .clear,
-                        ],
-                        center: .center,
-                        startRadius: diameter * 0.24,
-                        endRadius: diameter * 0.58
-                    )
-                )
-                .frame(width: diameter * 1.16, height: diameter * 1.16)
-                .scaleEffect(!reduceMotion && breathePhase ? 1.05 : 0.96)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
-                .accessibilityHidden(true)
-
-            // 连接态 / 创作态 / 等待态外扩细涟漪环
-            if motion == .connecting || motion == .creating || motion == .waiting {
-                Circle()
-                    .strokeBorder(
-                        activeRim.opacity(reduceMotion ? 0.55 : (ripplePhase ? 0.0 : 0.65)),
-                        lineWidth: max(1.0, diameter * 0.028)
-                    )
-                    .frame(width: diameter * 0.96, height: diameter * 0.96)
-                    .scaleEffect(reduceMotion ? 1.06 : (ripplePhase ? 1.24 : 0.96))
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeOut(duration: motion == .waiting ? 1.8 : 1.4)
-                                .repeatForever(autoreverses: false),
-                        value: ripplePhase
-                    )
-                    .accessibilityHidden(true)
-            }
-
-            // 动态天体主角（透明底直接呈现）
-            celestialHero(scale: 1.08, goldenDayStyle: true)
-                .scaleEffect(motion == .milestone && !reduceMotion && breathePhase ? 1.12 : 1.0)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
-
-            // 活跃工作态外圈暖金流光弧
-            if motion == .working || motion == .connecting || motion == .creating {
-                Circle()
-                    .trim(from: 0.06, to: motion == .working ? 0.34 : 0.24)
-                    .stroke(
-                        AngularGradient(
-                            colors: [activeRim.opacity(0), activeRim.opacity(0.92)],
-                            center: .center
-                        ),
-                        style: StrokeStyle(
-                            lineWidth: max(1.4, diameter * 0.036),
-                            lineCap: .round
-                        )
-                    )
-                    .frame(width: diameter * 0.98, height: diameter * 0.98)
-                    .rotationEffect(.degrees(!reduceMotion && orbitPhase ? 360 : 0))
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .linear(duration: motion == .working ? 1.15 : 1.5)
-                                .repeatForever(autoreverses: false),
-                        value: orbitPhase
-                    )
-            }
-        }
-    }
-
-    // MARK: - 夜间模式：透明底 + 同一套 3 款夜光天体主角（黑雾球壳已删，见组内注）
-
-    private var nightModeOrb: some View {
-        ZStack {
-            // 1. 夜间柔和环境光晕
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            activeTint.opacity(0.36),
-                            activeTint.opacity(0.10),
-                            .clear,
-                        ],
-                        center: .center,
-                        startRadius: diameter * 0.28,
-                        endRadius: diameter * 0.64
-                    )
-                )
-                .frame(width: diameter * 1.26, height: diameter * 1.26)
-                .scaleEffect(!reduceMotion && breathePhase ? 1.07 : 0.95)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
-                .accessibilityHidden(true)
-
-            // 2. 连接态 / 创作态 / 等待态外扩涟漪环
-            if motion == .connecting || motion == .creating || motion == .waiting {
-                Circle()
-                    .strokeBorder(
-                        activeRim.opacity(reduceMotion ? 0.55 : (ripplePhase ? 0.0 : 0.62)),
-                        lineWidth: max(1.0, diameter * 0.026)
-                    )
-                    .frame(width: diameter, height: diameter)
-                    .scaleEffect(reduceMotion ? 1.08 : (ripplePhase ? 1.28 : 0.96))
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeOut(duration: motion == .waiting ? 1.8 : 1.4)
-                                .repeatForever(autoreverses: false),
-                        value: ripplePhase
-                    )
-                    .accessibilityHidden(true)
-            }
-
-            // 3. 天体动态主角（透明底直接呈现）
-            // 雾层退役（2026-12-02 用户亲令）：白天「柔白珍珠
-            // 底盘」与夜间「深空玻璃球壳」这一对盖在主角背后、
-            // 随深浅色翻白/翻黑的雾层整组删除——用户点名
-            // 「白雾黑雾删了、朦胧留着就行」。保留的朦胧＝
-            // 两态各自的彩色环境光晕（夜间第 1 层／白天首层）
-            // 与天体主角自带柔光；球壳的流光面／高光／暗角／
-            // 描边／等待态 wash 随壳同删，不单独留影。
-            ZStack {
-                celestialHero(scale: 1.0, goldenDayStyle: false)
-                    .scaleEffect(motion == .milestone && !reduceMotion && breathePhase ? 1.12 : 1.0)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                        value: breathePhase
-                    )
-            }
-            .frame(width: diameter, height: diameter)
-            .overlay {
-                if motion == .working || motion == .connecting || motion == .creating {
-                    Circle()
-                        .trim(from: 0.06, to: motion == .working ? 0.34 : 0.24)
-                        .stroke(
-                            AngularGradient(
-                                colors: [activeRim.opacity(0), DesignTokens.highlightWhite.opacity(0.94)],
-                                center: .center
-                            ),
-                            style: StrokeStyle(
-                                lineWidth: max(1.2, diameter * 0.032),
-                                lineCap: .round
-                            )
-                        )
-                        .padding(-max(1.5, diameter * 0.035))
-                        .rotationEffect(.degrees(!reduceMotion && orbitPhase ? 360 : 0))
-                        .animation(
-                            reduceMotion
-                                ? nil
-                                : .linear(duration: motion == .working ? 1.15 : 1.5)
-                                    .repeatForever(autoreverses: false),
-                            value: orbitPhase
-                        )
-                }
-            }
-        }
-    }
-
-    // MARK: - 3 款天体主角（各有固定本色：太阳暖金／月亮银蓝／星星暖金；昼夜只换形状，不换本色）
-
     @ViewBuilder
-    private func celestialHero(scale: CGFloat, goldenDayStyle: Bool) -> some View {
-        let d = diameter * scale
+    private var celestialHero: some View {
+        let width = max(1, diameter * 0.038)
+        let stroke = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
         switch effectivePalette {
         case .auto, .sun:
-            sunHero(d: d, goldenDayStyle: goldenDayStyle)
-        case .moon:
-            moonHero(d: d, goldenDayStyle: goldenDayStyle)
-        case .star:
-            starHero(d: d, goldenDayStyle: goldenDayStyle)
-        }
-    }
-
-    /// 太阳（曜阳）：暖金日核呼吸 + 8 道圆润短日芒匀速公转
-    private func sunHero(d: CGFloat, goldenDayStyle: Bool) -> some View {
-        ZStack {
-            if !goldenDayStyle {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                sunGlow.opacity(0.58),
-                                sunGlow.opacity(0.18),
-                                .clear,
-                            ],
-                            center: .center,
-                            startRadius: d * 0.12,
-                            endRadius: d * 0.44
-                        )
-                    )
-                    .scaleEffect(!reduceMotion && breathePhase ? 1.12 : 0.94)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                        value: breathePhase
-                    )
-            }
-
-            // 8 道圆润日芒公转
             ZStack {
+                Circle()
+                    .strokeBorder(outlineColor, lineWidth: width)
+                    .frame(width: diameter * 0.37, height: diameter * 0.37)
                 ForEach(0..<8, id: \.self) { index in
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: sunRayColors,
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(
-                            width: max(1.8, d * 0.062),
-                            height: max(3.6, d * 0.132)
-                        )
-                        .offset(y: -d * 0.295)
+                        .fill(outlineColor)
+                        .frame(width: width, height: diameter * 0.114)
+                        .offset(y: -diameter * 0.31)
                         .rotationEffect(.degrees(Double(index) * 45))
                 }
             }
-            .scaleEffect(!reduceMotion && breathePhase ? 1.05 : 0.96)
-            .rotationEffect(.degrees(!reduceMotion && orbitPhase ? 360 : 0))
-            .animation(
-                reduceMotion
-                    ? nil
-                    : .linear(duration: orbitDuration).repeatForever(autoreverses: false),
-                value: orbitPhase
-            )
-            .animation(
-                reduceMotion
-                    ? nil
-                    : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                value: breathePhase
-            )
-
-            // 日核主体
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: sunCoreColors,
-                        center: UnitPoint(x: 0.36, y: 0.32),
-                        startRadius: 0,
-                        endRadius: d * 0.24
-                    )
-                )
-                .frame(width: d * 0.38, height: d * 0.38)
-                .shadow(
-                    color: sunGlow.opacity(0.5),
-                    radius: d * 0.07
-                )
-                .scaleEffect(!reduceMotion && breathePhase ? 1.06 : 0.96)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
+            .rotationEffect(.degrees(orbitPhase ? 360 : 0))
+            .animation(reduceMotion ? nil : .linear(duration: orbitDuration).repeatForever(autoreverses: false), value: orbitPhase)
+        case .moon:
+            ZStack {
+                Image(systemName: "moon")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: diameter * 0.59, height: diameter * 0.59)
+                    .foregroundStyle(outlineColor)
+                    .rotationEffect(.degrees(breathePhase ? 4 : -4))
+                companionStar
+                    .offset(x: diameter * 0.20, y: -diameter * 0.19)
+            }
+        case .star:
+            ZStack {
+                FourPointStarShape()
+                    .stroke(outlineColor, style: stroke)
+                    .frame(width: diameter * 0.54, height: diameter * 0.59)
+                    .rotationEffect(.degrees(breathePhase ? 4 : -4))
+                companionStar
+                    .offset(x: diameter * 0.26, y: -diameter * 0.24)
+            }
         }
     }
 
-    /// 月亮（静月）：白天暖金弯月 + 金星闪烁；夜间银蓝弯月 + 冰蓝伴星闪烁
-    private func moonHero(d: CGFloat, goldenDayStyle: Bool) -> some View {
-        ZStack {
-            if !goldenDayStyle {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                moonGlow.opacity(0.40),
-                                moonGlow.opacity(0.10),
-                                .clear,
-                            ],
-                            center: .center,
-                            startRadius: d * 0.08,
-                            endRadius: d * 0.42
-                        )
-                    )
-                    .scaleEffect(!reduceMotion && breathePhase ? 1.10 : 0.95)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                        value: breathePhase
-                    )
-            }
-
-            CrescentMoonShape()
-                .fill(
-                    LinearGradient(
-                        colors: moonCoreColors,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: d * 0.50, height: d * 0.50)
-                .shadow(
-                    color: moonGlow.opacity(0.45),
-                    radius: d * 0.07
-                )
-                .rotationEffect(.degrees(!reduceMotion ? (breathePhase ? 7 : -7) : -4))
-                .offset(x: -d * 0.03, y: d * 0.01)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
-
-            // 伴星 1
-            FourPointStarShape()
-                .fill(
-                    moonGlow
-                        .opacity(!reduceMotion && twinklePhase ? 0.96 : 0.42)
-                )
-                .frame(width: d * 0.16, height: d * 0.16)
-                .scaleEffect(!reduceMotion && twinklePhase ? 1.15 : 0.78)
-                .offset(x: d * 0.21, y: -d * 0.16)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration * 0.65).repeatForever(autoreverses: true),
-                    value: twinklePhase
-                )
-
-            // 伴星 2
-            FourPointStarShape()
-                .fill(
-                    companionStarWhite
-                        .opacity(!reduceMotion && twinklePhase ? 0.42 : 0.94)
-                )
-                .frame(width: d * 0.11, height: d * 0.11)
-                .scaleEffect(!reduceMotion && twinklePhase ? 0.76 : 1.16)
-                .offset(x: d * 0.24, y: d * 0.06)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration * 0.65).repeatForever(autoreverses: true),
-                    value: twinklePhase
-                )
-        }
-    }
-
-    /// 星星（启明）：白天暖金四角星芒 + 对角辅星；夜间冰白星芒 + 伴星
-    private func starHero(d: CGFloat, goldenDayStyle: Bool) -> some View {
-        let spinActive = (motion == .working || motion == .creating || motion == .milestone)
-        return ZStack {
-            if !goldenDayStyle {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                starGlow.opacity(0.45),
-                                starGlow.opacity(0.18),
-                                .clear,
-                            ],
-                            center: .center,
-                            startRadius: d * 0.04,
-                            endRadius: d * 0.42
-                        )
-                    )
-                    .scaleEffect(!reduceMotion && breathePhase ? 1.14 : 0.92)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                        value: breathePhase
-                    )
-            }
-
-            // 主星（四角星芒）
-            FourPointStarShape()
-                .fill(
-                    LinearGradient(
-                        colors: starCoreColors,
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .frame(width: d * 0.52, height: d * 0.52)
-                .shadow(
-                    color: starGlow.opacity(0.5),
-                    radius: d * 0.07
-                )
-                .scaleEffect(!reduceMotion && breathePhase ? 1.09 : 0.94)
-                .rotationEffect(
-                    .degrees(
-                        reduceMotion
-                            ? 0
-                            : (spinActive ? (orbitPhase ? 360 : 0) : (breathePhase ? 5 : -5))
-                    )
-                )
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : (spinActive
-                            ? .linear(duration: orbitDuration).repeatForever(autoreverses: false)
-                            : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true)),
-                    value: spinActive ? orbitPhase : breathePhase
-                )
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
-                    value: breathePhase
-                )
-
-            // 右上辅星
-            FourPointStarShape()
-                .fill(
-                    starGlow
-                        .opacity(!reduceMotion && twinklePhase ? 0.96 : 0.40)
-                )
-                .frame(width: d * 0.18, height: d * 0.18)
-                .scaleEffect(!reduceMotion && twinklePhase ? 1.16 : 0.74)
-                .offset(x: d * 0.22, y: -d * 0.21)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration * 0.62).repeatForever(autoreverses: true),
-                    value: twinklePhase
-                )
-
-            // 左下微星
-            FourPointStarShape()
-                .fill(
-                    companionStarWhite
-                        .opacity(!reduceMotion && twinklePhase ? 0.38 : 0.92)
-                )
-                .frame(width: d * 0.12, height: d * 0.12)
-                .scaleEffect(!reduceMotion && twinklePhase ? 0.72 : 1.18)
-                .offset(x: -d * 0.22, y: d * 0.20)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: breathDuration * 0.62).repeatForever(autoreverses: true),
-                    value: twinklePhase
-                )
-        }
+    private var companionStar: some View {
+        FourPointStarShape()
+            .stroke(outlineColor, style: StrokeStyle(lineWidth: max(0.7, diameter * 0.019), lineJoin: .round))
+            .frame(width: diameter * 0.14, height: diameter * 0.14)
+            .opacity(twinklePhase ? 1.0 : 0.62)
+            .animation(reduceMotion ? nil : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true), value: twinklePhase)
     }
 
     private var accessibilityStateLabel: String {
@@ -764,43 +317,6 @@ private struct FourPointStarShape: Shape {
         path.addQuadCurve(
             to: CGPoint(x: cx, y: rect.minY),
             control: CGPoint(x: cx - w * pinch * 0.45, y: cy - h * pinch * 0.45)
-        )
-        path.closeSubpath()
-        return path
-    }
-}
-
-private struct CrescentMoonShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let r = min(rect.width, rect.height) * 0.5
-        let center = CGPoint(x: rect.midX, y: rect.midY)
-
-        var path = Path()
-        path.addArc(
-            center: center,
-            radius: r,
-            startAngle: .degrees(32),
-            endAngle: .degrees(322),
-            clockwise: false
-        )
-        let cutCenter = CGPoint(x: center.x + r * 0.40, y: center.y - r * 0.14)
-        let cutRadius = r * 0.80
-        let startPt = CGPoint(
-            x: center.x + cos(322 * .pi / 180) * r,
-            y: center.y + sin(322 * .pi / 180) * r
-        )
-        let endPt = CGPoint(
-            x: center.x + cos(32 * .pi / 180) * r,
-            y: center.y + sin(32 * .pi / 180) * r
-        )
-        let a1 = atan2(startPt.y - cutCenter.y, startPt.x - cutCenter.x)
-        let a2 = atan2(endPt.y - cutCenter.y, endPt.x - cutCenter.x)
-        path.addArc(
-            center: cutCenter,
-            radius: cutRadius,
-            startAngle: .radians(Double(a1)),
-            endAngle: .radians(Double(a2)),
-            clockwise: true
         )
         path.closeSubpath()
         return path

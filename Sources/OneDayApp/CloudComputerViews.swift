@@ -62,12 +62,12 @@ struct CloudComputerListView: View {
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .springSwipeActions(leading: [
+                .springSwipeActions(trailing: [
                     SpringSwipeAction("用于中枢", systemImage: "desktopcomputer", doneTitle: "已用于中枢") {
                         Haptics.selection()
                         hubComputerID = HubActiveComputer.nativeHostID
                     },
-                ], allowsFullSwipe: true)
+                ])
 
                 NavigationLink {
                     WorkspaceFilesBrowserView()
@@ -131,7 +131,7 @@ struct CloudComputerListView: View {
                 } else if store.cloudComputers.isEmpty {
                     VStack(spacing: OneDayMetrics.spacingS) {
                         Image(systemName: "desktopcomputer")
-                            .font(DesignTokens.pageTitle)
+                            .font(DesignTokens.largeTitleBase)
                             .foregroundStyle(DesignTokens.tertiaryText)
                         Text("还没有添加云电脑或远程主机")
                             .font(.callout)
@@ -156,12 +156,12 @@ struct CloudComputerListView: View {
                         } label: {
                             computerListRow(connection)
                         }
-                        .springSwipeActions(leading: [
+                        .springSwipeActions(trailing: [
                             SpringSwipeAction("用于中枢", systemImage: "desktopcomputer", doneTitle: "已用于中枢") {
                                 Haptics.selection()
                                 hubComputerID = connection.id
                             },
-                        ], allowsFullSwipe: true)
+                        ])
                     }
                 }
             } header: {

@@ -11,6 +11,34 @@ import XCTest
 /// 摘要账本身份。呈现形态由装配截图另验。
 final class ProcessInlineTests: XCTestCase {
 
+    @MainActor
+    func testToolBoundaryPublishesSealedTextAndStartsAFreshBubble() throws {
+        let store = ChatLiveTurnStore()
+        let previous = String(repeating: "先查一下结果。", count: 16)
+        store.appendTextDelta(previous, now: 1)
+        store.publish(now: 1)
+        let first = try XCTUnwrap(store.structureParts.first)
+        XCTAssertLessThan(store.publishedSegments[first.id]?.count ?? 0, previous.count)
+
+        store.sealCurrentText(now: 2)
+        store.appendTool(card: ToolCard(id: "tool", toolName: "terminal",
+            category: .terminal, title: "运行命令", summary: "", result: nil,
+            resultFailed: false), interactive: false, now: 2)
+        store.publish(now: 2, flush: true)
+        XCTAssertEqual(store.publishedSegments[first.id], previous)
+        XCTAssertTrue(store.hasRunningTool)
+        XCTAssertFalse(store.hasOpenPublishedText)
+
+        store.appendTextDelta("最终答复", now: 3)
+        store.publish(now: 3, flush: true)
+        let final = try XCTUnwrap(store.structureParts.last)
+        XCTAssertNotEqual(first.id, final.id)
+        XCTAssertEqual(store.publishedSegments[first.id], previous)
+        XCTAssertEqual(store.publishedSegments[final.id], "最终答复")
+        XCTAssertTrue(store.hasOpenPublishedText)
+        XCTAssertEqual(ProcessInlineStep.activitySteps(from: store.structureParts).map(\.text), [previous, "运行命令"])
+    }
+
     func testLiveStepsKeepArrivalOrderAndSkipText() {
         var timeline = OrderedTurnParts()
         timeline.appendThinking("先想想从哪查", now: 0)
@@ -44,12 +72,29 @@ final class ProcessInlineTests: XCTestCase {
         XCTAssertEqual(steps[2].text, "再想想下一步")
     }
 
-    func testLiveStepsDropBlankReasoning() {
+    func testActivityStepsDropBlankReasoning() {
         var timeline = OrderedTurnParts()
         timeline.appendThinking("   \n  ", now: 0)
         XCTAssertTrue(
-            ProcessInlineStep.liveSteps(from: timeline.parts).isEmpty
+            ProcessInlineStep.activitySteps(from: timeline.parts).isEmpty
         )
+    }
+
+    func testActivityStepsKeepCommentaryInOrderAndExcludeTheAnswer() {
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先核对要求", now: 0)
+        timeline.applyInterim("  正在查找附件。  ", now: 1)
+        timeline.appendTool(
+            card: ToolCard(id: "t1", toolName: "read_file", category: .file,
+                           title: "读取附件", summary: "", result: nil, resultFailed: false),
+            interactive: false, now: 2
+        )
+        timeline.appendTextDelta("最终答复", now: 3, phase: .final)
+        timeline.settle(now: 4)
+
+        let steps = ProcessInlineStep.activitySteps(from: timeline.parts)
+        XCTAssertEqual(steps.map(\.kind), [.thought, .narration, .progress])
+        XCTAssertEqual(steps.map(\.text), ["先核对要求", "正在查找附件。", "读取附件"])
     }
 
     @MainActor

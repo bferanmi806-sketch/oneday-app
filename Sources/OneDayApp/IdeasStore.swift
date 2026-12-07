@@ -288,71 +288,23 @@ final class IdeasStore: TenantResettable {
         await load(appState: appState, now: now)
     }
 
-    /// 下拉刷新专用（267，与动态同式）：静默请一
-    /// 轮手动点子生成再重拉；在跑（409）与触发失败
-    /// 都不挡列表刷新
     let refreshFeedback = ContentRefreshFeedback()
 
     func startPullRefresh(appState: AppState) {
         guard let token = refreshFeedback.begin() else { return }
-        Task { await generateAndReload(appState: appState, token: token) }
-    }
-
-    private func generateAndReload(appState: AppState, token: UUID) async {
-        guard let config = appState.config else {
-            refreshFeedback.update(.failed("尚未连接服务器"), token: token)
-            return
-        }
-        let initialIDs = Set(ideas.map(\.id))
-        let owner = appState.accountGeneration
-        // 与动态同口径：本轮之前账面上最近一轮生成的
-        // 时刻，收口时只认本轮新落账的那一轮状态
-        let previousRunAt = generationInfo?.history.map(\.at).max()
-        var issue: String?
-        do {
-            // 店侧 30 秒上限：超时不等服务端生成跑完，按失败收口；服务端任务
-            // 继续跑，文件落盘后下次下拉即读到新内容。文案复用 90 秒兜底同一
-            // 条，四语已在目录，不新增键。
-            let client = self.client
-            try await ContentRefreshFeedback.awaitGeneration {
-                try await client.generateIdeas(config: config)
+        Task {
+            let initialIDs = Set(ideas.map(\.id))
+            let owner = appState.accountGeneration
+            let readAt = Date()
+            refreshFeedback.update(.reading, token: token)
+            await load(appState: appState, now: readAt)
+            guard appState.accountGeneration == owner else { return }
+            if contentUpdatedAt == readAt {
+                refreshFeedback.update(.finished(Set(ideas.map(\.id)).subtracting(initialIDs).count), token: token)
+            } else {
+                refreshFeedback.update(.failed(L10n.string("刷新失败，请稍后重试。")), token: token)
             }
-        } catch is ContentRefreshFeedback.GenerationTimeoutError {
-            issue = L10n.string("更新等待时间较长，当前进度无法确认。可以重试。")
-        } catch let error as OneDayBridgeError {
-            issue = GoalsStore.message(for: error)
-        } catch {
-            issue = (error as? HermesError)?.userMessage ?? "更新请求未得到确认，请下拉重试。"
         }
-        guard appState.accountGeneration == owner, appState.config == config, refreshFeedback.token == token else { return }
-        refreshFeedback.update(.reading, token: token)
-        let readAt = Date()
-        await load(appState: appState, now: readAt)
-        guard appState.accountGeneration == owner, appState.config == config else { return }
-        if let issue {
-            refreshFeedback.update(.failed(issue), token: token)
-        } else if latestGenerationFailed(previousRunAt: previousRunAt) {
-            // 服务端本轮生成失败：如实报失败，不许拿
-            // 「新增 0 条」冒充「已检查，暂无新增内容」
-            refreshFeedback.update(.failed(L10n.string("生成失败，请稍后再试。")), token: token)
-        } else if contentUpdatedAt == readAt {
-            refreshFeedback.update(.finished(Set(ideas.map(\.id)).subtracting(initialIDs).count), token: token)
-        } else {
-            refreshFeedback.update(.failed("更新请求已结束，最新列表尚未确认，请刷新核对。"), token: token)
-        }
-    }
-
-    /// 本轮新落账的最近一轮生成是否失败（账面回读口径，
-    /// 与动态同式）：与刷新前记录的最近一轮时刻不同
-    /// （本轮新落账）且 status 为 failed/error 才算。
-    /// 账面 run 没有 error 明细字段，失败文案用通用
-    /// 人话，明细看通知中心。
-    private func latestGenerationFailed(previousRunAt: Double?) -> Bool {
-        guard let run = generationInfo?.history.max(by: { $0.at < $1.at })
-        else { return false }
-        guard run.at != previousRunAt else { return false }
-        let status = run.status.lowercased()
-        return status == "failed" || status == "error"
     }
 
     func load(appState: AppState, now: Date = Date()) async {
@@ -434,7 +386,9 @@ final class IdeasStore: TenantResettable {
     /// 静默回读（写动作确认专用）：失败不翻态、不动旧数
     private func refetch(appState: AppState) async {
         guard let config = appState.config else { return }
+        let generation = appState.accountGeneration
         if let fetched = try? await client.ideas(config: config) {
+            guard appState.accountGeneration == generation else { return }
             installLoadedIdeas(fetched)
             contentConfigKey = config.baseString
             contentUpdatedAt = Date()
@@ -447,13 +401,16 @@ final class IdeasStore: TenantResettable {
             reconcilePendingMarkers(appState: appState)
         }
         if let fetched = try? await client.goals(config: config) {
+            guard appState.accountGeneration == generation else { return }
             goals = fetched
         }
         if let fetched = try? await client.generationInfo(
             config: config
         ) {
+            guard appState.accountGeneration == generation else { return }
             generationInfo = fetched
         }
+        guard appState.accountGeneration == generation else { return }
         persistSnapshot()
     }
 
@@ -657,12 +614,17 @@ final class IdeasStore: TenantResettable {
             notes[idea.id] = L10n.string("尚未连接服务器。")
             return
         }
+        let generation = appState.accountGeneration
         actingIDs.insert(idea.id)
         notes.removeValue(forKey: idea.id)
-        defer { actingIDs.remove(idea.id) }
+        defer {
+            if appState.accountGeneration == generation { actingIDs.remove(idea.id) }
+        }
         do {
             try await client.deleteIdea(config: config, id: idea.id)
+            guard appState.accountGeneration == generation else { return }
             await refetch(appState: appState)
+            guard appState.accountGeneration == generation else { return }
             applyDeleteOutcome(
                 idea: idea,
                 stillPresent: ideas.contains(
@@ -670,8 +632,10 @@ final class IdeasStore: TenantResettable {
                 )
             )
         } catch let error as OneDayBridgeError {
+            guard appState.accountGeneration == generation else { return }
             if case .recordGone = error {
                 await refetch(appState: appState)
+                guard appState.accountGeneration == generation else { return }
                 if !ideas.contains(where: { $0.id == idea.id }) {
                     // 服务端已无此条＝删成（以回读为准）
                     applyDeleteOutcome(idea: idea, stillPresent: false)
@@ -680,6 +644,7 @@ final class IdeasStore: TenantResettable {
             }
             notes[idea.id] = GoalsStore.message(for: error)
         } catch {
+            guard appState.accountGeneration == generation else { return }
             notes[idea.id] = L10n.string("删除失败，请稍后再试。")
         }
     }

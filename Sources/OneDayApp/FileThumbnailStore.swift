@@ -527,7 +527,7 @@ struct FileThumbnailView: View {
             }
         }
         .clipped()
-        .task(id: entry.path) {
+        .task(id: shouldFetchThumbnail ? entry.path : nil) {
             image = nil
             guard shouldFetchThumbnail else { return }
             let loaded = await FileThumbnailStore.shared.thumbnail(

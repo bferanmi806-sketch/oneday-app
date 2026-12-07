@@ -99,31 +99,16 @@ final class ChatThread {
         updatedAt = Date()
     }
 
-    /// 排序的消息（视图层统一走它，不散落 sort）。
-    /// 0.51.2 修复（真机三报之三·消息乱序）：排序
-    /// 真源换服务端行号——双侧已钉桩（serverRow-
-    /// ID）按行号升序、同号再按 createdAt；任一侧
-    /// 未钉桩时按 createdAt 定序。落定/导入条目
-    /// 的 createdAt 已统一为行级服务端时刻（落定
-    /// 写口径见 applySettledTurn、导入见 Session-
-    /// HistoryInserter），时刻域同源可比；未钉桩
-    /// 的本地未落定条目（待发回显等）创建时刻恒
-    /// 最新、自然附在末尾，拿到回执钉桩后即按行
-    /// 号归位。旧口径只按本地 createdAt 排，而落
-    /// 定曾以本地轮次结束时刻重盖戳——双时钟混
-    /// 排、多段回复首段被盖晚戳沉底，正是乱序病灶
+    /// 未钉桩消息保留时间槽位，已钉桩消息在其余槽位按服务端行号排列。
     var sortedEntries: [ChatEntry] {
         // 每条记录只读一次排序字段；SwiftData 的属性访问不放进比较器。
-        let rows = entries.compactMap { entry -> (entry: ChatEntry, row: Int?, date: Date)? in
+        let rows = entries.compactMap { entry -> (entry: ChatEntry, id: UUID, row: Int?, date: Date)? in
             if entry.role == "user", SessionHistoryImport.isRecoveryEnvelope(role: "user", content: entry.content) {
                 return nil
             }
-            return (entry, entry.serverRowID, entry.createdAt)
+            return (entry, entry.id, entry.serverRowID, entry.createdAt)
         }
-        return rows.sorted { a, b in
-            if let x = a.row, let y = b.row, x != y { return x < y }
-            return a.date < b.date
-        }.map(\.entry)
+        return ChatTimelineOrder.ordered(rows)
     }
 
     /// 种子同步态（§331）：原文落盘、枚举呈现——
@@ -311,6 +296,18 @@ final class ChatEntry {
     /// 见回执只有密码卡自身的状态卡（可选＋默认
     /// nil、SwiftData 轻量迁移，同 clientMessageID 先例）
     var vaultReceiptService: String? = nil
+    var turnOwnerID: UUID? = nil
+    var turnPartRole: String? = nil
+    var steerTargetRunID: String? = nil
+
+    var startsChatTurn: Bool {
+        role == "user" && (steerTargetRunID == nil || turnPartRole == "requeuedSteer")
+            && (turnOwnerID == nil || turnOwnerID == id)
+    }
+    var answerRowKey: String? {
+        guard let turnOwnerID, turnPartRole == "answer" || turnPartRole == "partialAnswer" else { return nil }
+        return StreamingRowIdentity.streamRowKey(userEntryID: turnOwnerID.uuidString)
+    }
     /// 聊天可靠性包（2026-11-13）：发送投递状态——
     /// nil＝已投递/不适用；"pending"＝本条已在本地
     /// 落盘成形、但服务端尚未受理（发送准备阶段的

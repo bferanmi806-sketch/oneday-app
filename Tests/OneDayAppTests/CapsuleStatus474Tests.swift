@@ -72,8 +72,8 @@ final class CapsuleStatus474Tests: XCTestCase {
             "§474：胶囊状态词应为可选，无活动不呈现第二行"
         )
         XCTAssertTrue(
-            header.contains("liveActivityPhrase: appState.capsuleActivityPhrase,"),
-            "§474＋§498：共同簇胶囊小字应同传活动短语单源（原资源库锚点字面随 §498 收编迁入）"
+            header.contains("Text(title)") && header.contains("liveActivityPhrase: appState.capsuleActivityPhrase"),
+            "内容页头共享活动状态并在下方显示页面标题"
         )
         XCTAssertTrue(
             library.contains("ContentPageHeader("),

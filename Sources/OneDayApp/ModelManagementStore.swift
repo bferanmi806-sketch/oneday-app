@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import OneDayCore
 
@@ -11,12 +12,18 @@ import OneDayCore
 @MainActor
 @Observable
 final class ModelManagementStore {
+    private var endpoints: [CustomModelEndpoint] = []
     private(set) var rawConfig: [String: JSONValue] = [:]
     /// §390：辅助端点贵模型待确认三元组（槽位＋服务商＋
     /// 模型）——用户再存一次同值即带确认重发
     var pendingAuxConfirm: (key: String, provider: String, model: String)?
-    private(set) var isLoading = false
+    private var loadTask: Task<Void, Never>?
+    var isLoading: Bool { loadTask != nil }
     private(set) var errorMessage: String?
+    private(set) var accounts: [OAuthProviderItem]?
+    private(set) var accountError: String?
+    @ObservationIgnored private var accountsFreshness = FreshnessGate(ttl: FreshnessGate.standardListTTL)
+    @ObservationIgnored private var latestAccountRead: UUID?
     var notice: String?
 
     // 渠道只读面（初始 loading，load 时落定）
@@ -40,14 +47,13 @@ final class ModelManagementStore {
     private let frontClient = CompanionFrontClient()
     private let presetStore = PresetStore()
     private let legacyComboReader = LegacyComboReader()
-    private let probeClient = ProviderProbeClient()
 
     // MARK: - 派生
 
     var currentModel: String? { rawConfig["model"]?.stringValue }
 
     var providers: [ProviderRegistry.Entry] {
-        ProviderRegistry.entries(from: rawConfig["providers"])
+        ProviderRegistry.entries(from: rawConfig["providers"], endpoints: endpoints)
     }
 
     /// 注册表里的网关具名条目（§141 服务端前置）：它
@@ -87,17 +93,98 @@ final class ModelManagementStore {
 
     // MARK: - 加载
 
-/// §416 新鲜度普查豁免：config 编辑面——写回纪律要求读全量现值；模型目录已走 AppState §368 门口径（判定表见 DESIGN §416）
-    func load(appState: AppState, forceCatalog: Bool = false) async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
+    func loadAccounts(appState: AppState, force: Bool = false) async {
+        let key = appState.config?.baseString
+        guard force || !accountsFreshness.isFresh(configKey: key, now: .now) else { return }
+        let generation = appState.accountGeneration
+        let read = UUID()
+        latestAccountRead = read
+        func isCurrent() -> Bool {
+            !Task.isCancelled && latestAccountRead == read
+                && generation == appState.accountGeneration && key == appState.config?.baseString
+        }
         do {
-            rawConfig = try await appState.performAdmin { client, config in
+            let fetched: [OAuthProviderItem]
+            if appState.isDemo {
+                #if DEBUG
+                let fixture = ProcessInfo.processInfo.environment["OD_TEST_OAUTH_PROVIDERS"] ?? "[]"
+                fetched = try JSONDecoder().decode([OAuthProviderItem].self, from: Data(fixture.utf8))
+                #else
+                fetched = []
+                #endif
+            } else {
+                fetched = try await appState.performAdmin { client, config in
+                    try await client.oauthProviders(config: config)
+                }
+            }
+            guard isCurrent() else { return }
+            if accounts != fetched { accounts = fetched }
+            accountError = nil
+            accountsFreshness.stamp(configKey: key, now: .now)
+        } catch {
+            guard isCurrent() else { return }
+            accountsFreshness.invalidate()
+            accountError = error.localizedDescription
+        }
+    }
+
+    /// Finish a read even if the navigation destination disappears. A forced
+    /// refresh waits for the previous read, then fetches again after the write.
+    func load(appState: AppState, forceCatalog: Bool = false) async {
+        let config = appState.config
+        let generation = appState.accountGeneration
+        while let loadTask {
+            await loadTask.value
+            if !forceCatalog { return }
+        }
+        guard !Task.isCancelled, config == appState.config, generation == appState.accountGeneration else { return }
+        let task = Task {
+            defer { loadTask = nil }
+            await readSettings(appState: appState, forceCatalog: forceCatalog)
+        }
+        loadTask = task
+        await task.value
+    }
+
+    private func readSettings(appState: AppState, forceCatalog: Bool) async {
+        let config = appState.config
+        let generation = appState.accountGeneration
+        func isCurrent() -> Bool {
+            generation == appState.accountGeneration && config == appState.config
+        }
+
+        if appState.isDemo {
+            if forceCatalog {
+                await appState.refreshModelCatalogForced()
+            } else {
+                await appState.refreshModelCatalog()
+            }
+            guard isCurrent() else { return }
+            if let model = appState.defaultModel {
+                rawConfig["model"] = .string(model)
+                defaultAssignment = MainModelAssignment(owner: .gateway, model: model)
+            }
+            await loadPresets(config: config, isCurrent: isCurrent)
+            guard isCurrent() else { return }
+            recomputeAux()
+            return
+        }
+        do {
+            let fetched = try await appState.performAdmin { client, config in
                 try await client.rawConfig(config: config)
+            }
+            guard isCurrent() else { return }
+            rawConfig = fetched
+            let receipt = try? await appState.performAdmin { client, config in
+                try await client.customEndpoints(config: config)
+            }
+            guard isCurrent() else { return }
+            if let receipt {
+                endpoints = receipt.endpoints
             }
             errorMessage = nil
         } catch {
+            guard isCurrent(), !(error is CancellationError) else { return }
             errorMessage = (error as? HermesError)?.userMessage ?? L10n.string("配置没读出来，可能是网络或服务暂时没响应")
         }
         // §368：目录取数收口 AppState 新鲜度门——冷口
@@ -108,7 +195,8 @@ final class ModelManagementStore {
         } else {
             await appState.refreshModelCatalog()
         }
-        if appState.config != nil {
+        guard isCurrent() else { return }
+        if let config {
             let names = providers.map(\.name)
             let fetched = try? await appState.performAdmin {
                 client, config in
@@ -116,14 +204,16 @@ final class ModelManagementStore {
                     config: config, providerNames: names
                 )
             }
+            guard isCurrent() else { return }
             if let fetched {
                 defaultAssignment = fetched
             }
+            let face = await frontClient.gatewayChannels(config: config)
+            guard isCurrent() else { return }
+            channelsFace = face
         }
-        if let config = appState.config {
-            channelsFace = await frontClient.gatewayChannels(config: config)
-        }
-        await loadPresets(appState: appState)
+        await loadPresets(config: config, isCurrent: isCurrent)
+        guard isCurrent() else { return }
         recomputeAux()
     }
 
@@ -133,13 +223,13 @@ final class ModelManagementStore {
     /// 并置标记。旧档确认不存在（端点 404）按空文档
     /// 迁移；网络/鉴权类失败本轮不置标记、下次加载
     /// 再试，不拿空文档冒充迁完、丢了用户旧预设。
-    private func loadPresets(appState: AppState) async {
+    private func loadPresets(config: ServerConfig?, isCurrent: () -> Bool) async {
         if presetStore.migrated {
             comboDocument = presetStore.document
             return
         }
         var legacy: ModelComboDocument?
-        if let config = appState.config {
+        if let config {
             do {
                 legacy = try await legacyComboReader.loadDocument(
                     config: config
@@ -151,6 +241,7 @@ final class ModelManagementStore {
                 legacy = nil
             }
         }
+        guard isCurrent() else { return }
         guard let legacy else {
             comboDocument = presetStore.document
             return
@@ -193,6 +284,8 @@ final class ModelManagementStore {
                     case .gateway, .unknown, nil:
                         await setDefaultModel(model, appState: appState)
                     }
+                case .builtin(let slug, let model):
+                    await assignDefault(provider: slug, model: model, appState: appState)
                 case .provider(let entry, let model):
                     await setDefaultModel(provider: entry, model: model, appState: appState)
                 }
@@ -216,102 +309,29 @@ final class ModelManagementStore {
         }
     }
 
-    /// 具名服务商设为全局默认（多级兼容 Hermes v0.23.0 官方协议，彻底脱离 auto 默认模型）：
-    /// 1) 优先用 `custom:<slug>` + base_url/api_key 走 `/api/model/set`；
-    /// 2) 若服务端不认具名 slug，自动回退 `provider: "custom"` + base_url/api_key；
-    /// 3) 再回退 `/api/providers/custom-endpoints`（make_default=true）与原始名；
-    /// 成功后同步更新 appState.defaultModel 并强制刷新目录回读。
-    func setDefaultModel(
-        provider entry: ProviderRegistry.Entry, model: String,
-        appState: AppState
-    ) async {
-        let slug = MainModelAssignment.slug(forProviderName: entry.name)
-        let customSlugProvider = "custom:\(slug)"
-        let revealedKey: String?
-        if let keyEnv = entry.keyEnv, !keyEnv.isEmpty {
-            revealedKey = try? await appState.performAdmin { client, config in
-                try await client.revealEnvVar(config: config, key: keyEnv)
+    func setDefaultModel(provider entry: ProviderRegistry.Entry, model: String, appState: AppState) async {
+        guard let url = entry.baseURL else { return }
+        do {
+            let saved = try await appState.performAdmin { client, config in
+                try await client.upsertCustomEndpoint(config: config, id: entry.id, name: entry.displayName,
+                    baseURL: url, apiKey: nil, model: model, models: entry.models, discoverModels: entry.discoverModels, makeDefault: true)
             }
-        } else {
-            revealedKey = nil
-        }
-
-        var lastError: Error?
-        let attempts: [() async throws -> Void] = [
-            {
-                try await appState.performAdmin { client, config in
-                    try await client.setMainModel(
-                        config: config,
-                        provider: customSlugProvider,
-                        model: model,
-                        baseURL: entry.baseURL,
-                        apiKey: revealedKey
-                    )
-                }
-            },
-            {
-                try await appState.performAdmin { client, config in
-                    try await client.setMainModel(
-                        config: config,
-                        provider: "custom",
-                        model: model,
-                        baseURL: entry.baseURL,
-                        apiKey: revealedKey
-                    )
-                }
-            },
-            {
-                guard let baseURL = entry.baseURL, !baseURL.isEmpty else {
-                    throw HermesError.unexpectedStatus(endpoint: L10n.string("默认模型切换"), status: 400)
-                }
-                try await appState.performAdmin { client, config in
-                    try await client.upsertCustomEndpoint(
-                        config: config,
-                        id: nil,
-                        name: entry.name,
-                        baseURL: baseURL,
-                        apiKey: revealedKey,
-                        model: model,
-                        makeDefault: true
-                    )
-                }
-            },
-            {
-                try await appState.performAdmin { client, config in
-                    try await client.setMainModel(
-                        config: config,
-                        provider: entry.name,
-                        model: model,
-                        baseURL: entry.baseURL,
-                        apiKey: revealedKey
-                    )
-                }
-            },
-        ]
-
-        var succeeded = false
-        for attempt in attempts {
-            do {
-                try await attempt()
-                succeeded = true
-                break
-            } catch {
-                lastError = error
+            guard saved.endpoints.contains(where: { $0.id == entry.id && $0.isCurrent }) else {
+                throw HermesError.decodingFailed(endpoint: L10n.string("默认模型切换"))
             }
-        }
+            appState.noteDefaultModel(model)
+            await load(appState: appState, forceCatalog: true)
+        } catch { notice = (error as? HermesError)?.userMessage ?? error.localizedDescription }
+    }
 
-        guard succeeded else {
-            notice = (lastError as? HermesError)?.userMessage
-                ?? L10n.string("切换失败，请稍后再试。")
-            return
-        }
-        defaultAssignment = MainModelAssignment(
-            owner: MainModelAssignment.isGatewayIdentity(entry.name) ? .gateway : .named(entry.name),
-            model: model
-        )
-        appState.noteDefaultModel(model)
-        appState.invalidateModelCatalog()
-        await load(appState: appState, forceCatalog: true)
+    private func assignDefault(provider: String, model: String, appState: AppState) async {
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.setMainModel(config: config, provider: provider, model: model)
+            }
+            appState.noteDefaultModel(model)
+            await load(appState: appState, forceCatalog: true)
+        } catch { notice = (error as? HermesError)?.userMessage ?? error.localizedDescription }
     }
 
     /// 默认在具名服务商时，从主卡把默认切回网关：
@@ -333,61 +353,67 @@ final class ModelManagementStore {
 
     /// 探针：拉对方模型列表（添加表单的连通性检查，
     /// 密钥只过手不留存）
-    func probeProviderModels(
-        baseURL: String, apiKey: String
-    ) async throws -> [String] {
-        try await probeClient.fetchModels(baseURL: baseURL, apiKey: apiKey)
+    func probeProviderModels(baseURL: String, apiKey: String, appState: AppState) async throws -> [String] {
+        let result = try await appState.performAdmin { client, config in
+            try await client.validateCustomEndpoint(config: config, baseURL: baseURL, apiKey: apiKey, model: nil)
+        }
+        guard result.ok else { throw HermesError.unreachable(result.message) }
+        return result.models
     }
 
-    /// 添加提供商：先落密钥（/api/env）→ 再写条目
-    /// （config providers，只存引用）。条目写失败时钥
-    /// 已在服务端 env 里——同名重试保存会覆盖同名钥，
-    /// 不扩散；notice 如实说明停在哪一步。
-    func addProvider(
-        name: String, baseURL: String, apiKey: String,
-        models: [String], appState: AppState
-    ) async -> Bool {
-        let entry = ProviderRegistry.Entry(
-            name: name,
-            baseURL: baseURL,
-            keyEnv: ProviderRegistry.envKey(forProviderName: name),
-            models: models
-        )
-        do {
-            try await appState.performAdmin { client, config in
-                try await client.setEnvVar(
-                    config: config, key: entry.keyEnv ?? "", value: apiKey
-                )
-            }
-        } catch {
-            notice = L10n.string("密钥没能保存到服务端，这家服务商还没加上。")
+    /// Hermes normalizes new non-ASCII IDs to "custom". Keep the display name
+    /// and use a deterministic ASCII ID so retries target the same connection.
+    static func newEndpointID(_ name: String) -> String {
+        let slug = MainModelAssignment.slug(forProviderName: name)
+        if !slug.isEmpty && slug.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") })
+            && slug.first != "-" && slug.last != "-" { return slug }
+        return "oneday-" + SHA256.hash(data: Data(name.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func addProvider(name: String, baseURL: String, apiKey: String, models: [String], makeDefault: Bool = false, appState: AppState) async -> Bool {
+        let id = Self.newEndpointID(name)
+        guard !providers.contains(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) else {
+            notice = L10n.string("已经有一家同名的服务商了，换个名字。")
+            return false
+        }
+        return await saveConnection(id: id, name: name, baseURL: baseURL, key: apiKey,
+                                    previous: [], models: models, makeDefault: makeDefault, appState: appState)
+    }
+
+    private func saveConnection(id: String, name: String, baseURL: String, key: String?,
+                                previous: [String], models: [String], discoverModels: Bool = true,
+                                makeDefault: Bool = false, appState: AppState) async -> Bool {
+        guard let primary = models.first else {
+            notice = ProviderRegistry.DraftProblem.noModels.message
             return false
         }
         do {
-            try await writeBack(appState: appState) { config in
-                var providers: [String: JSONValue] = [:]
-                if case .object(let existing) = config["providers"] ?? .null {
-                    providers = existing
+            let result = try await appState.performAdmin { client, config in
+                try await client.upsertCustomEndpoint(config: config, id: id, name: name, baseURL: baseURL,
+                    apiKey: key, model: primary, models: models, discoverModels: discoverModels, makeDefault: makeDefault)
+            }
+            guard let saved = result.endpoints.first(where: { $0.id == id }) else {
+                throw HermesError.decodingFailed(endpoint: L10n.string("保存自定义地址"))
+            }
+            // Hermes 0.23 merges model metadata. Prune only explicitly removed IDs.
+            let removed = Set(previous).subtracting(models).intersection(saved.models)
+            if !removed.isEmpty {
+                try await writeBack(appState: appState) { config in
+                    guard case .object(var providers) = config["providers"],
+                          case .object(var entry) = providers[id] else { return }
+                    switch entry["models"] {
+                    case .object(let rows): entry["models"] = .object(rows.filter { !removed.contains($0.key) })
+                    case .array(let rows): entry["models"] = .array(rows.filter { !removed.contains($0.stringValue ?? "") })
+                    default: return
+                    }
+                    providers[id] = .object(entry)
+                    config["providers"] = .object(providers)
                 }
-                providers[name] = ProviderRegistry.configValue(for: entry)
-                config["providers"] = .object(providers)
             }
-            // 顺带同步登记到 Hermes v0.23.0 官方 custom-endpoints（失败不影响主流程）
-            try? await appState.performAdmin { client, config in
-                try await client.upsertCustomEndpoint(
-                    config: config,
-                    id: nil,
-                    name: name,
-                    baseURL: baseURL,
-                    apiKey: apiKey,
-                    model: models.first,
-                    makeDefault: false
-                )
-            }
-            notice = L10n.format("服务商 %@ 已添加。", name)
+            await load(appState: appState, forceCatalog: true)
             return true
         } catch {
-            notice = L10n.string("密钥已保存到服务端，但服务商条目没写成；再保存一次即可（同名密钥会被覆盖）。")
+            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
             return false
         }
     }
@@ -407,27 +433,12 @@ final class ModelManagementStore {
             return
         }
         do {
-            try await writeBack(appState: appState) { config in
-                if case .object(var providers) = config["providers"] ?? .null {
-                    providers[entry.name] = nil
-                    config["providers"] = .object(providers)
-                }
+            try await appState.performAdmin { client, config in
+                try await client.deleteCustomEndpoint(config: config, endpointID: entry.id)
             }
-        } catch {
-            notice = (error as? HermesError)?.userMessage ?? L10n.string("删除失败，请稍后再试。")
-            return
-        }
-        var envNote = ""
-        if let keyEnv = entry.keyEnv, !keyEnv.isEmpty {
-            do {
-                try await appState.performAdmin { client, config in
-                    try await client.deleteEnvVar(config: config, key: keyEnv)
-                }
-            } catch {
-                envNote = L10n.string("（它的密钥还留在服务端，稍后可在「密钥」页删掉）")
-            }
-        }
-        notice = L10n.format("服务商 %@ 已删除。%@", entry.name, envNote)
+            await load(appState: appState, forceCatalog: true)
+            notice = L10n.format("服务商 %@ 已删除。", entry.displayName)
+        } catch { notice = (error as? HermesError)?.userMessage ?? error.localizedDescription }
     }
 
     // MARK: - 组合（分配层）
@@ -650,29 +661,7 @@ extension ModelManagementStore {
     func testConnection(
         entry: ProviderRegistry.Entry, appState: AppState
     ) async -> ProviderConnectionOutcome {
-        guard let baseURL = entry.baseURL, !baseURL.isEmpty else {
-            return .failed(message: L10n.string("这家服务商还没填接口地址。"))
-        }
-        guard let keyEnv = entry.keyEnv, !keyEnv.isEmpty else {
-            return .failed(message: L10n.string("这家服务商还没保存密钥。"))
-        }
-        do {
-            let key = try await appState.performAdmin { client, config in
-                try await client.revealEnvVar(config: config, key: keyEnv)
-            }
-            let models = try await probeClient.fetchModels(
-                baseURL: baseURL, apiKey: key
-            )
-            return .connected(modelCount: models.count)
-        } catch let error as ProviderProbeClient.ProbeFailure {
-            return error.connectionOutcome
-        } catch HermesError.demoLimitReached {
-            // 演示空态（第 4 项）：取钥面在演示里不存在，
-            // 统一文案一条
-            return .failed(message: HermesError.demoLimitReached.userMessage)
-        } catch {
-            return .failed(message: L10n.string("测试没能完成，请稍后再试。"))
-        }
+        await fetchRefreshedModels(entry: entry, appState: appState).outcome
     }
 
     /// 默认服务商（主通道）测连接：以目录刷新结果
@@ -694,18 +683,17 @@ extension ModelManagementStore {
     func fetchRefreshedModels(
         entry: ProviderRegistry.Entry, appState: AppState
     ) async -> (outcome: ProviderConnectionOutcome, models: [String]?) {
-        guard let baseURL = entry.baseURL, !baseURL.isEmpty,
-              let keyEnv = entry.keyEnv, !keyEnv.isEmpty
-        else {
+        guard let baseURL = entry.baseURL, !baseURL.isEmpty else {
             return (.failed(message: L10n.string("这家服务商还没填接口地址。")), nil)
         }
         do {
-            let key = try await appState.performAdmin { client, config in
-                try await client.revealEnvVar(config: config, key: keyEnv)
+            var key = ""
+            if let keyEnv = entry.keyEnv, !keyEnv.isEmpty {
+                key = try await appState.performAdmin { client, config in
+                    try await client.revealEnvVar(config: config, key: keyEnv)
+                }
             }
-            let models = try await probeClient.fetchModels(
-                baseURL: baseURL, apiKey: key
-            )
+            let models = try await probeProviderModels(baseURL: baseURL, apiKey: key, appState: appState)
             return (.connected(modelCount: models.count), models)
         } catch let error as ProviderProbeClient.ProbeFailure {
             let outcome = error.connectionOutcome
@@ -777,55 +765,18 @@ extension ModelManagementStore {
 
     // MARK: 编辑服务商
 
-    /// 编辑：改地址/清单；新密钥非空才经 /api/env 覆
-    /// 盖（留空＝保留已存），条目只存 key_env 引用
-    func updateProvider(
-        entry: ProviderRegistry.Entry, baseURL: String,
-        newKey: String, models: [String], appState: AppState
-    ) async -> Bool {
-        var updated = entry
-        updated.baseURL = baseURL
-        updated.models = models
-        if updated.keyEnv == nil {
-            updated.keyEnv = ProviderRegistry.envKey(
-                forProviderName: entry.name
-            )
-        }
-        if !newKey.isEmpty {
-            do {
-                try await appState.performAdmin { client, config in
-                    try await client.setEnvVar(
-                        config: config,
-                        key: updated.keyEnv ?? "", value: newKey
-                    )
-                }
-            } catch {
-                notice = L10n.string("新密钥没能保存到服务端，这次修改还没生效。")
-                return false
-            }
-        }
-        do {
-            try await writeProviderEntry(updated, appState: appState)
-            notice = L10n.format("服务商 %@ 已更新。", entry.name)
-            return true
-        } catch {
-            notice = (error as? HermesError)?.userMessage
-                ?? L10n.string("修改没能保存，请稍后再试。")
-            return false
-        }
+    func updateProvider(entry: ProviderRegistry.Entry, baseURL: String, newKey: String,
+                        models: [String], appState: AppState) async -> Bool {
+        await saveConnection(id: entry.id, name: entry.displayName, baseURL: baseURL,
+                             key: newKey.isEmpty ? nil : newKey, previous: entry.models,
+                             models: models, discoverModels: entry.discoverModels, appState: appState)
     }
 
-    /// 条目写回底座（providers 字典只动点名条目）
-    private func writeProviderEntry(
-        _ entry: ProviderRegistry.Entry, appState: AppState
-    ) async throws {
-        try await writeBack(appState: appState) { config in
-            var providers: [String: JSONValue] = [:]
-            if case .object(let existing) = config["providers"] ?? .null {
-                providers = existing
-            }
-            providers[entry.name] = ProviderRegistry.configValue(for: entry)
-            config["providers"] = .object(providers)
+    private func writeProviderEntry(_ entry: ProviderRegistry.Entry, appState: AppState) async throws {
+        guard let old = providers.first(where: { $0.id == entry.id }), let url = entry.baseURL else {
+            throw HermesError.modelNotUpstream(entry.name)
         }
+        let saved = await updateProvider(entry: old, baseURL: url, newKey: "", models: entry.models, appState: appState)
+        if !saved { throw HermesError.unreachable(notice ?? L10n.string("清单没能保存，请稍后再试。")) }
     }
 }

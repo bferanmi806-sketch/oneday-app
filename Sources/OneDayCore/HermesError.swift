@@ -294,6 +294,9 @@ public enum HermesError: Error, Sendable {
     /// 与鉴权类不在此列——那是服务端明确拒绝
     public var isSubmitReceiptUnclear: Bool {
         switch self {
+        case .serverError(_, 503, "gateway_draining"):
+            // The gateway rejects this request before looking up its idempotency key.
+            return false
         case .decodingFailed:
             return true
         case .serverError(_, let status, _),

@@ -50,6 +50,7 @@ public enum ServerLabels {
         locale: Locale = AppLocale.uiLocale
     ) -> String {
         switch state?.lowercased() {
+        case "draining": return L10n.string("暂停接收中", locale: locale)
         case "running": return L10n.string("运行中", locale: locale)
         case "stopped": return L10n.string("已停止", locale: locale)
         case "error", "failed": return L10n.string("异常", locale: locale)
@@ -73,6 +74,7 @@ public enum ServerLabels {
     ) -> String {
         guard let status else { return "—" }
         switch status.gatewayState?.lowercased() {
+        case "draining": return L10n.string("暂停接收中", locale: locale)
         case "running": return L10n.string("运行中", locale: locale)
         case "stopped": return L10n.string("已停止", locale: locale)
         case "error", "failed": return L10n.string("异常", locale: locale)

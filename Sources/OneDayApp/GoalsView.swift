@@ -41,7 +41,7 @@ private enum GoalCreateSheet: Identifiable {
 struct GoalsPageTitle: View {
     var body: some View {
         Text("目标")
-            .font(.largeTitle.weight(.bold))
+            .font(.pageTitle)
             .foregroundStyle(DesignTokens.primaryText)
     }
 }
@@ -85,13 +85,6 @@ struct GoalsView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                if store.loadState != .ready {
-                    Text("目标")
-                        .font(.pageTitle)
-                        .foregroundStyle(DesignTokens.primaryText)
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
-                        .padding(.vertical, OneDayMetrics.spacingS)
-                }
                 switch store.loadState {
                 case .loading:
                     ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
@@ -152,7 +145,6 @@ struct GoalsView: View {
             .background {
                 ThemedPageBackground()
             }
-            .themeRefresh()
             // §485：自带导航栏隐藏（页头簇自理，资源
             // 库同例）；详情页 push 后目的地各自的栏
             // 由目的地自理（GoalDetailView/Ungrou-
@@ -273,7 +265,7 @@ struct GoalsView: View {
     /// 钮（···）功能单帧未验证（审计 §六），造空菜
     /// 单违僵尸禁令——§498 右位登记为空
     private var identityHeader: some View {
-        ContentPageHeader(showHub: $showHub) {
+        ContentPageHeader(title: "目标", showHub: $showHub) {
             if store.isKanbanBacked && store.availableBoards.count > 1 {
                 Menu {
                     ForEach(store.availableBoards, id: \.self) { board in
@@ -291,42 +283,21 @@ struct GoalsView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "rectangle.3.group")
-                            .font(DesignTokens.meta)
-                        Text(store.activeBoardSlug)
-                            .font(.footnote.weight(.medium))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(DesignTokens.captionSmall.weight(.medium))
-                    }
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 34)
-                    .background(DesignTokens.pageBackground, in: Capsule())
-                    .overlay {
-                        Capsule().strokeBorder(DesignTokens.separator, lineWidth: 0.5)
-                    }
-                    .frame(minHeight: OneDayMetrics.minTapTarget)
-                    .contentShape(Rectangle())
+                    PageHeaderCircleGlyph(symbol: "rectangle.3.group")
                 }
                 .accessibilityLabel(L10n.string("切换看板"))
-            } else {
-                EmptyView()
+                .accessibilityValue(store.activeBoardSlug)
+            }
+            if !store.goals.isEmpty {
+                Menu {
+                    Button("添加待办", systemImage: "checklist") { createSheet = .quickAdd }
+                    Button("和 AI 设定目标", systemImage: "bubble.left.and.bubble.right") { createSheet = .categories }
+                } label: {
+                    PageHeaderCircleGlyph(symbol: "plus")
+                }
+                .accessibilityLabel("创建目标")
             }
         }
-    }
-
-    /// 页题行（§485）：「目标」≈24pt 粗体档（照
-    /// Muse 量测、非系统 largeTitle 34，审计
-    /// D2/R3），置页头簇下、间距 spacingSM（簇底
-    /// 垫 spacingXS 4＋本行上垫 12＋字墨迹内偏
-    /// ≈2＝簇底→题墨迹 ≈18pt，审计 R2）
-    private var pageTitleRow: some View {
-        GoalsPageTitle()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingSM)
     }
 
     @ViewBuilder
@@ -360,21 +331,8 @@ struct GoalsView: View {
                 LazyVStack(
                     alignment: .leading, spacing: OneDayMetrics.spacingL
                 ) {
-                    HStack {
-                        GoalsPageTitle()
-                        Spacer()
-                        Menu {
-                            Button("添加待办", systemImage: "checklist") { createSheet = .quickAdd }
-                            Button("和 AI 设定目标", systemImage: "bubble.left.and.bubble.right") { createSheet = .categories }
-                        } label: {
-                            Image(systemName: "plus").frame(width: 44, height: 44)
-                        }
-                        .foregroundStyle(DesignTokens.primaryText)
-                        .accessibilityLabel("创建目标")
-
-                    }
-                    .id("goals-top")
                     organizerLink
+                        .id("goals-top")
                     categoryFilters
                     if !groups.active.isEmpty {
                         goalGroup(
@@ -465,8 +423,6 @@ struct GoalsView: View {
             VStack(
                 alignment: .leading, spacing: OneDayMetrics.spacingL
             ) {
-                GoalsPageTitle()
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(
                     alignment: .leading, spacing: OneDayMetrics.spacingS
                 ) {

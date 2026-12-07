@@ -41,43 +41,6 @@ struct SecurityGuardrailsView: View {
                 statusTone: approvalMode == "off" ? .warning : .healthy
             )
 
-            // 应用锁（设置 → 服务与安全 → 应用锁）：开关开/关都要先过一次
-            // 面容，防止别人顺手关掉；生物识别不可用时开关置灰并明示原因。
-            Section {
-                Toggle("应用锁", isOn: Binding(
-                    get: { AppLockStore.shared.isEnabled },
-                    set: { newValue in
-                        Task {
-                            if newValue {
-                                await AppLockStore.shared.requestEnable()
-                            } else {
-                                await AppLockStore.shared.requestDisable()
-                            }
-                        }
-                    }
-                ))
-                .disabled(!AppLockStore.shared.biometryAvailable)
-
-                Text(AppLockStore.shared.biometryStatusText)
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-
-                if let failure = AppLockStore.shared.lastFailureText,
-                   !AppLockStore.shared.isEnabled {
-                    Text(failure)
-                        .font(.footnote)
-                        .foregroundStyle(DesignTokens.danger)
-                }
-
-                Text("启动或回到 App 时，先用面容验证，确认是你本人才能进入。")
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-            } header: {
-                SettingsSectionHeader("应用锁")
-            }
-            .listRowBackground(DesignTokens.rowBackground)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
             Section {
                 Picker("审批模式", selection: $approvalMode) {
                     Text("严格手动").tag("manual")
@@ -337,6 +300,61 @@ struct SecurityGuardrailsView: View {
             statusMessage = (error as? HermesError)?.userMessage ?? "保存失败：\(error.localizedDescription)"
             isError = true
             Haptics.error()
+        }
+    }
+}
+
+struct AppLockSettingsView: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isAuthenticating = false
+
+    private var store: AppLockStore { .shared }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: Binding(get: { store.isEnabled }, set: setEnabled)) {
+                    Label("应用锁", systemImage: "lock.shield")
+                        .foregroundStyle(DesignTokens.primaryText)
+                }
+                .tint(DesignTokens.accent)
+                .disabled(!store.biometryAvailable || isAuthenticating)
+            } footer: {
+                Text("打开有天或回到前台时，使用设备已设置的验证方式解锁。")
+                    .foregroundStyle(DesignTokens.secondaryText)
+            }
+            .listRowBackground(settingsRowSurface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            if let failure = store.lastFailureText {
+                InlineError(failure)
+                    .listRowBackground(settingsRowSurface)
+            } else if !store.biometryAvailable {
+                Text(store.biometryStatusText)
+                    .foregroundStyle(DesignTokens.secondaryText)
+                    .listRowBackground(settingsRowSurface)
+            }
+        }
+        .settingsListLayout()
+        .navigationTitle("应用锁")
+        .modifier(SettingsDetailTitle())
+        .onAppear { store.refreshBiometry() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.refreshBiometry() }
+        }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        guard !isAuthenticating else { return }
+        isAuthenticating = true
+        Task {
+            defer { isAuthenticating = false }
+            if enabled {
+                _ = await store.requestEnable()
+            } else {
+                _ = await store.requestDisable()
+            }
         }
     }
 }

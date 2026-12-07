@@ -85,7 +85,7 @@ struct FilePartCardView: View {
 
     var body: some View {
         Group {
-            if degraded || !resolvedPart.isFirstPartyTicketURL {
+            if !part.isCatalogFile && (degraded || !resolvedPart.isFirstPartyTicketURL) {
                 linkCard
             } else {
                 downloadCard
@@ -110,7 +110,7 @@ struct FilePartCardView: View {
         Button(action: tap) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    FileTypeIconView(fileName: part.fileName, height: 40)
+                    FileTypeIconView(fileName: part.fileName, height: 40, usesGenericDocumentSymbol: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(part.fileName)
                             .font(.subheadline.weight(.semibold))
@@ -136,10 +136,7 @@ struct FilePartCardView: View {
                     .padding(.bottom, OneDayMetrics.spacingXS)
                 }
             }
-            .background(
-                DesignTokens.cardSurface,
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
-            )
+            .chatFileCardSurface()
         }
         .buttonStyle(.odPressable)
         .accessibilityElement(children: .ignore)
@@ -153,7 +150,7 @@ struct FilePartCardView: View {
             }
             if case .failed = phase {
                 Button(L10n.string("重试")) {
-                    store.start(resolvedPart)
+                    store.start(part, appState: appState)
                 }
             }
         }
@@ -180,9 +177,9 @@ struct FilePartCardView: View {
                 .font(DesignTokens.sectionTitle)
                 .foregroundStyle(DesignTokens.accent)
         case .downloaded:
-            Image(systemName: "checkmark.circle.fill")
-                .font(DesignTokens.sectionTitle)
-                .foregroundStyle(DesignTokens.accent)
+            Image(systemName: "chevron.forward")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(DesignTokens.secondaryText)
         case .failed:
             Image(systemName: "arrow.clockwise")
                 .font(DesignTokens.sectionTitle)
@@ -193,7 +190,7 @@ struct FilePartCardView: View {
     private func tap() {
         switch phase {
         case .idle, .failed:
-            store.start(resolvedPart)
+            store.start(part, appState: appState)
         case .downloading:
             // 点按暂停（续传数据落盘，下次点按续传）
             store.pause(part.fileID)
@@ -241,7 +238,7 @@ struct FilePartCardView: View {
 
     private var linkBody: some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            FileTypeIconView(fileName: part.fileName, height: 40)
+            FileTypeIconView(fileName: part.fileName, height: 40, usesGenericDocumentSymbol: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(part.fileName)
                     .font(.subheadline.weight(.semibold))
@@ -262,9 +259,18 @@ struct FilePartCardView: View {
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .frame(maxWidth: 280, minHeight: 64, alignment: .leading)
-        .background(
-            DesignTokens.cardSurface,
-            in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
-        )
+        .chatFileCardSurface()
+    }
+}
+
+extension View {
+    func chatFileCardSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
+        return background(DesignTokens.attachmentSurface, in: shape)
+            .overlay {
+                shape.strokeBorder(DesignTokens.separator, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(shape)
     }
 }

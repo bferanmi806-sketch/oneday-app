@@ -1541,7 +1541,7 @@ struct QuickDeployView: View {
         // 待确认项：先走系统 .alert 一次问完（全换/全留/逐项决定）；
         // 逐项决定才进 sheet——逐项开关＋新旧差异是长内容，系统 alert 装不下，
         // 按 ConfirmAction 定版的长内容同意例外保留 sheet，并在此注明理由。
-        .alert("有 \(store.pendingChanges.count) 项你改过的内容", isPresented: $showingPendingAlert) {
+        .blurScaleAlert(Text("有 \(store.pendingChanges.count) 项你改过的内容"), isPresented: $showingPendingAlert) {
             Button("全部换成新版") {
                 let all = Dictionary(
                     uniqueKeysWithValues: store.pendingChanges.map { ($0.id, true) }

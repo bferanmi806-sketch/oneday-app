@@ -51,6 +51,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     case modelRejected
     /// 服务端 5xx 明确拒绝
     case serverRejected
+    case gatewayDraining
     /// 其余 4xx 业务明确拒绝（含 session_busy）
     case businessRejected
     /// 准备段失败（上传/链接，离线停泊不走此路）
@@ -78,7 +79,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
             return true
         case .rateLimited, .queueFull, .sendConflict, .authRejected,
              .billingRejected, .modelRejected,
-             .serverRejected, .businessRejected,
+             .serverRejected, .gatewayDraining, .businessRejected,
              .prepareFailed,
              .runBilling, .runTimeout, .runNetwork,
              .runService, .runInterrupted, .runGeneric,
@@ -95,7 +96,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     /// 失效与服务不可用（5xx）影响整面发送
     public var presentsGlobally: Bool {
         switch self {
-        case .authRejected, .serverRejected:
+        case .authRejected, .serverRejected, .gatewayDraining:
             return true
         default:
             return false
@@ -174,6 +175,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     private static func classify(
         status: Int, code: String?
     ) -> SendFailureKind {
+        if status == 503, code == "gateway_draining" { return .gatewayDraining }
         if code == "queue_full" { return .queueFull }
         switch status {
         case 401, 403:
@@ -289,6 +291,8 @@ public enum SendFailureCopy {
                 "这个模型被服务端拒绝了，这条没发出去。换个模型再试。",
                 locale: locale
             )
+        case .gatewayDraining:
+            return L10n.string("网关已暂停接收新消息。恢复接收后，可点「重新发送」。", locale: locale)
         case .serverRejected:
             return L10n.string(
                 "服务器内部错误，这条没发出去，请稍后再试。",

@@ -6,6 +6,7 @@ import SwiftUI
 /// 设置 sheet 使用原生导航栈和分组列表。首页按智能体、应用偏好、连接与扩展、
 /// 服务与安全、支持划分；搜索与深链共享 SettingsRoute。
 struct SettingsView: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     /// 0.20.0：呈现形态改根级 sheet（ContentView 呈现）
     /// ——关闭走本回调（页内大标题＋右上圆 X 头照 Muse
     /// 设置页图：navigationTitle 大标题＋toolbar 圆形
@@ -84,16 +85,10 @@ struct SettingsView: View {
                 if isSearching {
                     searchSection
                 } else {
-                    // 首屏（2026-12-04 重排）：用量 → 智能体
-                    // → 应用偏好 → 连接与扩展 → 服务与安全
-                    // → 支持。高频入口（记忆/档案/模型）提到
-                    // 首屏，低频的连接器/凭证库下沉；顶部不
-                    // 再挂服务器/账号状态卡（2026-12-05 用户
-                    // 裁定撤除）
                     overviewSection
+                    connectionsSection
                     agentCapabilitiesSection
                     preferencesSection
-                    serverAndSecuritySection
                     advancedAndSupportSection
                     versionFooter
                 }
@@ -110,10 +105,9 @@ struct SettingsView: View {
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
-            .environment(\.defaultMinListRowHeight, 56)
+            .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsNavigationRowHeight)
             .scrollContentBackground(.hidden)
             .background { ThemedPageBackground() }
-            .themeRefresh()
             // 0.24.0（用户真机图：身份卡上沿被导航栏区
             // 横切成半截）：顶边改系统 soft 滚动边效——
             // 内容滑入栏下时渐隐而非被硬边切断（iOS 26
@@ -260,6 +254,8 @@ struct SettingsView: View {
             advancedDiagnosticsView
         case .aiSettingsAudit:
             AISettingsAuditView()
+        case .appLock:
+            AppLockSettingsView()
         case .securityGuardrails:
             SecurityGuardrailsView()
         case .acpEditorBridge:
@@ -295,8 +291,6 @@ struct SettingsView: View {
             developerGroupPage(group)
         case .agentWorkspace:
             agentWorkspaceView
-        case .proactiveAutomation:
-            ProactiveSettingsView()
         case .messagingChannels:
             MessagingChannelsSettingsView()
         case .quickDeploy:
@@ -332,7 +326,7 @@ struct SettingsView: View {
         case .hostPTY:
             HostPTYTerminalView()
         case .customEndpoints:
-            CustomEndpointsAndPoolView()
+            ModelSettingsView()
         case .botMode:
             BotModeCollaborationView()
         case .gitWorkbench:
@@ -342,7 +336,7 @@ struct SettingsView: View {
         case .botRoster:
             BotRosterView()
         case .providerOAuthPortal:
-            ProviderOAuthPortalView()
+            ModelSettingsView()
         case .messagingOnboardingRelay:
             MessagingOnboardingRelayView()
         case .workspaceFiles:
@@ -390,18 +384,17 @@ struct SettingsView: View {
         Section {
             navRow(icon: "brain.head.profile", title: L10n.string("记忆"), route: .agent(.memory))
             navRow(icon: "person.crop.circle", title: L10n.string("档案"), route: .profiles)
-            navRow(icon: "sparkles", title: L10n.string("主动提醒"), route: .proactiveAutomation)
-            valueNavRow(icon: "cpu", title: L10n.string("模型"), value: identityStyleLabel, route: .models)
+            valueNavRow(icon: "cpu", title: L10n.string("模型与服务商"), value: identityStyleLabel, route: .models)
+                .accessibilityIdentifier("settings.models")
         } header: {
             sectionHeader(L10n.string("智能体"))
         }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .settingsSectionRows(settingsRowSurface)
     }
 
     // MARK: - 连接与扩展
 
-    private var serverAndSecuritySection: some View {
+    private var connectionsSection: some View {
         Section {
             navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
             navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
@@ -410,8 +403,10 @@ struct SettingsView: View {
             navRow(icon: "bubble.left.and.bubble.right", title: L10n.string("消息渠道"), route: .messagingChannels)
             navRow(icon: "qrcode.viewfinder", title: L10n.string("频道配对"), route: .agent(.messagingOnboardingRelay))
             navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
+        } header: {
+            sectionHeader("连接与扩展")
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -444,7 +439,7 @@ struct SettingsView: View {
         } header: {
             sectionHeader(L10n.string("应用偏好"))
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -453,22 +448,27 @@ struct SettingsView: View {
     private var advancedAndSupportSection: some View {
         Group {
             Section {
+                valueNavRow(
+                    icon: "lock.shield",
+                    title: L10n.string("应用锁"),
+                    value: L10n.string(AppLockStore.shared.isEnabled ? "已开启" : "未开启"),
+                    route: .appLock
+                )
                 navRow(icon: "server.rack", title: L10n.string("服务器"), route: .serverDetail)
-                navRow(icon: "person.badge.key", title: L10n.string("账号授权"), route: .agent(.providerOAuthPortal))
                 navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者"), route: .agentWorkspace)
             } header: {
                 sectionHeader(L10n.string("服务与安全"))
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                navRow(icon: "questionmark.circle", title: L10n.string("帮助"), route: .help)
+                navRow(icon: "questionmark.circle", title: L10n.string("支持"), route: .help)
                 navRow(icon: "info.circle", title: L10n.string("关于"), route: .about)
             } header: {
                 sectionHeader(L10n.string("支持"))
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -487,7 +487,6 @@ struct SettingsView: View {
         switch group {
         case .diagnostics:
             [
-                .init(title: L10n.string("网关"), symbol: "network", route: .gateway, value: gatewayStateWord),
                 .init(title: L10n.string("连接"), symbol: "antenna.radiowaves.left.and.right", route: .connectionSelfCheck, value: lastSelfCheckWord ?? L10n.string("未检")),
                 .init(title: L10n.string("体检"), symbol: "stethoscope", route: .healthCheck, value: lastHealthWord ?? L10n.string("未检")),
                 .init(title: L10n.string("日志"), symbol: "doc.text", route: .logs),
@@ -514,7 +513,6 @@ struct SettingsView: View {
                 .init(title: L10n.string("终端"), symbol: "terminal", route: .agent(.hostPTY)),
                 .init(title: L10n.string("多智能体"), symbol: "person.3.sequence", route: .agent(.botRoster)),
                 .init(title: L10n.string("委派"), symbol: "arrow.triangle.branch", route: .agent(.delegation)),
-                .init(title: L10n.string("地址"), symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
                 .init(title: L10n.string("本地模型"), symbol: "cpu", route: .agent(.localModels)),
                 .init(title: "Git", symbol: "arrow.triangle.pull", route: .agent(.gitWorkbench)),
                 .init(title: L10n.string("工作区"), symbol: "folder", route: .agent(.workspaceFiles)),
@@ -549,7 +547,7 @@ struct SettingsView: View {
                 } header: {
                     sectionHeader(group.rawValue)
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .listRowBackground(settingsRowSurface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
@@ -575,7 +573,7 @@ struct SettingsView: View {
                     )
                 }
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -659,7 +657,7 @@ struct SettingsView: View {
         } header: {
             sectionHeader(L10n.string("搜索结果"))
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -685,7 +683,7 @@ struct SettingsView: View {
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
-            .frame(minHeight: 56)
+            .frame(minHeight: OneDayMetrics.settingsNavigationRowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.settingsRow)
@@ -788,6 +786,7 @@ struct SettingsView: View {
         case "pairing": return "person.badge.key"
         case "disconnect": return "rectangle.portrait.and.arrow.right"
         case "authSessions": return "iphone.badge.checkmark"
+        case "appLock": return "lock.shield"
         case "securityGuardrails": return "shield.lefthalf.filled"
         case "aiSettingsAudit": return "checklist.checked"
         case "acpEditorBridge": return "macwindow.badge.plus"
@@ -1115,8 +1114,14 @@ enum TokenBudgetPolicy {
         for period in TokenPeriod.allCases {
             let range = UsageAnalytics.dayKey(period.start(now))...UsageAnalytics.dayKey(now)
             let totals = usage.restricted(to: range).totals
-            guard let input = totals.totalInput, let output = totals.totalOutput else { continue }
-            let used = input + output
+            let used: Double
+            if period == .month, usage.monthlySummary != nil, let tokens = usage.monthToDate(now).tokens {
+                used = tokens
+            } else if let input = totals.totalInput, let output = totals.totalOutput {
+                used = input + output
+            } else {
+                continue
+            }
             result[period] = used
             let key = period.usedKey(scope, now)
             if UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.double(forKey: key) != used {
@@ -1158,6 +1163,7 @@ enum TokenBudgetPolicy {
 }
 
 struct MonthlyTokenBudgetSection: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     @Environment(AppState.self) private var appState
     let server: String?
     /// 设置页顶卡整卡点按进用量详情（宿主以闭包注入
@@ -1209,6 +1215,7 @@ struct MonthlyTokenBudgetSection: View {
                 }
             }
             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+            .listRowBackground(settingsRowSurface)
             } else if rendersAsCard {
             // 用量详情页栈形态：卡由宿主 usageSection 出，本组件只出
             // 卡内容——计划内容＋发丝线＋预算行，横距 16 与卡口径一致
@@ -1240,7 +1247,7 @@ struct MonthlyTokenBudgetSection: View {
                 }
             }
             .padding(.vertical, 12)
-            .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+            .task(id: "\(server ?? "")/\(scope)/\(Int(timeline.date.timeIntervalSince1970 / 60))") {
                 await fetchAndRecord(date: timeline.date)
             }
         }
@@ -1252,7 +1259,7 @@ struct MonthlyTokenBudgetSection: View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             PlanLimitWindows(scope: scope, date: timeline.date)
                 .padding(.vertical, 12)
-                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                .task(id: "\(server ?? "")/\(scope)/\(Int(timeline.date.timeIntervalSince1970 / 60))") {
                     await fetchAndRecord(date: timeline.date)
                 }
         }
@@ -1397,7 +1404,9 @@ private struct PlanLimitWindows: View {
 
     private func lineText(_ window: Window) -> String {
         let title = window.period.title
-        if window.limit == 0 { return L10n.format("%@ · 未设预算", title) }
+        if window.limit == 0, window.used >= 0 {
+            return L10n.format("%@ · 已用 %@ Token", title, AdminFormat.count(window.used))
+        }
         if window.used < 0 { return L10n.format("%@ · 待统计", title) }
         let remaining = remainingPercent(window) ?? 0
         let percent = { (value: Double) in
@@ -1433,7 +1442,7 @@ private struct PlanLimitRings: View {
             ForEach(windows.indices, id: \.self) { index in
                 let inset = CGFloat(index) * 4.5
                 Circle()
-                    .stroke(DesignTokens.primaryText.opacity(0.15), lineWidth: 2.25)
+                    .stroke(DesignTokens.usageTrack, lineWidth: 2.25)
                     .padding(inset)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(windows[index].ratio, 0), 1)))
@@ -1480,14 +1489,26 @@ private struct BudgetMeter: View {
                         let ratio = used / Double(limit)
                         Text(ratio > 0 && ratio < 0.001 ? L10n.string("已使用 <0.1%") : L10n.string("已使用 ") + ratio.formatted(.percent.precision(.fractionLength(0...1))))
                             .foregroundStyle(ratio > 1 ? DesignTokens.warningText : .secondary)
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.18), value: ratio)
                     } else { Text(limit > 0 ? L10n.string("待统计") : L10n.string("未设预算")).foregroundStyle(.secondary) }
                 }.font(.subheadline.monospacedDigit())
-                if limit > 0 {
-                    Text(budgetLine)
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else if used >= 0 {
+                if used >= 0 {
                     Text(L10n.string("已用 ") + AdminFormat.count(used) + " Token")
                         .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if limit > 0 {
+                    Text(budgetLine)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.18), value: budgetLine)
+                } else if used >= 0 {
+                    Text(L10n.string("已用 ") + AdminFormat.count(used) + " Token")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.18), value: used)
                 }
                 // 轨道恒在位：未设预算/待统计时画空轨道，不让整条被数据条件关死。
                 meterBar(ratio: limit > 0 && used >= 0 ? used / Double(limit) : 0)
@@ -1508,7 +1529,7 @@ private struct BudgetMeter: View {
         let fraction = max(0, min(1, ratio))
         return GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.25))
+                Capsule().fill(DesignTokens.usageTrack)
                 Capsule().fill(DesignTokens.accent)
                     .frame(width: proxy.size.width * fraction)
             }
@@ -1632,7 +1653,7 @@ struct TokenBudgetEditor: View {
     }
 }
 
-private extension View {
+extension View {
     /// 分隔线贯通到图标左缘（0.36.3，用户 18:25 点名③）：
     /// 本页是原生 insetGrouped List，系统分隔线默认对齐
     /// 到文字列（图标下无线）——以 listRowSeparatorLeading
@@ -1640,6 +1661,11 @@ private extension View {
     /// 0.36.0 自绘分组的贯通口径对齐。逐行施加于行根视图。
     func settingsSeparatorToIconEdge() -> some View {
         alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    func settingsSectionRows(_ surface: Color) -> some View {
+        listRowBackground(surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }
 
@@ -1711,19 +1737,19 @@ extension View {
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(DesignTokens.settingsSurface)
             .background { ThemedPageBackground() }
     }
 
     /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
-    func settingsListLayout() -> some View {
+    func settingsListLayout(minimumRowHeight: CGFloat = 54) -> some View {
         listStyle(.insetGrouped)
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
-            .environment(\.defaultMinListRowHeight, 54)
+            .environment(\.defaultMinListRowHeight, minimumRowHeight)
             .scrollContentBackground(.hidden)
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(DesignTokens.settingsSurface)
             .background { ThemedPageBackground() }
             .scrollDismissesKeyboard(.interactively)
     }
@@ -1732,6 +1758,7 @@ extension View {
 /// 设置子页顶部极简状态栏（iOS 26 大厂标准：单行无色线性图标 + 简洁标题 + 尾部状态胶囊，
 /// 彻底移除复杂说明文字堆砌，全站所有二级设置页自动收口为统一极简视觉）
 struct SettingsHeroCard: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     @Environment(\.settingsDetailLayout) private var detailLayout
     let symbol: String
     let tint: Color
@@ -1759,7 +1786,7 @@ struct SettingsHeroCard: View {
                 } footer: {
                     Text(LocalizedStringKey(subtitle))
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .listRowBackground(settingsRowSurface)
             } else if !subtitle.isEmpty {
                 Text(LocalizedStringKey(subtitle))
                     .font(.subheadline)
@@ -1779,7 +1806,7 @@ struct SettingsHeroCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowSeparator(.hidden)
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -1836,8 +1863,13 @@ struct SettingsRowIcon: View {
         Image(systemName: Self.outlineSymbol(for: symbol))
             .font(.system(size: detailLayout ? scaledSize : FrameworkIcon.settingsGlyphSize, weight: .regular))
             .foregroundStyle(resolvedColor)
-            .frame(width: detailLayout ? max(28, scaledSize + 6) : 28, height: detailLayout ? max(28, scaledSize + 6) : 28)
+            .frame(width: columnSize, height: columnSize)
             .accessibilityHidden(true)
+    }
+
+    private var columnSize: CGFloat {
+        let width = OneDayMetrics.settingsIconColumnWidth
+        return detailLayout ? max(width, scaledSize + 6) : width
     }
 }
 

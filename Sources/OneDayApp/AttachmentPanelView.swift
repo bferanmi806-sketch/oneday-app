@@ -7,7 +7,7 @@ import UIKit
 /// 附件面板始终提供相机、照片选择器、文件和视频入口。
 /// 最近照片的缩略图遵循系统完整或有限照片授权。
 struct AttachmentPanelView: View {
-    /// 相机格点选（宿主收面板后开相机）
+    /// 面板收起后打开相机。
     let onCamera: () -> Void
     /// 确认批量入条（入参资产 localIdentifier 数组，
     /// 按照片条呈现序——Core orderedSelection 收口）
@@ -65,13 +65,6 @@ struct AttachmentPanelView: View {
         AttachmentPanel.showsLibrary(access: photoAccess)
     }
     
-    /// 贴合高（2026-12-05 动画线）：覆盖层呈现下面
-    /// 板高度由本视图自持——Core 纯函数按内容态算
-    /// 高，与原 D5 贴合档同一调用（showsLibrary 恒
-    /// true：库区恒在版面内、未授权时区内换授权钮）；
-    /// 确认行增减（±72pt）经 body 的 .animation 以
-    /// 呈现弹簧跟随长高/收回（量测：参照选中长高
-    /// 同弹簧、≈0.3s 落定）
     private var fittedHeight: CGFloat {
         AttachmentPanel.fittedSheetHeight(
             showsLibrary: true,
@@ -80,121 +73,123 @@ struct AttachmentPanelView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-            librarySection
-            actionRows
-                .padding(.horizontal, OneDayMetrics.spacingSM)
-                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
-            if let confirmTitle = AttachmentPanel.addSelectedTitle(
-                count: selectedIDs.count
-            ) {
-                confirmButton(title: confirmTitle)
+        ViewThatFits(in: .vertical) {
+            panelContent
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                panelContent
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityIdentifier("attachmentPanel.scroll")
         }
-        .padding(OneDayMetrics.spacingSM)
-        // 2026-12-05（动画线）：高度自持——标准字阶
-        // 钉 Core 贴合高、内容顶锚（确认行增减时高经
-        // .animation 随呈现弹簧跟随，见 fittedHeight）；
-        // AX 大字体行高随字阶长、纯算不可靠，不钉高
-        // 任其自然尺寸、宿主实测高驱动位移（原 D5 的
-        // AX 回落 [.medium, .large] 语义以此承接）
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .modifier(AttachmentPanelHeightModifier(
-            height: dynamicTypeSize.isAccessibilitySize
-                ? nil : fittedHeight,
-            animation: MotionTokens.resolved(
-                MotionTokens.selectionSpring,
-                reduceMotion: reduceMotion
-            )
-        ))
-        // 底部安全区留白（原 sheet 时代系统代垫）：底
-        // 色须盖满留白带，故背景在垫后施加、盖全高
+        .frame(maxWidth: .infinity)
         .padding(.bottom, bottomInset)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .task {
-            loadStrip()
-        }
+        .background(DesignTokens.sheetBackground)
+        .task { loadStrip() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { loadStrip() }
         }
     }
 
-    // MARK: - 资源库区
+    private var panelContent: some View {
+        VStack(spacing: AttachmentPanel.Layout.sectionSpacing) {
+            librarySection
+            attachmentActions
+            if let confirmTitle = AttachmentPanel.addSelectedTitle(count: selectedIDs.count) {
+                confirmButton(title: confirmTitle)
+            }
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .padding(.vertical, AttachmentPanel.Layout.verticalInset)
+        .frame(maxWidth: 560)
+        .modifier(AttachmentPanelHeightModifier(
+            height: dynamicTypeSize >= .xxLarge ? nil : fittedHeight,
+            animation: MotionTokens.resolved(
+                MotionTokens.selectionSpring,
+                reduceMotion: reduceMotion
+            )
+        ))
+    }
+
+    // MARK: - 照片
 
     private var librarySection: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            HStack {
-                Text("资源库")
-                    .font(.headline)
+        let header = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: OneDayMetrics.spacingS))
+            : AnyLayout(HStackLayout(spacing: OneDayMetrics.spacingSM))
+        return VStack(alignment: .leading, spacing: AttachmentPanel.Layout.photoSpacing) {
+            header {
+                Text("照片")
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(DesignTokens.primaryText)
-                Spacer()
-                Button("查看全部") { onViewAll() }
-                    .font(.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button(action: onViewAll) {
+                    HStack(spacing: OneDayMetrics.spacingXS) {
+                        Text("查看全部")
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
                     .foregroundStyle(DesignTokens.accent)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    if photoAccess == .notDetermined {
-                        Button {
-                            Task {
-                                _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-                                if !Task.isCancelled { loadStrip() }
-                            }
-                        } label: {
-                            Label("显示最近照片", systemImage: "photo.on.rectangle")
-                                .font(.subheadline)
-                                .frame(minHeight: 44)
-                        }
-                    }
-                    ForEach(
-                        AttachmentPanel.stripCells(photoIDs: photoIDs),
-                        id: \.self
-                    ) { cell in
-                        switch cell {
-                        case .camera:
-                            cameraCell
-                        case .photo(let id):
-                            photoCell(id: id)
-                        }
-                    }
+                    .padding(.leading, OneDayMetrics.spacingS)
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.odPressable)
             }
-            // 2026-12-05（动画线）：照片条淡入——录屏
-            // 量测其透明度与面板升起同弹簧同进度并发
-            // （宿主以呈现进度注入 stripOpacity）；标
-            // 题行与动作行量测为刚性随面板、不淡
-            .opacity(stripOpacity)
+            .frame(minHeight: AttachmentPanel.Layout.titleRowHeight)
+            photoStrip
+                .opacity(stripOpacity)
         }
     }
 
-    private var cameraCell: some View {
-        Button {
-            onCamera()
-        } label: {
-            Image(systemName: "camera")
-                .font(.system(size: FrameworkIcon.attachmentGlyphSize, weight: .regular))
-                .foregroundStyle(DesignTokens.primaryText)
-                .frame(
-                    width: AttachmentPanel.Layout.cellSize,
-                    height: AttachmentPanel.Layout.cellSize
-                )
-                .background(
-                    DesignTokens.cardSurface,
-                    in: RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusCard
-                    )
-                )
-                .contentShape(
-                    RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusCard
-                    )
-                )
+    @ViewBuilder
+    private var photoStrip: some View {
+        if photoAccess == .notDetermined {
+            Button {
+                Task {
+                    _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                    if !Task.isCancelled { loadStrip() }
+                }
+            } label: {
+                photoPlaceholder(title: "显示最近照片", isAction: true)
+            }
+            .buttonStyle(.odPressable)
+        } else if !showsLibrary {
+            photoPlaceholder(title: "未开启照片访问")
+        } else if photoIDs.isEmpty {
+            photoPlaceholder(title: "暂无最近照片")
+        } else {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: AttachmentPanel.Layout.photoSpacing) {
+                    ForEach(photoIDs, id: \.self) { id in
+                        photoCell(id: id)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: AttachmentPanel.Layout.cellSize)
         }
-        .buttonStyle(.odPressable)
-        .disabled(
-            !UIImagePickerController.isSourceTypeAvailable(.camera)
-        )
-        .accessibilityLabel("拍照")
+    }
+
+    private func photoPlaceholder(title: LocalizedStringKey, isAction: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
+        return VStack(spacing: OneDayMetrics.spacingS) {
+            Image(systemName: "photo.on.rectangle")
+                .font(.title3)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.subheadline.weight(isAction ? .semibold : .regular))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(isAction ? DesignTokens.accent : DesignTokens.secondaryText)
+        .padding(OneDayMetrics.spacingSM)
+        .frame(maxWidth: .infinity, minHeight: AttachmentPanel.Layout.cellSize)
+        .background(DesignTokens.cardSurface, in: shape)
+        .contentShape(shape)
     }
 
     private func photoCell(id: String) -> some View {
@@ -220,7 +215,7 @@ struct AttachmentPanelView: View {
                 )
                 .clipShape(
                     RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusCard
+                        cornerRadius: OneDayMetrics.radiusPreview
                     )
                 )
                 if selected {
@@ -233,7 +228,7 @@ struct AttachmentPanelView: View {
                 }
             }
             .contentShape(
-                RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
+                RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
             )
         }
         .buttonStyle(.odPressable)
@@ -259,10 +254,9 @@ struct AttachmentPanelView: View {
             Text(title)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(DesignTokens.onAccent)
-                .frame(maxWidth: .infinity)
-                .frame(
-                    height: AttachmentPanel.Layout.confirmButtonHeight
-                )
+                .padding(.horizontal, OneDayMetrics.spacingSM)
+                .padding(.vertical, OneDayMetrics.spacingS)
+                .frame(maxWidth: .infinity, minHeight: AttachmentPanel.Layout.confirmButtonHeight)
                 .background(
                     DesignTokens.accent,
                     in: RoundedRectangle(
@@ -278,38 +272,57 @@ struct AttachmentPanelView: View {
         .buttonStyle(.odPressable)
     }
 
-    // MARK: - 动作行
+    // MARK: - 附件入口
 
-    private var actionRows: some View {
-        VStack(spacing: 0) {
-            actionRow(icon: "paperclip", title: "添加文件") {
-                onAddFile()
-            }
-            Divider()
-                .overlay(DesignTokens.separator)
-            actionRow(icon: "play.circle", title: "添加视频") {
-                onAddVideo()
-            }
+    private var attachmentActions: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: OneDayMetrics.spacingS))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: OneDayMetrics.spacingS))
+        let cameraAvailable = UIImagePickerController.isSourceTypeAvailable(.camera)
+        return layout {
+            attachmentAction("拍照", icon: "camera", action: onCamera)
+                .disabled(!cameraAvailable)
+                .opacity(cameraAvailable ? 1 : 0.48)
+            attachmentAction("添加文件", icon: "doc", highlighted: selectedIDs.isEmpty, action: onAddFile)
+            attachmentAction("添加视频", icon: "video", action: onAddVideo)
         }
     }
 
-    private func actionRow(
-        icon: String, title: LocalizedStringKey,
+    private func attachmentAction(
+        _ title: LocalizedStringKey,
+        icon: String,
+        highlighted: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
+        let largeText = dynamicTypeSize.isAccessibilitySize
+        let layout = largeText
+            ? AnyLayout(HStackLayout(spacing: OneDayMetrics.spacingSM))
+            : AnyLayout(VStackLayout(spacing: OneDayMetrics.spacingS))
+        let shape = RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
+        return Button(action: action) {
+            layout {
                 Image(systemName: icon)
-                    .font(.system(size: FrameworkIcon.rowGlyphSize, weight: .regular))
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .frame(width: 28)
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(highlighted ? DesignTokens.accent : DesignTokens.primaryText)
+                    .accessibilityHidden(true)
                 Text(title)
-                    .font(.body)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DesignTokens.primaryText)
-                Spacer()
+                    .multilineTextAlignment(largeText ? .leading : .center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(minHeight: AttachmentPanel.Layout.rowHeight)
-            .contentShape(Rectangle())
+            .padding(.horizontal, OneDayMetrics.spacingS)
+            .padding(.vertical, OneDayMetrics.spacingSM)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: largeText ? 56 : AttachmentPanel.Layout.actionHeight,
+                alignment: largeText ? .leading : .center
+            )
+            .background {
+                shape.fill(DesignTokens.cardSurface)
+                if highlighted { shape.fill(DesignTokens.accent.opacity(0.10)) }
+            }
+            .contentShape(shape)
         }
         .buttonStyle(.odPressable)
     }
@@ -339,14 +352,14 @@ struct AttachmentPanelView: View {
             ids.append(asset.localIdentifier)
             assets[asset.localIdentifier] = asset
         }
-        photoIDs = ids
-        selectedIDs.formIntersection(ids)
+        photoIDs = AttachmentPanel.recentPhotoIDs(ids)
+        selectedIDs.formIntersection(photoIDs)
         let manager = PHImageManager.default()
         let thumbOptions = PHImageRequestOptions()
         thumbOptions.deliveryMode = .opportunistic
         thumbOptions.resizeMode = .fast
         let side = AttachmentPanel.Layout.cellSize * 2
-        for id in ids {
+        for id in photoIDs {
             guard let asset = assets[id] else { continue }
             manager.requestImage(
                 for: asset,
@@ -417,7 +430,7 @@ private struct AttachmentPanelHeightModifier: ViewModifier {
 /// 画口径一字未动，只换被托管的窗口层级。
 struct AttachmentPanelOverlay: View {
     @Binding var isPresented: Bool
-    /// 相机格点选（面板内透传，下同）
+    /// 相机入口（面板内透传，下同）
     let onCamera: () -> Void
     /// 确认批量入条
     let onConfirmPhotos: ([String]) -> Void
@@ -475,6 +488,7 @@ struct AttachmentPanelOverlay: View {
                         .offset(
                             y: (1 - progress) * (panelHeight + 4)
                         )
+                        .padding(.top, OneDayMetrics.minTapTarget)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -485,8 +499,7 @@ struct AttachmentPanelOverlay: View {
         // 内部又按设计自垫 +34 盖指示条区，34 被重复
         // 计：面板底边停在物理屏底上方 34pt、只有压
         // 暗层盖到底。容器跨满全窗高（874）后，面板
-        // 总高不变（贴合高 305＋自垫 34＝339），底边
-        // 落物理屏底、自垫带恰覆指示条区（840–874）。
+        // 底边落在物理屏底，自垫带恰覆指示条区。
         // 只忽略底缘：顶缘与左右不动，宿主窗口装配
         // （AttachmentPanelWindowHost）一字未动。
         .ignoresSafeArea(edges: .bottom)
@@ -518,13 +531,10 @@ struct AttachmentPanelOverlay: View {
                     }
             }
         }
-        // 顶角：录屏量测参照面板顶角 ≈115px ≈ 42pt
-        // （连续圆角、与系统 sheet 当代形态同量级），
-        // 取 40
         .clipShape(
             UnevenRoundedRectangle(
-                topLeadingRadius: 40,
-                topTrailingRadius: 40,
+                topLeadingRadius: 32,
+                topTrailingRadius: 32,
                 style: .continuous
             )
         )
@@ -533,6 +543,7 @@ struct AttachmentPanelOverlay: View {
             radius: 16, x: 0, y: -4
         )
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { isPresented = false }
     }
 
     private func openPanel() {

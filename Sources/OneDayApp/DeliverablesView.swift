@@ -1,3 +1,4 @@
+import QuickLook
 import OneDayCore
 import OneDayDesign
 import SwiftData
@@ -69,6 +70,17 @@ struct DeliverablesView: View {
     /// previewEntry/readerEntry 双状态分流（预览页/
     /// 阅读页）退役，统一先进文件打开页
     @State private var previewEntry: WorkspaceFileEntry?
+    @State private var catalogRoute: CatalogRoute?
+    @State private var catalogPreview: FileShareItem?
+    @State private var catalogShare: FileShareItem?
+
+    private struct CatalogRoute: Identifiable {
+        let entry: WorkspaceFileEntry
+        let part: FilePart
+        let action: FileItemAction
+
+        var id: String { part.fileID }
+    }
 
     /// 身份簇点按进中枢（§498：ContentPageHeader 的
     /// onOpenHub 落点，与动态/点子同式——原小胶囊在
@@ -119,30 +131,46 @@ struct DeliverablesView: View {
         LibrarySort.resolved(rawValue: sortRaw)
     }
 
-    /// 「更多」菜单两组 Picker 的 selection 绑定（样式
-    /// 二期 S2-04）：读经 Core resolved 解析（未知原值
-    /// 回落默认档、恰一勾），写回落盘原值
-    /// 网格↔列表重排命名空间（本面内两布局共用）
-    @Namespace private var morphNamespace
+    @State private var visiblePairs: [Int] = []
+    @State private var pendingModes: [String: LibraryDisplayMode] = [:]
+    @State private var morphTask: Task<Void, Never>?
+    @ScaledMetric(relativeTo: .body) private var fileTypeScale: CGFloat = 1
 
-    /// 显示模式切换：控制弹簧切模式，内容区以飞行弹簧＋逐件错峰入场过渡（见 GridListMorphMotion）。
-    private func setDisplayMode(_ mode: LibraryDisplayMode) {
+    private func setDisplayMode(_ mode: LibraryDisplayMode, items: [WorkspaceFileEntry]) {
         guard mode != displayMode else { return }
-        if reduceMotion {
+        morphTask?.cancel()
+        guard !reduceMotion else {
+            pendingModes.removeAll()
             displayModeRaw = mode.rawValue
-        } else {
-            withAnimation(GridListMorphMotion.flight) {
-                displayModeRaw = mode.rawValue
+            return
+        }
+
+        // 只编排视口中的文件，屏外文件进入视口时直接使用当前模式。
+        let paths = visiblePairs.sorted().flatMap { pair in
+            [2 * pair, 2 * pair + 1].compactMap { items.indices.contains($0) ? items[$0].path : nil }
+        }
+        let previous = displayMode
+        pendingModes = paths.reduce(into: [:]) { modes, path in modes[path] = pendingModes[path] ?? previous }
+        withAnimation(GridListMorphMotion.control) { displayModeRaw = mode.rawValue }
+        Haptics.selection()
+        let order = mode == .list ? paths : Array(paths.reversed())
+        morphTask = Task { @MainActor in
+            for path in order {
+                guard !Task.isCancelled else { return }
+                withAnimation(GridListMorphMotion.flight) { _ = pendingModes.removeValue(forKey: path) }
+                try? await Task.sleep(nanoseconds: GridListMorphMotion.stagger)
             }
-            Haptics.selection()
         }
     }
 
-    private var displayModeBinding: Binding<LibraryDisplayMode> {
-        Binding(
-            get: { displayMode },
-            set: { setDisplayMode($0) }
-        )
+    private func stopMorph() {
+        morphTask?.cancel()
+        morphTask = nil
+        pendingModes.removeAll()
+    }
+
+    private func displayModeBinding(_ snapshot: LibraryListSnapshot) -> Binding<LibraryDisplayMode> {
+        Binding(get: { displayMode }, set: { setDisplayMode($0, items: snapshot.sortedItems) })
     }
 
     private var sortBinding: Binding<LibrarySort> {
@@ -178,7 +206,6 @@ struct DeliverablesView: View {
         )
         return NavigationStack {
             VStack(spacing: 0) {
-                pageTitleRow
                 if searchVisible {
                     searchFieldRow
                 }
@@ -187,14 +214,16 @@ struct DeliverablesView: View {
                     searchSuggestions
                 } else {
                     libraryContent(snapshot)
-                        .pageSelectionMotion(displayMode)
-                        .animation(GridListMorphMotion.flight, value: displayMode)
+                        .onDisappear { stopMorph() }
+                        .onChange(of: reduceMotion) { _, reduced in
+                            if reduced { stopMorph() }
+                        }
                 }
             }
             // 与动态／点子／目标同挂顶栏——原先塞进
             // VStack 会矮一截，且不进安全区顶缘
             .safeAreaBar(edge: .top, spacing: 0) {
-                identityHeader
+                identityHeader(snapshot)
             }
             // 0.43.0（A11Y-V7）：「文件」Rotor——条目
             // 与行/卡标记同名对位（见 fileRotorNames-
@@ -238,7 +267,7 @@ struct DeliverablesView: View {
                 .navigationTitle("系统文件")
                 .navigationBarTitleDisplayMode(.inline)
             }
-            .navigationDestination(item: $viewerRoute) { route in
+            .fullScreenCover(item: $viewerRoute) { route in
                 ImageViewerView(
                     items: route.entries.map {
                         ChatImageViewerItem(
@@ -256,13 +285,7 @@ struct DeliverablesView: View {
                         }
                     }
                 )
-                .navigationTransition(
-                    .zoom(
-                        sourceID: route.entries[route.initialIndex]
-                            .path,
-                        in: viewerNamespace
-                    )
-                )
+                .imageViewerZoomTransition(sourceID: route.id, in: viewerNamespace)
             }
             // §131：以文件库修订号为键——打开页改名成
             // 功递增修订号，本页重聚合不留旧名残影
@@ -307,6 +330,9 @@ struct DeliverablesView: View {
                 }
                 pendingDelete = nil
             }
+            .sheet(item: $catalogRoute) { route in
+                catalogTransfer(route)
+            }
             .sheet(item: $shareItem) { item in
                 FileShareSheet(url: item.url)
             }
@@ -331,40 +357,25 @@ struct DeliverablesView: View {
 
     // MARK: - 页大标题（§473 件四②）
 
-    /// 大标题「资源库」：本页导航栏按定版隐藏
-    /// （.toolbar(.hidden, for: .navigationBar)，身份
-    /// 胶囊行代行顶栏），兄弟页的 .navigationTitle
-    /// 大字阶在本页无处落——标题改置内容区顶部，
-    /// 字阶与兄弟页统一（.largeTitle.weight(.bold)），
-    /// 横向边距走 pageGutter 与筛选片/列表同线。
-    private var pageTitleRow: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("资源库")
-                .font(.largeTitle.weight(.bold))
-            Spacer(minLength: OneDayMetrics.spacingS)
-            Button(isSelecting ? "取消" : "选择") {
-                withAnimation(
-                    MotionTokens.resolved(
-                        MotionTokens.swap, reduceMotion: reduceMotion
-                    )
-                ) {
-                    if isSelecting {
-                        isSelecting = false
-                        selectedPaths.removeAll()
-                    } else {
-                        isSelecting = true
-                    }
+    private var selectionButton: some View {
+        Button(isSelecting ? "取消" : "选择") {
+            withAnimation(
+                MotionTokens.resolved(
+                    MotionTokens.swap, reduceMotion: reduceMotion
+                )
+            ) {
+                if isSelecting {
+                    isSelecting = false
+                    selectedPaths.removeAll()
+                } else {
+                    isSelecting = true
                 }
             }
-            .font(.body.weight(.medium))
-            .foregroundStyle(DesignTokens.accent)
-            .buttonStyle(.odPressable)
-            .disabled(deliverables?.isEmpty ?? true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, OneDayMetrics.pageGutter)
-        .padding(.top, OneDayMetrics.spacingSM)
-        .padding(.bottom, OneDayMetrics.spacingS)
+        .font(.body.weight(.medium))
+        .foregroundStyle(DesignTokens.accent)
+        .buttonStyle(.odPressable)
+        .disabled(deliverables?.isEmpty ?? true)
     }
 
     private var batchDeleteBar: some View {
@@ -391,8 +402,8 @@ struct DeliverablesView: View {
     /// 取代自写 identityHeader＋IdentityAnchor 小横
     /// 胶囊＋headerCircleButton 私有副本。右位登记
     /// ＝放大镜（开搜索行）＋菜单钮（下四组功能）
-    private var identityHeader: some View {
-        ContentPageHeader(showHub: $showHub) {
+    private func identityHeader(_ snapshot: LibraryListSnapshot) -> some View {
+        ContentPageHeader(title: "资源库", showHub: $showHub) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 // §452.9：搜索钮——放大镜图标钮与菜单
                 // 钮同排同级（点开顶栏下原地展开搜索
@@ -414,8 +425,9 @@ struct DeliverablesView: View {
                 // 正道据 ChatView 模型菜单注释与苹果反
                 // 馈 FB16679936（Toggle/Picker）
                 Menu {
+                    selectionButton
                     Section("显示") {
-                        Picker("显示", selection: displayModeBinding) {
+                        Picker("显示", selection: displayModeBinding(snapshot)) {
                             ForEach(
                                 LibraryDisplayMode.allCases, id: \.self
                             ) { mode in
@@ -467,9 +479,7 @@ struct DeliverablesView: View {
         }
     }
 
-    /// 下拉露出搜索栏（§4.2）：搜当前聚合集的文件名
-    /// （本地过滤）；展开/收起由内容滚动偏移驱动（见
-    /// handleScrollOffset），不新增手势识别器
+    /// 顶栏搜索按钮展开本地文件名过滤。
     private var searchFieldRow: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
             FileSearchField(query: $query, autoFocus: true)
@@ -689,15 +699,6 @@ struct DeliverablesView: View {
         .buttonStyle(.odPressable)
     }
 
-    /// 下拉触发口径：内容被下拉过顶 56pt 露出搜索；
-    /// 回滚到顶且关键词为空才收起（输入态——关键词
-    /// 非空——保持展开，§4.2）
-    private func handleScrollOffset(_ y: CGFloat) {
-        // §452.9：搜索改顶栏钮驱动——旧「下拉 56pt
-        // 露出/回滚收起」驱动就此退役，本函只留滚动
-        // 观察位（四滚动面同挂，不再动 searchVisible）
-    }
-
     // MARK: - 筛选片与搜索建议（§452 定版③/452.9）
 
     /// 分段控件沿革：0.36.2 照 Muse 资源库图自制
@@ -763,10 +764,8 @@ struct DeliverablesView: View {
                     : "换个关键词试试。"
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if displayMode == .list {
-            fileListView(snapshot)
         } else {
-            fileGridView(snapshot)
+            fileShelf(snapshot)
         }
     }
 
@@ -803,42 +802,20 @@ struct DeliverablesView: View {
         toast = isError ? .error(text) : .info(text)
     }
 
-    /// 列表态：平铺不分组（§4.5——分组只在网格态）；
-    /// §131 加 ScrollViewReader 承定位滚动（行 id＝
-    /// 路径，与 reveal 消费同口径）
-    private func fileListView(
-        _ snapshot: LibraryListSnapshot
-    ) -> some View {
-        ScrollViewReader { proxy in
+    // 每个懒加载行承载两个固定身份的文件，两列与单列共用滚动容器。
+    private func fileShelf(_ snapshot: LibraryListSnapshot) -> some View {
+        let items = snapshot.sortedItems
+        return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id("files-top")
-                    // §363（S4）：急切 VStack 改 LazyVStack
-                    // ——首建只建首屏行（骨架量测：1500 行
-                    // 首建主线程卡顿 1799ms→51ms 量级，
-                    // 见 DESIGN §363）；行 id 与 reveal
-                    // 定位口径不变
-                    LazyVStack(spacing: 0) {
-                        ForEach(
-                            Array(
-                                snapshot.sortedItems
-                                    .enumerated()
-                            ),
-                            id: \.element.id
-                        ) { index, entry in
-                            if index > 0 {
-                                GroupDivider(
-                                    inset: OneDayMetrics.dividerInset
-                                )
-                            }
-                            deliverableRow(
-                                entry, snapshot: snapshot
-                            )
-                            .gridListMorphEntrance(index: index, isList: true)
-                        }
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<((items.count + 1) / 2), id: \.self) { pair in
+                        filePair(pair * 2, snapshot: snapshot)
+                            .id(pair)
                     }
                 }
-                .padding(.top, OneDayMetrics.spacingXS)
+                .scrollTargetLayout()
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .padding(.top, OneDayMetrics.spacingS)
                 .padding(.bottom, OneDayMetrics.spacingXL)
             }
             .onChange(of: appState.tabRetapTick) { _, _ in
@@ -850,7 +827,7 @@ struct DeliverablesView: View {
                     viewerRoute = nil
                 } else {
                     withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
-                        proxy.scrollTo("files-top", anchor: .top)
+                        proxy.scrollTo(0, anchor: .top)
                     }
                 }
             }
@@ -858,381 +835,109 @@ struct DeliverablesView: View {
                 await collect()
             }
             .background(DesignTokens.pageBackground)
-            // §170（用户 2026-11-11 23:28 亲定）：底部导
-            // 航栏同档收边（与输入框下方收边同档）——本格四个滚动面
-            // （文件列表/网格、影音列表/网格）底缘一律
-            // 挂 .hard，口径与映射见 FeedView 同注与
-            // DESIGN §170.2
-            // §185 按裁决改 .soft：该边缘内容可流到坞下、.hard 官方定义近乎不透明本身制造色带（solidband 裁决第四节）；§170 的 .hard 口径就此点被 §185 覆盖。
             .scrollEdgeEffectStyle(.soft, for: .bottom)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y
-            } action: { _, newValue in
-                handleScrollOffset(newValue)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: GridListMorphMotion.swipeThreshold)
+                    .onEnded { value in
+                        let dx = abs(value.translation.width)
+                        guard dx > GridListMorphMotion.swipeThreshold, dx > abs(value.translation.height) else { return }
+                        setDisplayMode(displayMode == .list ? .grid : .list, items: items)
+                    }
+            )
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { pairs in
+                visiblePairs = pairs
             }
             .onChange(of: revealedPath) { _, path in
-                scrollToRevealed(path, proxy: proxy)
+                guard let path, let index = items.firstIndex(where: { $0.path == path }) else { return }
+                withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(index / 2, anchor: .center)
+                }
             }
         }
-    }
-
-    /// 定位滚动（§131 四面共用）：revealedPath 置位即
-    /// 滚到该行居中；清零不滚
-    private func scrollToRevealed(
-        _ path: String?, proxy: ScrollViewProxy
-    ) {
-        guard let path else { return }
-        withAnimation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            )
-        ) {
-            proxy.scrollTo(path, anchor: .center)
-        }
-    }
-
-    /// 文件行：类型图标盒＋展示标题（去扩展名，§4.3
-    /// 行口径修正）＋类型小字＋行尾 ⋮；⋮ 与长按同出
-    /// 一套按类型适配的动作集（FileActionPolicy 附记
-    /// 硬规矩，覆盖 §4.7 的两件旧口径）；点行按类型
-    /// 分流打开
-    /// 列表行领先视觉：图片/视频/PDF 出 42×42 紧凑真
-    /// 缩略图（带 0.5pt 描边）；其余保持扁平矢量图标
-    private func listUsesThumbnail(
-        for entry: WorkspaceFileEntry
-    ) -> Bool {
-        if entry.isDirectory { return false }
-        if entry.mediaKind == .image || entry.mediaKind == .video {
-            return true
-        }
-        return (entry.name as NSString).pathExtension.lowercased() == "pdf"
     }
 
     private func toggleSelection(for path: String) {
-        if selectedPaths.contains(path) {
-            selectedPaths.remove(path)
-        } else {
-            selectedPaths.insert(path)
+        withAnimation(reduceMotion ? nil : GridListMorphMotion.control) {
+            if selectedPaths.contains(path) {
+                selectedPaths.remove(path)
+            } else {
+                selectedPaths.insert(path)
+            }
         }
     }
 
-    private func deliverableRow(
-        _ entry: WorkspaceFileEntry,
-        snapshot: LibraryListSnapshot
+    private func filePair(_ start: Int, snapshot: LibraryListSnapshot) -> some View {
+        let entries = snapshot.sortedItems[start..<min(start + 2, snapshot.sortedItems.count)]
+        let rowHeight = max(64, (fileTypeScale < 1.4 ? 38 : 56) * fileTypeScale + 16)
+        let gridHeight = 120 + max(76, 58 * fileTypeScale + 18)
+        let firstIsList = (pendingModes[entries[start].path] ?? displayMode) == .list
+        let pairHeight = firstIsList ? CGFloat(entries.count) * rowHeight : gridHeight + 16
+        return GeometryReader { geometry in
+            let width = geometry.size.width
+            let columnWidth = max(0, (width - 14) / 2)
+            ZStack(alignment: .topLeading) {
+                ForEach(entries) { entry in
+                    let index = start + (entry.id == entries[start].id ? 0 : 1)
+                    let list = (pendingModes[entry.path] ?? displayMode) == .list
+                    fileTile(entry, index: index, isList: list, snapshot: snapshot)
+                        .frame(width: list ? width : columnWidth, height: list ? rowHeight : gridHeight)
+                        .offset(x: index == start || list ? 0 : columnWidth + 14,
+                                y: index != start && list ? rowHeight : 0)
+                }
+            }
+        }
+        .frame(height: pairHeight)
+    }
+
+    private func fileTile(
+        _ entry: WorkspaceFileEntry, index: Int, isList: Bool, snapshot: LibraryListSnapshot
     ) -> some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            if isSelecting {
-                Image(
-                    systemName: selectedPaths.contains(entry.path)
-                        ? "checkmark.circle.fill" : "circle"
-                )
-                .font(.title3)
-                .foregroundStyle(
-                    selectedPaths.contains(entry.path)
-                        ? DesignTokens.accent : DesignTokens.tertiaryText
-                )
-                .frame(width: 28)
-            }
+        let selected = isSelecting && selectedPaths.contains(entry.path)
+        let title = DeliverableFileType.displayTitle(forFileName: entry.name)
+        let source = LibrarySourceFilter.displayLabel(for: snapshot.deliverable(for: entry))
+        let tag = typeTag(for: entry)
+        return ZStack(alignment: isList ? .trailing : .bottomTrailing) {
             Button {
-                if isSelecting {
-                    toggleSelection(for: entry.path)
-                } else {
-                    openEntry(entry, among: snapshot.sortedItems)
-                }
+                if isSelecting { toggleSelection(for: entry.path) }
+                else { openEntry(entry, among: snapshot.sortedItems) }
             } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    if listUsesThumbnail(for: entry) {
-                        FileThumbnailView(
-                            entry: entry,
-                            targetPixelSize: 160,
-                            compact: true
-                        )
-                        .frame(width: 42, height: 42)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
-                        }
-                    } else {
-                        FileIconBox(entry: entry, size: 42)
-                    }
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                        Text(
-                            DeliverableFileType.displayTitle(
-                                forFileName: entry.name
-                            )
-                        )
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                        // 0.43.0（A11Y-D3）：AX 档放宽
-                        .a11yLineLimit(1, ax: 2)
-                        Text(rowMetaLine(
-                            for: entry, snapshot: snapshot
-                        ))
-                            .font(.rowSubtitle)
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .a11yLineLimit(1, ax: 2)
-                    }
-                }
-                .frame(
-                    maxWidth: .infinity, minHeight: 64,
-                    alignment: .leading
-                )
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
+                Text(title)
             }
-            .buttonStyle(.odPressable)
-            if !isSelecting {
-                Spacer(minLength: OneDayMetrics.spacingS)
+            .buttonStyle(LibraryFileMorphStyle(
+                entry: entry, index: index, isList: isList, selected: selected,
+                highlighted: revealedPath == entry.path, typeScale: fileTypeScale,
+                title: title, source: source, tag: tag, viewerNamespace: viewerNamespace
+            ))
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(Text(verbatim: "\(tag) · \(source)"))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("library.\(isList ? "list" : "grid").file.\(entry.path)")
+            .accessibilityRotorEntry(id: entry.name, in: fileRotorNamespace)
+
+            if isSelecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? DesignTokens.accent : DesignTokens.tertiaryText)
+                    .frame(width: 44, height: 44)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } else {
                 Menu {
-                    actionItems(
-                        for: entry, among: snapshot.sortedItems,
-                        deliverable: snapshot.deliverable(for: entry)
-                    )
+                    actionItems(for: entry, among: snapshot.sortedItems, deliverable: snapshot.deliverable(for: entry))
                 } label: {
                     Image(systemName: "ellipsis")
-                        .rotationEffect(.degrees(90))
-                        .font(.system(size: FrameworkIcon.moreGlyphSize, weight: .regular))
+                        .rotationEffect(.degrees(isList ? 90 : 0))
                         .foregroundStyle(DesignTokens.secondaryText)
-                        // 命中域 44（0.22.0 审计 F4，字形不变）
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("更多操作")
             }
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .frame(minHeight: 64)
-        // §131：定位高亮（reveal 消费置位、数秒自清）
-        .background(
-            revealedPath == entry.path
-                ? DesignTokens.cardSurface
-                : (isSelecting && selectedPaths.contains(entry.path)
-                    ? DesignTokens.cardSurface.opacity(0.5) : Color.clear)
-        )
-        .contentShape(Rectangle())
-        .id(entry.path)
-        // 0.43.0（A11Y-V7）：Rotor 行标记
-        .accessibilityRotorEntry(id: entry.name, in: fileRotorNamespace)
         .contextMenu {
             if !isSelecting {
-                actionItems(
-                    for: entry, among: snapshot.sortedItems,
-                    deliverable: snapshot.deliverable(for: entry)
-                )
+                actionItems(for: entry, among: snapshot.sortedItems, deliverable: snapshot.deliverable(for: entry))
             }
         }
-    }
-
-    /// 网格双列：拉开列距至 14pt，消除卡片挤在一起的观感
-    private static let cardColumns = [
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14),
-    ]
-
-    /// 网格态：双列宽松排版（列距 14、行距 16、外边距 pageGutter）
-    private func fileGridView(
-        _ snapshot: LibraryListSnapshot
-    ) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id("files-top")
-                    LazyVGrid(
-                        columns: Self.cardColumns,
-                        spacing: OneDayMetrics.spacingM
-                    ) {
-                        ForEach(Array(snapshot.sortedItems.enumerated()), id: \.element.id) { index, entry in
-                            fileCard(entry, snapshot: snapshot)
-                                .gridListMorphEntrance(index: index, isList: false)
-                        }
-                    }
-                    .padding(
-                        .horizontal, OneDayMetrics.pageGutter
-                    )
-                }
-                .padding(.top, OneDayMetrics.spacingM)
-                .padding(.bottom, OneDayMetrics.spacingXL)
-            }
-            .onChange(of: appState.tabRetapTick) { _, _ in
-                guard appState.tabRetapTarget == .files else { return }
-                Haptics.selection()
-                if previewEntry != nil || systemFilesRoute != nil || viewerRoute != nil {
-                    previewEntry = nil
-                    systemFilesRoute = nil
-                    viewerRoute = nil
-                } else {
-                    withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
-                        proxy.scrollTo("files-top", anchor: .top)
-                    }
-                }
-            }
-            .refreshable {
-                await collect()
-            }
-            .background(DesignTokens.pageBackground)
-            // §185：底缘 .soft（口径见 fileListView 同注）
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y
-            } action: { _, newValue in
-                handleScrollOffset(newValue)
-            }
-            .onChange(of: revealedPath) { _, path in
-                scrollToRevealed(path, proxy: proxy)
-            }
-        }
-    }
-
-    /// 网格内容卡（大厂无框宽松卡片）：
-    /// - 预览区 120pt，按三档渲染策略呈现；
-    /// - 信息区：标题拿到全宽、最多 2 行，不再被右侧大按钮挤截断；
-    /// - 副信息行右下角放轻量 ⋯ 菜单（24×24 视觉、44×44 热区），
-    ///   同时整卡支持长按 contextMenu；
-    /// - 去掉 1pt 硬边框，改用 0.5pt 发丝描边 + 轻投影。
-    private func fileCard(
-        _ entry: WorkspaceFileEntry,
-        snapshot: LibraryListSnapshot
-    ) -> some View {
-        Button {
-            if isSelecting {
-                toggleSelection(for: entry.path)
-            } else {
-                openEntry(entry, among: snapshot.sortedItems)
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                FileThumbnailView(entry: entry, targetPixelSize: 440)
-                    .frame(height: 120)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .matchedTransitionSource(
-                        id: entry.path, in: viewerNamespace
-                    )
-                    .accessibilityHidden(true)
-                VStack(
-                    alignment: .leading,
-                    spacing: OneDayMetrics.spacingXS
-                ) {
-                    Text(
-                        DeliverableFileType.displayTitle(
-                            forFileName: entry.name
-                        )
-                    )
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Spacer(minLength: 0)
-                    HStack(spacing: OneDayMetrics.spacingXS) {
-                        Text(cardMetaLine(
-                            for: entry, snapshot: snapshot
-                        ))
-                        .font(.meta)
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .lineLimit(1)
-                        Spacer(minLength: 0)
-                        Color.clear
-                            .frame(width: 24, height: 20)
-                    }
-                }
-                .padding(.horizontal, OneDayMetrics.spacingSM)
-                .padding(.vertical, 10)
-                .frame(height: 76, alignment: .top)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .background(
-                DesignTokens.pageBackground,
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
-                    .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
-            }
-            .overlay {
-                if isSelecting && selectedPaths.contains(entry.path) {
-                    RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusPreview
-                    )
-                    .strokeBorder(DesignTokens.accent, lineWidth: 2)
-                } else if revealedPath == entry.path {
-                    RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusPreview
-                    )
-                    .strokeBorder(DesignTokens.accent, lineWidth: 2)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview))
-            .shadow(color: DesignTokens.shadowBase.opacity(0.04), radius: 6, y: 2)
-            .contentShape(
-                RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
-            )
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityIdentifier("library.grid.file.\(entry.path)")
-        .overlay(alignment: .bottomTrailing) {
-            if !isSelecting {
-                Menu {
-                    actionItems(
-                        for: entry, among: snapshot.sortedItems,
-                        deliverable: snapshot.deliverable(for: entry)
-                    )
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(DesignTokens.meta.weight(.medium))
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .frame(width: 24, height: 20)
-                        .frame(
-                            width: OneDayMetrics.minTapTarget,
-                            height: OneDayMetrics.minTapTarget
-                        )
-                        .contentShape(Rectangle())
-                        .padding(.horizontal, -(OneDayMetrics.minTapTarget - 24) / 2)
-                        .padding(.vertical, -(OneDayMetrics.minTapTarget - 20) / 2)
-                }
-                .accessibilityLabel("更多操作")
-                .padding(.trailing, OneDayMetrics.spacingSM)
-                .padding(.bottom, 10)
-            }
-        }
-        .id(entry.path)
-        // 0.43.0（A11Y-V7）：Rotor 卡标记（网格态）
-        .accessibilityRotorEntry(id: entry.name, in: fileRotorNamespace)
-        .contextMenu {
-            if !isSelecting {
-                actionItems(
-                    for: entry, among: snapshot.sortedItems,
-                    deliverable: snapshot.deliverable(for: entry)
-                )
-            }
-        }
-    }
-
-    /// 卡/行副行（§452 定版①：类型签＋来源标）：
-    /// 来源即聚合集 Deliverable.source（双向单库的
-    /// 归属标），空来源不挂尾
-    private func cardMetaLine(
-        for entry: WorkspaceFileEntry,
-        snapshot: LibraryListSnapshot
-    ) -> String {
-        let deliverable = snapshot.deliverable(for: entry)
-        let source = LibrarySourceFilter.displayLabel(for: deliverable)
-        let tag = typeTag(for: entry)
-        return "\(tag) · \(source)"
-    }
-
-    private func rowMetaLine(
-        for entry: WorkspaceFileEntry,
-        snapshot: LibraryListSnapshot
-    ) -> String {
-        let deliverable = snapshot.deliverable(for: entry)
-        let source = LibrarySourceFilter.displayLabel(for: deliverable)
-        let label = DeliverableFileType.label(
-            forFileName: entry.name
-        )
-        return "\(label) · \(source)"
     }
 
     /// 类型签（§4.3）：媒体给人话词（图片/视频/音
@@ -1294,6 +999,11 @@ struct DeliverablesView: View {
         on entry: WorkspaceFileEntry,
         among siblings: [WorkspaceFileEntry]
     ) {
+        if let part = entry.filePart, action != .delete {
+            openHistory.record(path: entry.path)
+            catalogRoute = CatalogRoute(entry: entry, part: part, action: action)
+            return
+        }
         switch action {
         case .preview:
             openEntry(entry, among: siblings)
@@ -1318,6 +1028,69 @@ struct DeliverablesView: View {
         }
     }
 
+    private func catalogTransfer(_ route: CatalogRoute) -> some View {
+        let store = FileDownloadStore.shared
+        return NavigationStack {
+            FilePartCardView(part: route.part) { url in
+                finishCatalogTransfer(route, url: url)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle(route.entry.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { catalogRoute = nil }
+                }
+            }
+        }
+        .sheet(item: $catalogPreview) { item in
+            NavigationStack {
+                QuickLookPreview(url: item.url)
+                    .navigationTitle(route.entry.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { catalogPreview = nil }
+                        }
+                    }
+            }
+        }
+        .sheet(item: $catalogShare) { item in
+            FileShareSheet(url: item.url)
+        }
+        .task {
+            if let url = store.localURL(for: route.part) {
+                finishCatalogTransfer(route, url: url)
+            } else if case .idle = store.state(for: route.part.fileID) {
+                store.start(route.part, appState: appState)
+            }
+        }
+        .onChange(of: store.state(for: route.part.fileID)) { _, phase in
+            if case .downloaded(let url) = phase {
+                finishCatalogTransfer(route, url: url)
+            }
+        }
+    }
+
+    private func finishCatalogTransfer(_ route: CatalogRoute, url: URL) {
+        guard catalogRoute?.id == route.id else { return }
+        if route.action == .preview && QLPreviewController.canPreview(url as NSURL) {
+            catalogPreview = FileShareItem(url: url)
+        } else {
+            switch route.action {
+            case .copyText:
+                catalogRoute = nil
+                Task { await copyText(route.entry) }
+            case .exportPDF:
+                catalogRoute = nil
+                Task { await exportPDF(route.entry) }
+            default:
+                catalogShare = FileShareItem(url: url)
+            }
+        }
+    }
+
     /// 条目打开分流：先写上次打开记录；图片直达查
     /// 看器（集合＝同段全部图片、可翻页）；其余一律
     /// 落文件打开页（§125 中间页，类型内分流归它）
@@ -1326,6 +1099,10 @@ struct DeliverablesView: View {
         among siblings: [WorkspaceFileEntry]
     ) {
         openHistory.record(path: entry.path)
+        if let part = entry.filePart {
+            catalogRoute = CatalogRoute(entry: entry, part: part, action: .preview)
+            return
+        }
         let isSVG = (entry.name as NSString).pathExtension.lowercased() == "svg"
         if entry.mediaKind == .image && !isSVG {
             let images = siblings.filter {
@@ -1356,7 +1133,7 @@ struct DeliverablesView: View {
         let upcoming = sorted
             .dropFirst(index + 1).prefix(6)
             .filter {
-                $0.mediaKind == .image || $0.mediaKind == .video
+                $0.filePart == nil && ($0.mediaKind == .image || $0.mediaKind == .video)
             }
         guard !upcoming.isEmpty else { return }
         Task {
@@ -1376,6 +1153,11 @@ struct DeliverablesView: View {
     private func fetchData(
         _ entry: WorkspaceFileEntry
     ) async throws -> Data {
+        if let part = entry.filePart, let local = FileDownloadStore.shared.localURL(for: part) {
+            return try await Task.detached(priority: .utility) {
+                try Data(contentsOf: local, options: .mappedIfSafe)
+            }.value
+        }
         return try await appState.performAdmin { client, config in
             try await client.fileData(config: config, path: entry.path)
         }
@@ -1454,12 +1236,7 @@ struct DeliverablesView: View {
         let outcome = await listStore.delete(
             paths: [entry.path]
         ) { path in
-            try await appState.performAdmin { client, config in
-                try await client.deleteFile(
-                    config: config, path: path,
-                    recursive: false
-                )
-            }
+            try await deleteLibraryPath(path)
         }
         switch outcome {
         case .success:
@@ -1539,8 +1316,45 @@ struct DeliverablesView: View {
     /// 2. 服务端近期会话消息（`/api/sessions` + `/api/sessions/{id}/messages`）：补齐跨设备/重装后的聊天收发记录（若无聊天则为空）；
     /// 3. 用户在资源库手动点击「上传文件」传入 `<dataRoot>/uploads` 的文件；
     /// 4. 父目录容错核验：仅服务端明确 404/缺席才剔除，网络抖动保留不误删。完整服务器目录请走 `••• → 系统文件`。
-    private func fetchLibraryPage() async throws
-        -> [Deliverable] {
+    private func fetchLibraryPage() async throws -> [Deliverable] {
+        guard !appState.isDemo else { return try await fetchLegacyLibraryPage() }
+        async let legacy = fetchLegacyLibraryPage()
+        let catalog: [Deliverable]
+        do {
+            catalog = try await appState.performGateway { client, config, key in
+                var cursor: Int64? = nil
+                var entries: [Deliverable] = []
+                repeat {
+                    let page = try await client.fileCatalog(config: config, apiKey: key, before: cursor)
+                    entries += page.data.compactMap { item in
+                        let part = item.part
+                        guard part.isValid, part.isCatalogFile else { return nil }
+                        return Deliverable(
+                            entry: WorkspaceFileEntry(
+                                name: part.fileName, path: "file:" + part.fileID, isDirectory: false,
+                                size: part.fileSize, mtime: item.createdAt, mimeType: part.mimeType, filePart: part
+                            ),
+                            source: "agent"
+                        )
+                    }
+                    guard page.nextCursor != cursor else { break }
+                    cursor = page.nextCursor
+                } while cursor != nil
+                return entries
+            }
+        } catch {
+            if Self.isHTTPNotFound(error) { return try await legacy }
+            if case HermesError.apiKeyRejected = error,
+               await appState.refreshCapabilitiesRegistryIfNeeded()?.featureFlag("file_catalog") != true {
+                return try await legacy
+            }
+            throw error
+        }
+        let olderItems = try await legacy
+        return catalog + olderItems
+    }
+
+    private func fetchLegacyLibraryPage() async throws -> [Deliverable] {
         guard let config = appState.config else {
             throw HermesError.sessionExpired
         }
@@ -2214,12 +2028,7 @@ struct DeliverablesView: View {
         let outcome = await listStore.delete(
             paths: [item.entry.path]
         ) { path in
-            try await appState.performAdmin { client, config in
-                try await client.deleteFile(
-                    config: config, path: path,
-                    recursive: false
-                )
-            }
+            try await deleteLibraryPath(path)
         }
         switch outcome {
         case .success:
@@ -2232,16 +2041,23 @@ struct DeliverablesView: View {
         }
     }
 
+    private func deleteLibraryPath(_ path: String) async throws {
+        if let fileID = path.split(separator: ":", maxSplits: 1).last, path.hasPrefix("file:") {
+            try await appState.performGateway { client, config, key in
+                try await client.hideCatalogFile(config: config, apiKey: key, fileID: String(fileID))
+            }
+        } else {
+            try await appState.performAdmin { client, config in
+                try await client.deleteFile(config: config, path: path, recursive: false)
+            }
+        }
+    }
+
     private func batchDeleteSelected() async {
         let paths = Array(selectedPaths)
         guard !paths.isEmpty else { return }
         let outcome = await listStore.delete(paths: paths) { path in
-            try await appState.performAdmin { client, config in
-                try await client.deleteFile(
-                    config: config, path: path,
-                    recursive: false
-                )
-            }
+            try await deleteLibraryPath(path)
         }
         switch outcome {
         case .success:
@@ -2268,6 +2084,101 @@ struct DeliverablesView: View {
                 isError: true
             )
         }
+    }
+}
+
+// 同一套封面、标题、来源与类型签始终在场；透明槽仅提供两种布局的目标边界。
+private struct LibraryFileMorphStyle: ButtonStyle {
+    let entry: WorkspaceFileEntry
+    let index: Int
+    let isList: Bool
+    let selected: Bool
+    let highlighted: Bool
+    let typeScale: CGFloat
+    let title: String
+    let source: String
+    let tag: String
+    let viewerNamespace: Namespace.ID
+    @Namespace private var slots
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: isList ? 0 : OneDayMetrics.radiusPreview)
+        return Color.clear
+            .background(shape.fill(highlighted || selected ? DesignTokens.cardSurface : DesignTokens.pageBackground))
+            .overlay {
+                shape.strokeBorder(
+                    selected || highlighted ? DesignTokens.accent : DesignTokens.separator,
+                    lineWidth: selected || highlighted ? 2 : (isList ? 0 : 0.5)
+                )
+            }
+            .overlay(alignment: .bottom) {
+                if isList {
+                    GroupDivider(inset: 62)
+                }
+            }
+            .overlay { gridSlots }
+            .overlay { listSlots }
+            .overlay {
+                GridListMorphFloatingItem(
+                    item: entry, index: index, isList: isList,
+                    isPressed: configuration.isPressed, isSelected: selected,
+                    ns: slots, typeScale: typeScale, titleLines: isList && typeScale < 1.4 ? 1 : 2
+                ) { item, compact in
+                    Group {
+                        if item.filePart != nil {
+                            FileTypeIconView(fileName: item.name, height: compact ? 32 : 42)
+                        } else {
+                            FileThumbnailView(entry: item, targetPixelSize: 440, compact: compact)
+                        }
+                    }
+                    .matchedTransitionSource(id: item.path, in: viewerNamespace)
+                } titleView: { _, _ in
+                    Text(verbatim: title)
+                } detail: { _, _ in
+                    Text(verbatim: source)
+                } tag: { _, _ in
+                    Text(verbatim: tag)
+                }
+            }
+            .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : GridListMorphMotion.press, value: configuration.isPressed)
+    }
+
+    private func slot(_ part: GridListMorphSlot<String>.Part, list: Bool) -> some View {
+        Color.clear.matchedGeometryEffect(id: GridListMorphSlot(part: part, item: entry.path, list: list), in: slots)
+    }
+
+    private var gridSlots: some View {
+        VStack(spacing: 0) {
+            slot(.cover, list: false).frame(height: 120)
+            VStack(alignment: .leading, spacing: 2) {
+                slot(.title, list: false)
+                HStack(spacing: 4) {
+                    slot(.detail, list: false)
+                    slot(.tag, list: false).frame(width: min(46 * typeScale, 60))
+                    Color.clear.frame(width: 32)
+                }
+                .frame(height: 17 * typeScale)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var listSlots: some View {
+        HStack(spacing: 12) {
+            slot(.cover, list: true).frame(width: 50, height: 50)
+            VStack(alignment: .leading, spacing: 3) {
+                slot(.title, list: true)
+                    .frame(height: (typeScale < 1.4 ? 20 : 38) * typeScale)
+                slot(.detail, list: true).frame(height: 15 * typeScale)
+            }
+            slot(.tag, list: true).frame(width: min(46 * typeScale, 60), height: 16 * typeScale)
+            Color.clear.frame(width: 32)
+        }
+        .accessibilityHidden(true)
     }
 }
 

@@ -22,6 +22,7 @@ public enum NotificationTier {
         case failure
         /// 系统：监测变化与未知 kind 兜底
         case system
+        case feedback
 
         /// 设置与偏好键的稳定名（改名即断档，不许漂移）
         public var preferenceKey: String {
@@ -34,6 +35,7 @@ public enum NotificationTier {
             case .runCompleted: return L10n.string("运行完成", locale: locale)
             case .failure: return L10n.string("失败提醒", locale: locale)
             case .system: return L10n.string("系统与监测", locale: locale)
+            case .feedback: return L10n.string("反馈回复", locale: locale)
             }
         }
     }
@@ -45,6 +47,7 @@ public enum NotificationTier {
     public static func category(
         for item: OverviewNotification
     ) -> Category {
+        if item.kind == "feedback_reply" { return .feedback }
         if item.isDecisionReceipt || item.kind == "approval_pending" {
             return .approval
         }
@@ -85,7 +88,7 @@ public enum NotificationTier {
     public static func tier(for category: Category) -> Tier {
         switch category {
         case .approval, .failure: return .interrupt
-        case .runCompleted: return .inbox
+        case .runCompleted, .feedback: return .inbox
         case .system: return .badgeOnly
         }
     }

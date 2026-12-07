@@ -141,6 +141,17 @@ final class AdminModelsDecodeTests: XCTestCase {
         XCTAssertEqual(vars.entries.first?.redactedValue, "sk-…51af")
     }
 
+    func testMonthToDatePrefersMatchingServerSnapshot() throws {
+        let json = """
+        {"month_to_date":{"month":"2026-12","timezone":"\(TimeZone.current.identifier)","total_tokens":321},
+         "daily":[{"day":"2026-12-02","input_tokens":7,"output_tokens":2}]}
+        """
+        let usage = try decoder.decode(UsageAnalytics.self, from: Data(json.utf8))
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-03T12:00:00Z"))
+        XCTAssertEqual(usage.monthToDate(date).tokens, 321)
+        XCTAssertNil(usage.restricted(to: "2026-12-01"..."2026-12-03").monthlySummary)
+    }
+
     func testMonthlyUsageExcludesPreviousMonthAndKeepsUnknownCost() throws {
         let data = Data(#"{"daily":[{"day":"2026-11-30","input_tokens":90,"estimated_cost":50},{"day":"2026-12-01","input_tokens":8,"output_tokens":2},{"day":"2026-12-02","input_tokens":1,"estimated_cost":1}]}"#.utf8)
         let usage = try decoder.decode(UsageAnalytics.self, from: data)

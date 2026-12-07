@@ -159,7 +159,7 @@ struct MemoryAdvancedView: View {
             // 287 件六：两段都换系统 .alert——第一段
             // 三选一用多钮承载，第二段走统一确认封装
             // （标题按范围点名对象，不再用「确认清空？」）
-            .alert("选择要清空的范围", isPresented: $showClearOptions) {
+            .blurScaleAlert(Text("选择要清空的范围"), isPresented: $showClearOptions) {
                 Button("清空全部记忆与档案", role: .destructive) {
                     resetTarget = "all"
                 }
@@ -453,8 +453,7 @@ struct MemoryProviderConfigView: View {
             Button(isSaving ? "保存中…" : "保存配置") {
                 Task { await save(config) }
             }
-            .buttonStyle(.odPrimary)
-            .disabled(isSaving)
+            .primaryAction(isLoading: isSaving)
         }
         .listRowBackground(Color.clear)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -502,6 +501,7 @@ struct MemoryProviderConfigView: View {
     }
 
     private func save(_ config: MemoryProviderConfig) async {
+        guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
         var changed: [String: JSONValue] = [:]

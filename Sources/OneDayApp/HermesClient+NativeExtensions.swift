@@ -5,48 +5,50 @@ import OneDayCore
 
 // MARK: 1. Provider OAuth & Nous Portal & Key Validation
 
-struct OAuthProviderItem: Identifiable, Codable, Hashable, Sendable {
+struct OAuthProviderItem: Identifiable, Decodable, Hashable, Sendable {
     let id: String
     let name: String
     let connected: Bool
     let account: String?
     let flowType: String?
-    let description: String?
+    let cliCommand: String?
+    let disconnectable: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case id, provider, name, label, connected, authenticated, active
-        case account, email, user, flowType = "flow_type", mode, description
+    var displayName: String {
+        switch id {
+        case "xai-oauth": "Grok"
+        case "openai-codex": "ChatGPT"
+        case "nous": "Nous"
+        case "qwen-oauth": "Qwen"
+        case "minimax-oauth": "MiniMax"
+        case "anthropic": "Anthropic"
+        case "claude-code": "Claude Code"
+        default: name
+        }
+    }
+
+    private enum Keys: String, CodingKey {
+        case id, provider, name, label, status, connected, authenticated, active, account, email, user
+        case flow, flowType = "flow_type", mode, cliCommand = "cli_command", disconnectable
+        case loggedIn = "logged_in", accountEmail = "account_email"
     }
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let rawID = (try? c.decode(String.self, forKey: .id))
-            ?? (try? c.decode(String.self, forKey: .provider))
-            ?? UUID().uuidString
-        self.id = rawID
-        self.name = (try? c.decode(String.self, forKey: .name))
-            ?? (try? c.decode(String.self, forKey: .label))
-            ?? rawID
-        self.connected = (try? c.decode(Bool.self, forKey: .connected))
-            ?? (try? c.decode(Bool.self, forKey: .authenticated))
-            ?? (try? c.decode(Bool.self, forKey: .active))
-            ?? false
-        self.account = (try? c.decode(String.self, forKey: .account))
-            ?? (try? c.decode(String.self, forKey: .email))
-            ?? (try? c.decode(String.self, forKey: .user))
-        self.flowType = (try? c.decode(String.self, forKey: .flowType))
-            ?? (try? c.decode(String.self, forKey: .mode))
-        self.description = try? c.decode(String.self, forKey: .description)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id)
-        try c.encode(name, forKey: .name)
-        try c.encode(connected, forKey: .connected)
-        try c.encodeIfPresent(account, forKey: .account)
-        try c.encodeIfPresent(flowType, forKey: .flowType)
-        try c.encodeIfPresent(description, forKey: .description)
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? c.decode(String.self, forKey: .provider)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? c.decodeIfPresent(String.self, forKey: .label) ?? id
+        let status = try? c.nestedContainer(keyedBy: Keys.self, forKey: .status)
+        let legacy = try c.decodeIfPresent(Bool.self, forKey: .connected)
+            ?? c.decodeIfPresent(Bool.self, forKey: .authenticated) ?? c.decodeIfPresent(Bool.self, forKey: .active)
+        connected = try status?.decodeIfPresent(Bool.self, forKey: .loggedIn) ?? legacy ?? false
+        let identity = try c.decodeIfPresent(String.self, forKey: .account)
+            ?? c.decodeIfPresent(String.self, forKey: .email) ?? c.decodeIfPresent(String.self, forKey: .user)
+        account = try status?.decodeIfPresent(String.self, forKey: .accountEmail)
+            ?? status?.decodeIfPresent(String.self, forKey: .email) ?? identity
+        flowType = try c.decodeIfPresent(String.self, forKey: .flow)
+            ?? c.decodeIfPresent(String.self, forKey: .flowType) ?? c.decodeIfPresent(String.self, forKey: .mode)
+        cliCommand = try c.decodeIfPresent(String.self, forKey: .cliCommand)
+        disconnectable = try c.decodeIfPresent(Bool.self, forKey: .disconnectable) ?? true
     }
 }
 
@@ -74,6 +76,8 @@ struct OAuthSessionResponse: Decodable, Sendable {
     let sessionID: String?
     let authURL: String?
     let verificationURI: String?
+    let pollInterval: Int
+    let expiresIn: Int
     let userCode: String?
     let status: String
     let connected: Bool
@@ -85,7 +89,8 @@ struct OAuthSessionResponse: Decodable, Sendable {
         case id
         case authURL = "auth_url"
         case url
-        case verificationURI = "verification_uri"
+        case verificationURI = "verification_uri", verificationURL = "verification_url"
+        case expiresIn = "expires_in", pollInterval = "poll_interval", errorMessage = "error_message"
         case userCode = "user_code"
         case status, state, connected, ok, message, error, detail
     }
@@ -96,16 +101,20 @@ struct OAuthSessionResponse: Decodable, Sendable {
             ?? (try? c.decode(String.self, forKey: .id))
         self.authURL = (try? c.decode(String.self, forKey: .authURL))
             ?? (try? c.decode(String.self, forKey: .url))
-        self.verificationURI = try? c.decode(String.self, forKey: .verificationURI)
+        self.verificationURI = (try? c.decode(String.self, forKey: .verificationURL))
+            ?? (try? c.decode(String.self, forKey: .verificationURI))
+        pollInterval = max(1, (try? c.decode(Int.self, forKey: .pollInterval)) ?? 3)
+        expiresIn = max(1, (try? c.decode(Int.self, forKey: .expiresIn)) ?? 900)
         self.userCode = try? c.decode(String.self, forKey: .userCode)
         let rawStatus = (try? c.decode(String.self, forKey: .status))
             ?? (try? c.decode(String.self, forKey: .state))
             ?? "pending"
         self.status = rawStatus
         self.connected = (try? c.decode(Bool.self, forKey: .connected))
-            ?? (rawStatus == "completed" || rawStatus == "connected" || rawStatus == "ok")
+            ?? ["approved", "completed", "connected", "ok"].contains(rawStatus)
         self.message = try? c.decode(String.self, forKey: .message)
-        self.error = (try? c.decode(String.self, forKey: .error))
+        self.error = (try? c.decode(String.self, forKey: .errorMessage))
+            ?? (try? c.decode(String.self, forKey: .error))
             ?? (try? c.decode(String.self, forKey: .detail))
     }
 }
@@ -123,7 +132,7 @@ struct NousPortalStatus: Decodable, Sendable {
         case loggedIn = "logged_in"
         case authenticated, connected, provider
         case activeProvider = "active_provider"
-        case email, user, plan, tier
+        case email, user, plan, tier, accountTier = "account_tier"
         case inferenceActive = "inference_active"
         case toolRoutes = "tool_routes"
         case routes, summary, message
@@ -139,7 +148,8 @@ struct NousPortalStatus: Decodable, Sendable {
             ?? (try? c.decode(String.self, forKey: .provider))
         self.email = (try? c.decode(String.self, forKey: .email))
             ?? (try? c.decode(String.self, forKey: .user))
-        self.plan = (try? c.decode(String.self, forKey: .plan))
+        self.plan = (try? c.decode(String.self, forKey: .accountTier))
+            ?? (try? c.decode(String.self, forKey: .plan))
             ?? (try? c.decode(String.self, forKey: .tier))
         self.inferenceActive = (try? c.decode(Bool.self, forKey: .inferenceActive)) ?? self.loggedIn
         self.toolRoutes = (try? c.decode([String: String].self, forKey: .toolRoutes))
@@ -1090,11 +1100,11 @@ extension HermesClient {
 
     // MARK: 7. Gateway Drain / Migrate & Git Extras
 
-    func gatewayDrain(config: ServerConfig) async throws -> OpsDiagnosticResult {
+    func gatewayDrain(config: ServerConfig, cancel: Bool) async throws -> OpsDiagnosticResult {
         try await sendJSONDecoding(
             config: config, path: "/api/gateway/drain",
             method: "POST", endpoint: L10n.string("网关优雅排空"),
-            body: [:]
+            body: ["action": .string(cancel ? "cancel" : "drain")]
         )
     }
 
@@ -1332,8 +1342,8 @@ extension HermesClientProtocol {
         try await concreteClient.fsGitRoot(config: config, path: path)
     }
 
-    func gatewayDrain(config: ServerConfig) async throws -> OpsDiagnosticResult {
-        try await concreteClient.gatewayDrain(config: config)
+    func gatewayDrain(config: ServerConfig, cancel: Bool) async throws -> OpsDiagnosticResult {
+        try await concreteClient.gatewayDrain(config: config, cancel: cancel)
     }
 
     func gatewayMigratePlan(config: ServerConfig) async throws -> GatewayMigratePlan {

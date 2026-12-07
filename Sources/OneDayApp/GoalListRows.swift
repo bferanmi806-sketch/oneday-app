@@ -608,7 +608,7 @@ struct GoalOrganizerView: View {
         .disabled(layout.busy)
         .task(id: board) { await layout.load(app: app, board: board) }
         .refreshable { await layout.load(app: app, board: board) }
-        .alert("新建文件夹", isPresented: $namingFolder) {
+        .blurScaleAlert(Text("新建文件夹"), isPresented: $namingFolder) {
             TextField("文件夹名称", text: $newFolder)
             Button("取消", role: .cancel) {}
             Button("创建") {

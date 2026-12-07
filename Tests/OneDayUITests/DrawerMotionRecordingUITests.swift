@@ -11,12 +11,12 @@ final class DrawerMotionRecordingUITests: XCTestCase {
 
     func testDrawerShortDragReturnsThenFastSwipeOpens() {
         let app = XCUIApplication()
-        app.launchArguments = ["-odDemoMode"]
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         let open = app.buttons["drawer.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 15))
         let window = app.windows.firstMatch
-        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.45))
         let short = window.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.45))
         edge.press(forDuration: 0.08, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(open.isHittable)
@@ -27,6 +27,34 @@ final class DrawerMotionRecordingUITests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.45)).tap()
         XCTAssertTrue(open.waitForExistence(timeout: 6))
         XCTAssertTrue(open.isHittable)
+    }
+
+    func testDrawerEdgeReopensAfterSwitchingToScrollingTabs() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let open = app.buttons["drawer.open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        open.tap()
+
+        let settings = app.buttons["设置"].firstMatch
+        let window = app.windows.firstMatch
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.43))
+        let far = window.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.43))
+
+        for title in ["动态", "点子", "目标", "资源库"] {
+            let row = app.buttons[title].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8), title)
+            row.tap()
+            XCTAssertTrue(open.waitForExistence(timeout: 8), title)
+            let closed = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isHittable == true"), object: open
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 8), .completed, title)
+            edge.press(forDuration: 0.05, thenDragTo: far, withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(settings.waitForExistence(timeout: 6), title)
+            XCTAssertFalse(open.isHittable, title)
+        }
     }
 
     func testDriveDrawerOpenCloseThreeTimes() throws {

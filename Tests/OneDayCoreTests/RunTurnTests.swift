@@ -312,7 +312,7 @@ final class RunTurnTests: XCTestCase {
     func testAlreadyStreamedInterimDoesNotAppendTextAgain() {
         let replay = parse(#"data: {"seq":12,"event":"message.interim","text":"处理中","already_streamed":true}"#)
         XCTAssertEqual(replay?.seq, 12)
-        XCTAssertEqual(replay?.event, .other(name: "message.interim"))
+        XCTAssertEqual(replay?.event, .interimBoundary)
     }
 
     func testRepeatedRowIDDoesNotDuplicateBubbleAndDifferentIDsRemainDistinct() {

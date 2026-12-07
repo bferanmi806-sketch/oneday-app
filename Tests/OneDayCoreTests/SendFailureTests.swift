@@ -15,14 +15,14 @@ final class SendFailureTests: XCTestCase {
             (.unexpectedStatus(endpoint: "runs", status: 401), .authRejected),
             (.unexpectedStatus(endpoint: "runs", status: 403), .authRejected),
             (.unexpectedStatus(endpoint: "runs", status: 402), .billingRejected),
-            (.unexpectedStatus(endpoint: "runs", status: 409), .queueFull),
+            (.unexpectedStatus(endpoint: "runs", status: 409), .sendConflict),
             (.unexpectedStatus(endpoint: "runs", status: 429), .rateLimited),
             (.unexpectedStatus(endpoint: "runs", status: 500), .serverRejected),
             (.unexpectedStatus(endpoint: "runs", status: 503), .serverRejected),
             (.unexpectedStatus(endpoint: "runs", status: 400), .businessRejected),
             (.unexpectedStatus(endpoint: "runs", status: 422), .businessRejected),
             (.serverError(endpoint: "runs", status: 500, code: "queue_full"), .queueFull),
-            (.serverError(endpoint: "runs", status: 409, code: "session_busy"), .queueFull),
+            (.serverError(endpoint: "runs", status: 409, code: "session_busy"), .businessRejected),
             (.serverError(endpoint: "runs", status: 502, code: "bad_gateway"), .serverRejected)
         ]
         for (error, expected) in cases {
@@ -118,7 +118,7 @@ final class SendFailureTests: XCTestCase {
             [.offlineNotSent, .transportInterrupted, .hostUnreachable]
         )
         let global = SendFailureKind.allCases.filter(\.presentsGlobally)
-        XCTAssertEqual(Set(global), [.authRejected, .serverRejected])
+        XCTAssertEqual(Set(global), [.authRejected, .serverRejected, .gatewayDraining])
         let gates = SendFailureKind.allCases.filter(\.isWaitGate)
         XCTAssertEqual(gates, [.rateLimited])
         // 运行面全体不准自动（生成失败永不自动重发）
@@ -268,6 +268,14 @@ final class SendFailureTests: XCTestCase {
             ),
             .rejected
         )
+    }
+
+    func testGatewayDrainRefusesSubmitBeforeAdmission() {
+        let body = Data(#"{"error":{"code":"gateway_draining","message":"Gateway is draining existing work; retry shortly."}}"#.utf8)
+        let error = HermesError.fromChatHTTPResponse(endpoint: "发送接口", status: 503, data: body)
+        XCTAssertEqual(RunSubmitRetry.classify(error), .rejected)
+        XCTAssertEqual(SendFailureKind.classify(submit: error), .gatewayDraining)
+        XCTAssertFalse(SendFailureKind.gatewayDraining.allowsAutoRetry)
     }
 
     func testRunSubmitRetryClassificationTable() {

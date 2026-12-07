@@ -265,7 +265,7 @@ struct CloudComputerTakeoverSheet: View {
             } else {
                 VStack(spacing: 14) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(DesignTokens.pageTitle)
+                        .font(DesignTokens.largeTitleBase)
                         .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                     Text(store.liveStreamError ?? "当前未获取到实时流地址")
                         .font(.footnote)
@@ -489,7 +489,7 @@ struct CloudComputerTakeoverSheet: View {
                                 .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                         } else {
                             Image(systemName: "desktopcomputer")
-                                .font(DesignTokens.pageTitle)
+                                .font(DesignTokens.largeTitleBase)
                                 .foregroundStyle(DesignTokens.onAccent.opacity(0.6))
                             Button("唤醒并获取画面") {
                                 Task { await store.refreshScreenshot(appState: appState) }

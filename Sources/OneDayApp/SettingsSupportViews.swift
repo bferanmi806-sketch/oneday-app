@@ -3,32 +3,20 @@ import OneDayCore
 import SwiftUI
 import UIKit
 
-/// 版本字面单源（设置页重塑 §164）：设置页脚与关于
-/// 页 hero 共用——发版五处同改时本文件一处即两面
-/// （版本源第五处自此收敛为本常量，grep 校验照旧
-/// 命中版本号字面）
+/// The installed build is the source of truth for both settings and About.
 enum OneDayVersionLabel {
     static var productName: String { L10n.string("有天") }
-    /// 现读 Bundle 真值（台账 175/§391 纠偏：旧字面量
-    /// 停在 v0.50.78、与发货版本脱节——版本显示自此只
-    /// 认包内 CFBundle 值，读不到才回落字面量兜底）
-    private static var bundleVersion: (String, String)? {
-        guard let info = Bundle.main.infoDictionary,
-              let short = info["CFBundleShortVersionString"]
-                as? String,
-              let build = info["CFBundleVersion"] as? String
-        else { return nil }
-        return (short, build)
-    }
 
-    static var full: String {
-        bundleVersion.map { "\(productName) v\($0.0) (\($0.1))" }
-            ?? "\(productName) v1.0.0 (258)"
-    }
+    static var full: String { "\(productName) \(hero)" }
 
     static var hero: String {
-        bundleVersion.map { "v\($0.0) (\($0.1))" }
-            ?? "v1.0.0 (258)"
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return L10n.string("版本未知")
+        }
+        guard let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else {
+            return "v\(version)"
+        }
+        return "v\(version) (\(build))"
     }
 }
 
@@ -129,70 +117,76 @@ struct AppIconView: View {
     }
 }
 
-// 支持组行盒已于台账 198 收敛 B7 上收设计层
-// OneDayMetrics.settingsRowInsets 单源（口径不变）
-
-/// 支持组组头（台账 198 收敛 B7：走设计层共用件
-/// SettingsSectionHeader，本文件只留转发壳保既有
-/// 调用点不动；题在此处先经 L10n 取词）
 private func supportHeader(_ title: String) -> some View {
     SettingsSectionHeader(L10n.string(title))
 }
 
-// MARK: - 帮助与反馈
+private struct SupportRowLabel: View {
+    let symbol: String
+    let title: String
+    var subtitle: String? = nil
+    var external = false
+    var brandAsset: String? = nil
 
-/// 帮助以常见问题、自助诊断和反馈为主。版本更新记录不放在求助路径。
-struct HelpView: View {
-    @Environment(AppState.self) private var appState
-    private enum Topic: String, CaseIterable { case guide = "使用指南", support = "反馈与支持" }
-    @State private var topic = Topic.guide
-    @State private var feedbackHistory: [FeedbackHistoryEntry] = []
-    @State private var faqQuery = ""
-    /// 正在重发的留底条目 id（防重复点＋行内进度）
-    @State private var resendingEntryIDs: Set<String> = []
-
-    private struct FAQItem: Identifiable {
-        let id: String
-        let icon: String
-        let question: String
-        let answer: String
+    var body: some View {
+        HStack(spacing: OneDayMetrics.spacingSM) {
+            if let brandAsset {
+                Image(brandAsset)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+            } else {
+                SettingsRowIcon(symbol: symbol)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L10n.string(title))
+                    .font(.rowTitleL)
+                    .foregroundStyle(DesignTokens.primaryText)
+                if let subtitle {
+                    Text(L10n.string(subtitle))
+                        .font(.footnote)
+                        .foregroundStyle(DesignTokens.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: OneDayMetrics.spacingS)
+            if external {
+                Image(systemName: "arrow.up.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DesignTokens.tertiaryText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        .contentShape(Rectangle())
     }
+}
 
-    private static let faqItems: [FAQItem] = [
-        FAQItem(
-            id: "server-url",
-            icon: "server.rack",
-            question: L10n.string("服务器地址应该怎么填？"),
-            answer: L10n.string("请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。")
-        ),
-        FAQItem(
-            id: "auth-mode",
-            icon: "person.crop.circle",
-            question: L10n.string("登录后还要填密钥吗？"),
-            answer: L10n.string("不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。")
-        ),
-        FAQItem(
-            id: "no-reply",
-            icon: "sparkles",
-            question: L10n.string("连接成功了，但发消息没有回复怎么办？"),
-            answer: L10n.string("通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。")
-        ),
-        FAQItem(
-            id: "privacy-safe",
-            icon: "lock.shield",
-            question: L10n.string("我的聊天记录和本机权限数据会被上传吗？"),
-            answer: L10n.string("不会。有天 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。")
-        ),
-    ]
-
-    private var filteredFAQItems: [FAQItem] {
-        let needle = faqQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return Self.faqItems }
-        return Self.faqItems.filter {
-            $0.question.lowercased().contains(needle)
-                || $0.answer.lowercased().contains(needle)
+@ViewBuilder
+private func supportLink(
+    _ title: String,
+    symbol: String = "",
+    url: String,
+    brandAsset: String? = nil
+) -> some View {
+    if let destination = URL(string: url) {
+        Link(destination: destination) {
+            SupportRowLabel(symbol: symbol, title: title, external: true, brandAsset: brandAsset)
         }
     }
+}
+
+// MARK: - Support
+
+struct HelpView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
+    @State private var feedbackHistory: [FeedbackHistoryEntry] = []
+    @State private var resendingEntryIDs: Set<String> = []
 
     /// 未确认的状态变化（留底未读标记派生，与记录
     /// 节红点同源）：横幅只由此驱动，用户确认后同消
@@ -206,40 +200,86 @@ struct HelpView: View {
 
     var body: some View {
         List {
-            if faqQuery.isEmpty {
-                Section {
-                    Picker(L10n.string("帮助"), selection: $topic) {
-                        ForEach(Topic.allCases, id: \.self) { topic in Text(LocalizedStringKey(topic.rawValue)).tag(topic) }
-                    }.pickerStyle(.segmented)
-                }.listRowBackground(Color.clear)
+            contactSection
+            statusChangeBannerSection
+            troubleshootingSection
+            if !feedbackHistory.isEmpty {
+                feedbackHistorySection
             }
-            if !faqQuery.isEmpty || topic == .guide {
-                faqSection
-                if faqQuery.isEmpty { selfServiceSection }
-            } else {
-                statusChangeBannerSection
-                feedbackPrimarySection
-                if !feedbackHistory.isEmpty { feedbackHistorySection }
-                communitySection
-            }
+            communitySection
         }
         .settingsListLayout()
-        .searchable(text: $faqQuery, prompt: Text("搜索问题"))
-        .pageSelectionMotion(topic)
-        .navigationTitle("帮助")
+        .listRowSeparatorTint(DesignTokens.separator)
+        .navigationTitle("支持")
         .modifier(SettingsDetailTitle())
         .onAppear {
             feedbackHistory = FeedbackHistoryStore.load()
         }
         .task {
-            // 页面出现即刷新未关闭工单状态（2026-12-02
-            // 闭环最小版）：对账在 FeedbackStatusSync，
-            // 有推进才落盘；404/离线保持留底状态兜底
             let outcome = await FeedbackStatusService.refresh(
                 entries: FeedbackHistoryStore.load()
             )
             feedbackHistory = outcome.entries
         }
+    }
+
+    private var contactSection: some View {
+        Section {
+            NavigationLink(value: SettingsRoute.feedback(.bug)) {
+                SupportRowLabel(
+                    symbol: "exclamationmark.bubble",
+                    title: "报告问题",
+                    subtitle: "描述你遇到的问题，可附截图和诊断信息。"
+                )
+            }
+            NavigationLink(value: SettingsRoute.feedback(.feature)) {
+                SupportRowLabel(
+                    symbol: "lightbulb",
+                    title: "功能建议",
+                    subtitle: "告诉我们你希望有天能做什么。"
+                )
+            }
+            supportLink("邮件联系", url: "mailto:\(FeedbackEndpointConfig.supportEmail)", brandAsset: "BrandGmail")
+        } header: {
+            supportHeader("获取帮助")
+        }
+        .listRowBackground(settingsRowSurface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var troubleshootingSection: some View {
+        Section {
+            NavigationLink {
+                AppDiagnosticsView()
+            } label: {
+                SupportRowLabel(
+                    symbol: "doc.text.magnifyingglass",
+                    title: "App 诊断",
+                    subtitle: "查看或导出本机的脱敏诊断报告。"
+                )
+            }
+            NavigationLink {
+                SupportFAQView()
+            } label: {
+                SupportRowLabel(symbol: "questionmark.circle", title: "常见问题")
+            }
+        } header: {
+            supportHeader("自助排查")
+        }
+        .listRowBackground(settingsRowSurface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var communitySection: some View {
+        Section {
+            supportLink("Telegram", url: "https://t.me/threedog03", brandAsset: "ChannelTelegram")
+            supportLink("X", url: "https://x.com/inkroot001", brandAsset: "SupportXLogo")
+            supportLink("GitHub Issues", url: "https://github.com/yyyyymmmmm/oneday-app/issues", brandAsset: "SupportGitHubLogo")
+        } header: {
+            supportHeader("社区")
+        }
+        .listRowBackground(settingsRowSurface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     /// 状态变化横幅（降级送达面，2026-12-02 闭环最
@@ -278,9 +318,9 @@ struct HelpView: View {
                         .font(.footnote.weight(.semibold))
                 }
             } header: {
-                supportHeader(L10n.string("反馈状态更新"))
+                supportHeader("反馈状态更新")
             }
-            .listRowBackground(DesignTokens.rowBackground)
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -312,48 +352,6 @@ struct HelpView: View {
         case .fixed: return DesignTokens.successText
         case .closed: return DesignTokens.tertiaryText
         }
-    }
-
-    private var feedbackPrimarySection: some View {
-        Section {
-            NavigationLink(value: SettingsRoute.feedback(.bug)) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "paperplane")
-                    Text("提交反馈")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-
-            NavigationLink(value: SettingsRoute.feedback(.feature)) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "lightbulb")
-                    Text("功能建议")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-        } header: {
-            supportHeader(L10n.string("反馈"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var faqSearchSection: some View {
-        Section {
-            SettingsCapsuleSearchBar(placeholder: L10n.string("搜索常见问题"), text: $faqQuery)
-                .padding(.vertical, 4)
-        }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-        .listRowSeparator(.hidden)
     }
 
     private var feedbackHistorySection: some View {
@@ -432,7 +430,7 @@ struct HelpView: View {
             }
         } header: {
             HStack(spacing: 6) {
-                supportHeader(L10n.string("最近提交记录"))
+                supportHeader("最近提交记录")
                 if !unseenStatusChanges.isEmpty {
                     Circle()
                         .fill(DesignTokens.danger)
@@ -445,478 +443,279 @@ struct HelpView: View {
                 Spacer(minLength: 0)
             }
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
-
-    private var faqSection: some View {
-        Section {
-            if filteredFAQItems.isEmpty {
-                Text("没有匹配的问题，试试别的关键词，或直接提交反馈。")
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-            } else {
-                ForEach(filteredFAQItems) { item in
-                    NavigationLink {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 16) {
-                                Text(item.question).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                                Text(item.answer).textSelection(.enabled)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
-                        }.navigationTitle("使用指南").navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        Label(item.question, systemImage: item.icon).foregroundStyle(DesignTokens.primaryText)
-                    }
-                }
-            }
-        } header: {
-            supportHeader(L10n.string("常见问题"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var selfServiceSection: some View {
-        Section {
-            NavigationLink(value: SettingsRoute.connectionSelfCheck) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "antenna.radiowaves.left.and.right")
-                    Text("连接自检")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            NavigationLink(value: SettingsRoute.healthCheck) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "stethoscope")
-                    Text("体检")
-                        .font(.rowTitleL)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-        } header: {
-            supportHeader(L10n.string("排查"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var communitySection: some View {
-        Section {
-            linkRow(icon: "envelope", color: DesignTokens.primaryText, title: L10n.string("邮件"), subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
-            brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
-            brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
-            linkRow(icon: "text.bubble", color: DesignTokens.primaryText, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
-            linkRow(icon: "book.closed", color: DesignTokens.primaryText, title: L10n.string("文档"), subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
-        } header: {
-            supportHeader(L10n.string("联系"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private func helpRow(
-        icon: String, color: Color, title: String, text: String
-    ) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: icon)
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L10n.string(title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(DesignTokens.primaryText)
-                Text(L10n.string(text))
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
-
-    private func linkRow(
-        icon: String, color: Color, title: String, subtitle: String?, url: String
-    ) -> some View {
-        Link(destination: URL(string: url)!) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: icon)
-                Text(L10n.string(title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(DesignTokens.primaryText)
-                Spacer(minLength: OneDayMetrics.spacingS)
-                Image(systemName: "arrow.up.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DesignTokens.tertiaryText)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-    }
-
-
 }
 
+private struct SupportFAQView: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
+    @State private var faqQuery = ""
 
-// MARK: - 品牌标行图标（X / Telegram）
-
-/// X 与 Telegram 的真实品牌形：矢量路径手写（X 为官方 24×24 标志路径；
-/// Telegram 为纸飞机品牌形），单色填充行墨色，与 SF 符号行图标同槽（28×28、
-/// 形体约 20pt），不许彩色大 logo 破坏列表统一。不从网上拖图。
-private enum BrandMark {
-    case x
-    case telegram
-}
-
-/// X 官方标志（24×24 视口，几何取自品牌标志路径）。
-private struct XBrandShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let s = min(rect.width, rect.height) / 24
-        let ox = rect.minX + (rect.width - 24 * s) / 2
-        let oy = rect.minY + (rect.height - 24 * s) / 2
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
-        path.move(to: p(18.244, 2.25))
-        path.addLine(to: p(21.552, 2.25))
-        path.addLine(to: p(14.325, 10.51))
-        path.addLine(to: p(22.827, 21.75))
-        path.addLine(to: p(16.17, 21.75))
-        path.addLine(to: p(10.956, 14.933))
-        path.addLine(to: p(4.99, 21.75))
-        path.addLine(to: p(1.68, 21.75))
-        path.addLine(to: p(9.41, 12.915))
-        path.addLine(to: p(1.254, 2.25))
-        path.addLine(to: p(8.08, 2.25))
-        path.addLine(to: p(12.793, 8.481))
-        path.closeSubpath()
-        path.move(to: p(17.083, 19.77))
-        path.addLine(to: p(18.916, 19.77))
-        path.addLine(to: p(7.084, 4.126))
-        path.addLine(to: p(5.117, 4.126))
-        path.closeSubpath()
-        return path
+    private enum Topic: String, CaseIterable {
+        case connection = "连接与登录"
+        case chat = "对话与模型"
+        case privacy = "隐私与数据"
     }
-}
 
-/// Telegram 纸飞机品牌形（448×512 视口，几何取自品牌纸飞机剪影路径；
-/// 仅飞机本身，不带圆形底——小尺寸行图标里圆底会糊成实心盘）。
-private struct TelegramBrandShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let s = min(rect.width / 448, rect.height / 512)
-        let ox = rect.minX + (rect.width - 448 * s) / 2
-        let oy = rect.minY + (rect.height - 512 * s) / 2
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
-        path.move(to: p(446.7, 98.6))
-        path.addLine(to: p(379.1, 417.4))
-        path.addCurve(to: p(341.8, 434.8), control1: p(374.0, 439.9), control2: p(360.7, 445.4))
-        path.addLine(to: p(238.8, 358.9))
-        path.addLine(to: p(189.1, 406.7))
-        path.addCurve(to: p(168.3, 416.8), control1: p(183.6, 412.2), control2: p(179.0, 416.8))
-        path.addLine(to: p(175.7, 311.9))
-        path.addLine(to: p(366.6, 139.4))
-        path.addCurve(to: p(353.7, 135.3), control1: p(374.9, 132.0), control2: p(364.8, 127.9))
-        path.addLine(to: p(117.8, 284.0))
-        path.addLine(to: p(16.2, 252.2))
-        path.addCurve(to: p(20.8, 219.5), control1: p(-5.9, 245.3), control2: p(-6.3, 230.1))
-        path.addLine(to: p(418.2, 1.2))
-        path.addCurve(to: p(446.7, 98.6), control1: p(436.7, -4.5), control2: p(448.2, 6.4))
-        path.closeSubpath()
-        return path
+    private struct FAQItem: Identifiable {
+        let id: String
+        let topic: Topic
+        let icon: String
+        let question: String
+        let answer: String
     }
-}
 
-private struct BrandMarkIcon: View {
-    let mark: BrandMark
+    private static let faqItems: [FAQItem] = [
+        FAQItem(
+            id: "server-url",
+            topic: .connection,
+            icon: "server.rack",
+            question: "服务器地址应该怎么填？",
+            answer: L10n.string("请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。")
+        ),
+        FAQItem(
+            id: "auth-mode",
+            topic: .connection,
+            icon: "person.crop.circle",
+            question: "登录后还要填密钥吗？",
+            answer: L10n.string("不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。")
+        ),
+        FAQItem(
+            id: "no-reply",
+            topic: .chat,
+            icon: "sparkles",
+            question: "连接成功了，但发消息没有回复怎么办？",
+            answer: L10n.string("先在「设置 → 模型与服务商」检查默认模型和服务商配置。然后前往「设置 → 服务器」测试连接。如果仍无回复，可在「支持」报告问题并附上诊断。")
+        ),
+        FAQItem(
+            id: "privacy-safe",
+            topic: .privacy,
+            icon: "lock.shield",
+            question: "我的聊天记录和本机权限数据会被上传吗？",
+            answer: L10n.string("不会。有天 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。")
+        ),
+    ]
 
-    var body: some View {
-        Group {
-            switch mark {
-            case .x: XBrandShape().frame(width: 20, height: 20)
-            case .telegram: TelegramBrandShape().frame(width: 20, height: 20)
-            }
+    private var filteredFAQItems: [FAQItem] {
+        let query = faqQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return Self.faqItems }
+        return Self.faqItems.filter {
+            L10n.string($0.question).localizedCaseInsensitiveContains(query)
+                || $0.answer.localizedCaseInsensitiveContains(query)
+                || L10n.string($0.topic.rawValue).localizedCaseInsensitiveContains(query)
         }
-        .foregroundStyle(DesignTokens.primaryText)
-        .frame(width: 28, height: 28)
-        .accessibilityHidden(true)
-    }
-}
-
-/// 品牌标链接行：与同文件 linkRow 同形态（图标槽＋标题＋右上箭头），只把图标换成真实品牌形。
-private func brandLinkRow(mark: BrandMark, title: String, url: String) -> some View {
-    Link(destination: URL(string: url)!) {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            BrandMarkIcon(mark: mark)
-            Text(L10n.string(title))
-                .font(.rowTitleL)
-                .foregroundStyle(DesignTokens.primaryText)
-            Spacer()
-            Image(systemName: "arrow.up.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(DesignTokens.tertiaryText)
-                .accessibilityHidden(true)
-        }
-        .frame(minHeight: OneDayMetrics.settingsRowHeight)
-        .contentShape(Rectangle())
-    }
-}
-
-// MARK: - 关于
-
-/// 大厂级「关于 OneDay」页：旗舰品牌 Hero（点按复制完整版本与系统信息）+
-/// 快捷反馈与分享 + 法律与隐私承诺 + 开源署名与致谢
-struct AboutView: View {
-    @State private var versionCopied = false
-    @State private var releaseCardPresented = false
-
-    private var copyableVersionSummary: String {
-        let os = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(OneDayVersionLabel.full) · iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
     }
 
     var body: some View {
         List {
-            heroSection
-            Section {
-                Button { releaseCardPresented = true } label: {
-                    Label(L10n.string("最新发布"), systemImage: "doc.text").foregroundStyle(DesignTokens.primaryText)
-                }
-                ShareLink(item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!) {
-                    Label(L10n.string("分享 Hodie"), systemImage: "square.and.arrow.up").foregroundStyle(DesignTokens.primaryText)
+            let results = filteredFAQItems
+            if results.isEmpty {
+                ContentUnavailableView.search(text: faqQuery)
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(Topic.allCases, id: \.self) { topic in
+                let articles = results.filter { $0.topic == topic }
+                if !articles.isEmpty {
+                    Section {
+                        ForEach(articles) { article in
+                            NavigationLink {
+                                articlePage(article)
+                            } label: {
+                                SupportRowLabel(symbol: article.icon, title: article.question)
+                            }
+                        }
+                    } header: {
+                        supportHeader(topic.rawValue)
+                    }
+                    .listRowBackground(settingsRowSurface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
             }
-            .listRowBackground(DesignTokens.rowBackground)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-            legalSection
-            openSourceSection
+
             Section {
-                NavigationLink(value: SettingsRoute.help) { Label(L10n.string("帮助"), systemImage: "questionmark.circle") }
-                NavigationLink(value: SettingsRoute.feedback(.other)) { Label(L10n.string("意见反馈"), systemImage: "paperplane") }
-            }.foregroundStyle(DesignTokens.primaryText)
-            .listRowBackground(DesignTokens.rowBackground)
+                NavigationLink(value: SettingsRoute.feedback(.bug)) {
+                    SupportRowLabel(symbol: "exclamationmark.bubble", title: "报告问题")
+                }
+            } header: {
+                supportHeader("还需要帮助？")
+            }
+            .listRowBackground(settingsRowSurface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
-            creditsFooter
         }
         .settingsListLayout()
         .listRowSeparatorTint(DesignTokens.separator)
-        .toolbarBackground(DesignTokens.pageBackground, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .navigationTitle("关于")
+        .searchable(text: $faqQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("搜索问题"))
+        .navigationTitle("常见问题")
         .modifier(SettingsDetailTitle())
-        .sheet(isPresented: $releaseCardPresented) {
-            ReleaseEvidenceCardView()
-        }
     }
 
-    private var heroSection: some View {
-        Section {
-            VStack(alignment: .center, spacing: 10) {
-                AppIconView(size: 68, cornerRadius: 17)
-                Text(OneDayVersionLabel.productName).font(.title.weight(.bold))
-                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(DesignTokens.secondaryText)
-                Button {
-                    UIPasteboard.general.string = copyableVersionSummary
-                    Haptics.success()
-                    versionCopied = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.6))
-                        versionCopied = false
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(versionCopied ? L10n.string("已复制") : OneDayVersionLabel.hero)
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(versionCopied ? DesignTokens.successText : DesignTokens.secondaryText)
-                        Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(versionCopied ? DesignTokens.successText : DesignTokens.tertiaryText)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 28)
-                    .background(DesignTokens.cardSurface, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .animation(.snappy(duration: 0.2), value: versionCopied)
-                .padding(.top, 4)
+    private func articlePage(_ article: FAQItem) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
+                Text(L10n.string(article.question))
+                    .font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(article.answer)
+                    .textSelection(.enabled)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .foregroundStyle(DesignTokens.primaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(OneDayMetrics.spacingL)
         }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .background { ThemedPageBackground() }
+        .navigationTitle("使用指南")
+        .navigationBarTitleDisplayMode(.inline)
     }
-
-    private var legalSection: some View {
-        Section {
-            legalRow(icon: "lock.shield", color: DesignTokens.primaryText, title: L10n.string("隐私政策"), route: .privacy)
-            legalRow(icon: "doc.text", color: DesignTokens.primaryText, title: L10n.string("用户协议"), route: .terms)
-        } header: {
-            supportHeader(L10n.string("条款"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private func legalRow(
-        icon: String, color: Color, title: String, route: SettingsRoute
-    ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: icon)
-                Text(L10n.string(title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(DesignTokens.primaryText)
-                Spacer(minLength: OneDayMetrics.spacingS)
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-    }
-
-    private var openSourceSection: some View {
-        Section {
-            linkRow(icon: "envelope", color: DesignTokens.primaryText, title: L10n.string("邮件"), url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
-            brandLinkRow(mark: .telegram, title: "Telegram", url: "https://t.me/threedog03")
-            brandLinkRow(mark: .x, title: "X", url: "https://x.com/inkroot001")
-            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: DesignTokens.primaryText, title: L10n.string("OneDay 开源"), url: "https://github.com/yyyyymmmmm/oneday-app")
-            linkRow(icon: "cpu", color: DesignTokens.primaryText, title: L10n.string("Hermes 开源"), url: "https://github.com/NousResearch/hermes-agent")
-        } header: {
-            supportHeader(L10n.string("联系与开源"))
-        }
-        .listRowBackground(DesignTokens.rowBackground)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var creditsFooter: some View {
-        Section {
-            Text("© 2026 Hodie")
-                .font(.caption2)
-                .foregroundStyle(DesignTokens.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, 6)
-                .listRowBackground(Color.clear)
-        }
-    }
-
-    private func linkRow(icon: String, color: Color, title: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: icon)
-                Text(L10n.string(title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(DesignTokens.primaryText)
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DesignTokens.tertiaryText)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-    }
-
 }
 
-// MARK: - 发布卡（试版）
-
-/// 随安装包发布的交付证据。首版只呈现已验收的本次发布，
-/// 不伪造在线状态；后续再接入发布记录与例行模板。
-private enum ReleaseEvidence {
-    static let version = "1.0.4"
-    static let build = "295"
-    static let sourceRevision = "d1c90748"
-    static let bundleID = "site.didichou.oneday"
-    static let sha256 = "f53425f0f3bae89a7e3ffc4823867c126785623f1fb879bbe1e368db0f4165fa"
-    static let archivePath = "OneDay/Releases/iOS/1.0.4 (295)"
-    static let latestPath = "OneDay/Releases/iOS/latest"
-}
-
-private struct ReleaseEvidenceCardView: View {
-    @Environment(\.dismiss) private var dismiss
+private struct AppDiagnosticsView: View {
+    @Environment(AppState.self) private var appState
+    @State private var report: String?
+    @State private var shareItem: FileShareItem?
+    @State private var exportFailed = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("发布卡")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(DesignTokens.primaryText)
-                        Text("把每次出包的版本、校验、签名与归档证据收在一起，发布前后一眼核验。")
-                            .font(.body)
-                            .foregroundStyle(DesignTokens.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
+                Text("报告在本机生成。分享前请先检查报告内容。")
+                    .font(.footnote)
+                    .foregroundStyle(DesignTokens.secondaryText)
+                if let report {
+                    Text(report)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(DesignTokens.primaryText)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("support.diagnostics.report")
+                } else {
+                    ProgressView()
+                        .accessibilityLabel("正在整理诊断信息…")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(OneDayMetrics.spacingL)
+        }
+        .background { ThemedPageBackground() }
+        .navigationTitle("App 诊断")
+        .modifier(SettingsDetailTitle())
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    guard let report else { return }
+                    do {
+                        shareItem = try FileShareItem.write(
+                            data: Data(report.utf8),
+                            name: "hodie-app-diagnostics.txt"
+                        )
+                    } catch {
+                        exportFailed = true
                     }
-                    .padding(.vertical, 8)
+                } label: {
+                    Label("导出诊断", systemImage: "square.and.arrow.up")
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .disabled(report == nil)
+            }
+        }
+        .task {
+            guard report == nil else { return }
+            let snapshot = FeedbackService.collectDiagnostics(appState: appState)
+            report = FeedbackService.diagnosticsExportText(snapshot: snapshot)
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
+        }
+        .alert("无法导出诊断", isPresented: $exportFailed) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("请稍后重试。")
+        }
+    }
+}
 
-                Section(L10n.string("验收")) {
-                    evidenceRow(L10n.string("版本与构建"), value: "v\(ReleaseEvidence.version) (\(ReleaseEvidence.build))")
-                    evidenceRow(L10n.string("包名"), value: ReleaseEvidence.bundleID)
-                    evidenceRow(L10n.string("签名"), value: "未签名 · 已核验")
-                    evidenceRow("SHA-256", value: ReleaseEvidence.sha256, monospaced: true)
-                }
-                .listRowBackground(DesignTokens.rowBackground)
+// MARK: - About
 
-                Section(L10n.string("归档")) {
-                    evidenceRow(L10n.string("主线基线"), value: ReleaseEvidence.sourceRevision, monospaced: true)
-                    evidenceRow(L10n.string("NAS 发布目录"), value: ReleaseEvidence.archivePath)
-                    evidenceRow(L10n.string("latest 入口"), value: ReleaseEvidence.latestPath + L10n.string(" · 校验一致"))
-                }
-                .listRowBackground(DesignTokens.rowBackground)
+struct AboutView: View {
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
+    @State private var versionCopied = false
 
-                Section(L10n.string("说明")) {
-                    Label(L10n.string("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与读取结果。"), systemImage: "info.circle")
-                        .font(.footnote)
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: OneDayMetrics.spacingS) {
+                    AppIconView(size: 64, cornerRadius: 16)
+                    Text(OneDayVersionLabel.productName)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(DesignTokens.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("适用于自托管 Hermes Agent 的 iPhone 客户端。")
+                        .font(.subheadline)
                         .foregroundStyle(DesignTokens.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    versionButton
                 }
-                .listRowBackground(DesignTokens.rowBackground)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, OneDayMetrics.spacingM)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(DesignTokens.pageBackground)
-            .navigationTitle("最新发布")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+            .listRowBackground(Color.clear)
+
+            Section {
+                supportLink("项目主页", url: "https://github.com/yyyyymmmmm/oneday-app", brandAsset: "SupportGitHubLogo")
+                supportLink("发布记录", symbol: "clock.arrow.circlepath", url: "https://github.com/yyyyymmmmm/oneday-app/releases")
+                NavigationLink(value: SettingsRoute.privacy) {
+                    SupportRowLabel(symbol: "lock.shield", title: "隐私政策")
                 }
+                NavigationLink(value: SettingsRoute.terms) {
+                    SupportRowLabel(symbol: "doc.text", title: "用户协议")
+                }
+            } header: {
+                supportHeader("资源")
             }
+            .listRowBackground(settingsRowSurface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                supportLink("Hermes Agent", symbol: "chevron.left.forwardslash.chevron.right", url: "https://github.com/NousResearch/hermes-agent")
+            } header: {
+                supportHeader("开源项目")
+            }
+            .listRowBackground(settingsRowSurface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        }
+        .settingsListLayout()
+        .listRowSeparatorTint(DesignTokens.separator)
+        .navigationTitle("关于")
+        .modifier(SettingsDetailTitle())
+        .task(id: versionCopied) {
+            guard versionCopied else { return }
+            do {
+                try await Task.sleep(for: .seconds(1.6))
+                versionCopied = false
+            } catch {}
         }
     }
 
-    private func evidenceRow(_ title: String, value: String, monospaced: Bool = false) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(DesignTokens.primaryText)
-                Text(value)
-                    .font(monospaced ? .footnote.monospaced() : .footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var versionButton: some View {
+        Button {
+            UIPasteboard.general.string = OneDayVersionLabel.full
+            Haptics.success()
+            versionCopied = true
+        } label: {
+            Label {
+                Text(OneDayVersionLabel.hero)
+                    .monospacedDigit()
+            } icon: {
+                Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
             }
-            Spacer(minLength: 8)
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(DesignTokens.accent)
-                .accessibilityLabel("已核验")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(versionCopied ? DesignTokens.successText : DesignTokens.secondaryText)
+            .padding(.horizontal, OneDayMetrics.spacingSM)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 5)
+        .buttonStyle(.plain)
+        .accessibilityLabel(versionCopied ? Text("已复制") : Text("复制版本信息"))
+        .accessibilityValue(Text(OneDayVersionLabel.hero))
+        .accessibilityIdentifier("about.copyVersion")
     }
 }
 

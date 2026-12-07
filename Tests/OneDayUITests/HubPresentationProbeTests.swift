@@ -12,6 +12,13 @@ import XCTest
 /// 本探针在基线（rel-05106）上预期：第 5 条判 FAIL（底栏
 /// 在场、与真机截图一致），第 4 条给出改前耗时基线。
 final class HubPresentationProbeTests: XCTestCase {
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isHittable == true"), object: element
+        )
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
 
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -95,17 +102,79 @@ final class HubPresentationProbeTests: XCTestCase {
         app.launch()
         let tabs = app.tabBars.firstMatch.buttons
         XCTAssertTrue(tabs.element(boundBy: 4).waitForExistence(timeout: 15))
-        for _ in 0..<2 {
+        for pass in 0..<2 {
             for (index, title) in ["动态", "点子", "目标", "资源库"].enumerated() {
                 let tab = tabs.element(boundBy: index + 1)
                 let start = ContinuousClock.now
                 tab.tap()
                 XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 12), title)
+                if pass == 0 {
+                    let image = XCTAttachment(screenshot: app.screenshot())
+                    image.name = title
+                    image.lifetime = .keepAlways
+                    add(image)
+                }
                 print("TAB_CONTENT_READY", title, start.duration(to: .now))
             }
         }
         tabs.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["drawer.open"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testCancelDeleteSideChatFromConfirmation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        let sideChat = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "drawer.row.side.local."
+        )).firstMatch
+        XCTAssertTrue(sideChat.waitForExistence(timeout: 8))
+        sideChat.press(forDuration: 0.7)
+        app.buttons["删除会话"].firstMatch.tap()
+        let title = app.staticTexts["删除这个旁聊？"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["删除"].isHittable)
+        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 2)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Delete side chat confirmation"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        app.buttons["取消"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(waitUntilHittable(sideChat, timeout: 5))
+    }
+
+    func testRenameDialogSubmitsTextAndRestoresDrawer() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        let side = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "drawer.row.side.local."
+        )).firstMatch
+        XCTAssertTrue(side.waitForExistence(timeout: 8))
+        let id = side.identifier
+        let row = app.buttons[id]
+        row.press(forDuration: 0.7)
+        app.buttons["重命名"].firstMatch.tap()
+        let field = app.textFields["会话标题"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let original = try XCTUnwrap(field.value as? String)
+        field.tap()
+        field.typeText("X")
+        app.buttons["保存"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("X"))
+        row.press(forDuration: 0.7)
+        app.buttons["重命名"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.press(forDuration: 1)
+        let selectAll = app.menuItems["全选"]
+        if selectAll.exists { selectAll.tap(); field.typeText(original) }
+        app.buttons["保存"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     }
 
     func testOpenExistingSideThreadAndReturn() throws {
@@ -136,17 +205,33 @@ final class HubPresentationProbeTests: XCTestCase {
 
     func testContentTabHubsReturnToTheirSource() {
         let app = XCUIApplication()
-        app.launchArguments = ["-odDemoMode"]
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         let tabs = app.tabBars.firstMatch.buttons
         XCTAssertEqual(tabs.count, 5)
+        let chatCapsule = app.buttons["topbar.identityCapsule"].firstMatch
+        XCTAssertTrue(chatCapsule.waitForExistence(timeout: 8))
+        let chatMenu = app.buttons["drawer.open"].firstMatch
+        XCTAssertTrue(chatMenu.waitForExistence(timeout: 8))
+        let menuFrame = chatMenu.frame
+        let chatShot = XCTAttachment(screenshot: app.screenshot())
+        chatShot.name = "shared-header-chat"
+        chatShot.lifetime = .keepAlways
+        add(chatShot)
         for index in 1..<5 {
             let tab = tabs.element(boundBy: index)
             tab.tap()
             let source = app.buttons["topbar.identityCapsule"].firstMatch
             XCTAssertTrue(source.waitForExistence(timeout: 8))
+            XCTAssertEqual(source.frame.midX, app.frame.midX, accuracy: 2)
+            XCTAssertEqual(app.buttons["drawer.open"].firstMatch.frame.minY, menuFrame.minY, accuracy: 2)
+            XCTAssertTrue(app.buttons["drawer.open"].firstMatch.isHittable)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "shared-header-\(index)"
+            shot.lifetime = .keepAlways
+            add(shot)
             source.tap()
-            let close = app.buttons["关闭"].firstMatch
+            let close = app.buttons["hub.close"].firstMatch
             XCTAssertTrue(close.waitForExistence(timeout: 8))
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
@@ -183,6 +268,35 @@ final class HubPresentationProbeTests: XCTestCase {
         rightSwipe(0.5)
         let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: identity)
         XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 6), .completed)
+    }
+
+    func testHubSegmentsKeepTheSameHeaderAndShowThemedAudit() {
+        let app = XCUIApplication()
+        for appearance in ["light", "dark"] {
+            app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
+                                   "-AppleLanguages", "(zh-Hans)", "-appearanceMode", appearance]
+            app.launch()
+            let hub = app.buttons["topbar.identityCapsule"].firstMatch
+            XCTAssertTrue(hub.waitForExistence(timeout: 15))
+            hub.tap()
+            let work = app.buttons["hub.segment.work"]
+            let identity = app.buttons["hub.segment.identity"]
+            let audit = app.buttons["hub.segment.audit"]
+            XCTAssertTrue(waitUntilHittable(identity, timeout: 8))
+            let headerY = work.frame.midY
+            identity.tap()
+            XCTAssertTrue(app.buttons["hub.identityProfile"].waitForExistence(timeout: 8))
+            XCTAssertEqual(work.frame.midY, headerY, accuracy: 1)
+            audit.tap()
+            XCTAssertTrue(app.staticTexts["需要审核"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts["批准记录"].exists)
+            XCTAssertEqual(work.frame.midY, headerY, accuracy: 1)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "hub-audit-\(appearance)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.terminate()
+        }
     }
 
     func testIdentityOverviewOpensStructuredDocument() {
@@ -243,15 +357,93 @@ final class HubPresentationProbeTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testAttachmentSheetShowsLibraryAndActions() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-odDemoMode"]
-        app.launch()
-        app.buttons["添加附件"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["查看全部"].waitForExistence(timeout: 6))
+        let app = openAttachmentPanel(appearance: "light")
+        XCTAssertTrue(app.staticTexts["照片"].exists)
         XCTAssertTrue(app.buttons["拍照"].firstMatch.exists)
+        let file = app.buttons["添加文件"].firstMatch
+        let video = app.buttons["添加视频"].firstMatch
+        XCTAssertTrue(file.isHittable)
+        XCTAssertTrue(video.isHittable)
+        XCTAssertGreaterThanOrEqual(file.frame.height, 44)
+        XCTAssertEqual(file.frame.midY, video.frame.midY, accuracy: 2)
+        XCTAssertGreaterThan(video.frame.maxY, app.frame.maxY - 100)
+        captureAttachmentPanel(name: "Attachment panel light")
+
+        file.tap()
+        let cancel = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["取消", "Cancel"])
+        ).firstMatch
+        XCTAssertTrue(waitUntilHittable(cancel, timeout: 8), app.debugDescription)
+        XCTAssertFalse(file.exists)
+        cancel.tap()
+        let attach = app.buttons["添加附件"].firstMatch
+        XCTAssertTrue(waitUntilHittable(attach, timeout: 8))
+        attach.tap()
+        XCTAssertTrue(waitUntilHittable(file, timeout: 8))
+    }
+
+    @MainActor
+    func testAttachmentPanelDarkMode() {
+        let app = openAttachmentPanel(appearance: "dark")
         XCTAssertTrue(app.buttons["添加文件"].firstMatch.isHittable)
-        XCTAssertTrue(app.buttons["添加视频"].firstMatch.isHittable)
+        captureAttachmentPanel(name: "Attachment panel dark")
+    }
+
+    @MainActor
+    func testAttachmentPanelAccessibilitySizeInLandscape() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = openAttachmentPanel(
+            appearance: "light", contentSize: "UICTContentSizeCategoryAccessibilityXXXL",
+            orientation: .landscapeRight
+        )
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        let scroll = app.scrollViews["attachmentPanel.scroll"].firstMatch
+        guard scroll.waitForExistence(timeout: 5) else {
+            captureAttachmentPanel(name: "Attachment panel landscape failure")
+            return XCTFail(app.debugDescription)
+        }
+        let file = app.buttons["添加文件"].firstMatch
+        let video = app.buttons["添加视频"].firstMatch
+        for _ in 0..<4 where !video.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(video.isHittable)
+        XCTAssertTrue(file.isHittable)
+        XCTAssertLessThan(file.frame.maxY, video.frame.minY)
+        XCTAssertGreaterThanOrEqual(file.frame.height, 44)
+        captureAttachmentPanel(name: "Attachment panel accessibility landscape")
+    }
+
+    @MainActor
+    private func openAttachmentPanel(
+        appearance: String, contentSize: String? = nil, orientation: UIDeviceOrientation = .portrait
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
+                               "-AppleLanguages", "(zh-Hans)", "-appearanceMode", appearance]
+        if let contentSize {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", contentSize]
+        }
+        app.launch()
+        XCUIDevice.shared.orientation = orientation
+        let oriented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            orientation.isLandscape ? app.frame.width > app.frame.height : app.frame.height > app.frame.width
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [oriented], timeout: 8), .completed)
+        let attach = app.buttons["添加附件"].firstMatch
+        XCTAssertTrue(waitUntilHittable(attach, timeout: 8))
+        attach.tap()
+        let panelTitle = app.staticTexts["照片"].firstMatch
+        XCTAssertTrue(panelTitle.waitForExistence(timeout: 6), app.debugDescription)
+        return app
+    }
+
+    @MainActor
+    private func captureAttachmentPanel(name: String) {
+        let panel = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        panel.name = name
+        panel.lifetime = .keepAlways
+        add(panel)
     }
 
     func testHubTabBarAndOpenTiming() throws {

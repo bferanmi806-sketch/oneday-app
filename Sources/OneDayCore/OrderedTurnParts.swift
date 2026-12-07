@@ -139,7 +139,7 @@ public enum TurnRenderItem: Equatable, Sendable, Identifiable {
     case part(TurnPart)
     /// 整轮过程折叠（settled）：连续 thinking/tool
     /// 收成一行表头，展开态由调用方账本决定
-    /// （322：旁白不再进折叠，正文段各成一泡）
+    /// 正文不进过程折叠，而是合并为一个答复区。
     case processFold(parts: [TurnPart], expanded: Bool)
     case activity(TurnActivity)
 
@@ -378,8 +378,8 @@ public struct OrderedTurnParts: Equatable, Sendable {
         return id
     }
 
-    /// 正文增量：并入运行中文本部件；无则新起 narration。
-    /// 思考插队后正文增量回到原文本部件（同段同气泡）。
+    /// 正文增量：只并入紧邻的运行中文本部件；思考或
+    /// 工具部件之后到来的正文必须新起 narration。
     ///
     /// Hermes 契约（agent/stream_delivery.py `_fire_stream_delta`）：
     /// 服务端把整轮当一条连续消息，工具轮后首个增量前
@@ -388,10 +388,12 @@ public struct OrderedTurnParts: Equatable, Sendable {
     /// run.completed 的 output（不带该前缀）对不上。
     @discardableResult
     public mutating func appendTextDelta(
-        _ delta: String, now: TimeInterval
+        _ delta: String, now: TimeInterval, phase: TurnPartKind? = nil
     ) -> String? {
         if let index = parts.lastIndex(where: {
             $0.kind.isText && $0.status == .running
+        }), (phase == nil || parts[index].kind == phase), !parts[(index + 1)...].contains(where: {
+            $0.kind.isProcess
         }) {
             if parts[index].text.isEmpty {
                 parts[index].text = Self.trimLeadingNewlines(delta)
@@ -402,9 +404,9 @@ public struct OrderedTurnParts: Equatable, Sendable {
         }
         let trimmed = Self.trimLeadingNewlines(delta)
         guard !trimmed.isEmpty else { return nil }
-        return openTextSegment(
-            index: textParts.count, now: now, initialText: trimmed
-        )
+        let id = openTextSegment(index: textParts.count, now: now, initialText: trimmed)
+        if phase == .final { parts[parts.count - 1].kind = .final }
+        return id
     }
 
     // MARK: - Hermes 事件语义（2026-12-06 按 0.23.5 源码校准）
@@ -431,7 +433,18 @@ public struct OrderedTurnParts: Equatable, Sendable {
         guard !visible.trimmingCharacters(
             in: .whitespacesAndNewlines
         ).isEmpty else { return }
+        if parts.last?.kind == .final && parts.last?.isOpen == true {
+            // A completed commentary item can arrive while an answer is open.
+            let index = parts.count - 1
+            let id = makeID(.narration)
+            parts.insert(TurnPart(id: id, kind: .narration, status: .completed,
+                                  text: visible, segmentIndex: parts[index].segmentIndex,
+                                  startedAt: now, endedAt: now), at: index)
+            parts[index + 1].segmentIndex = textParts.count - 1
+            return
+        }
         replaceStepText(with: visible, now: now)
+        sealCurrentText(now: now)
     }
 
     /// `reasoning.available`：本步思考的**快照**（≤500 字），
@@ -496,7 +509,7 @@ public struct OrderedTurnParts: Equatable, Sendable {
         let stepTextIndices = parts.indices.filter {
             $0 >= start && parts[$0].kind.isText
         }
-        guard let keep = stepTextIndices.last else {
+        guard let keep = stepTextIndices.last, parts[keep].isOpen else {
             openTextSegment(
                 index: textParts.count, now: now, initialText: text
             )
@@ -791,10 +804,8 @@ public struct OrderedTurnParts: Equatable, Sendable {
             return .tool(partID: tool.id)
         }
         if hasPublishedText { return .replying }
-        if let liveTitle, !liveTitle.isEmpty {
-            return .thinking(title: liveTitle)
-        }
         for part in parts.reversed() where part.kind == .thinking {
+            if let liveTitle, !liveTitle.isEmpty { return .thinking(title: liveTitle) }
             let collapsed = part.text
                 .split(whereSeparator: { $0.isWhitespace })
                 .joined(separator: " ")
@@ -811,18 +822,21 @@ public struct OrderedTurnParts: Equatable, Sendable {
         return .phase
     }
 
-    /// 渲染投影：直播逐部件成项＋活动行（replying 不
-    /// 成行）；落定连续过程部件收 fold、final/interactive
-    /// 在折叠外。userExpandedProcess 为用户展开账本值。
+    /// 渲染投影：直播按有序部件成项＋活动行
+    /// （replying 不成行）；落定的连续过程部件收 fold，
+    /// 正文部件各保留原顺序。userExpandedProcess 为用户账本值。
     public func renderItems(
         userExpandedProcess: Bool = false,
         liveTitle: String? = nil,
         hasPublishedText: Bool = false
     ) -> [TurnRenderItem] {
         if !isSettled {
-            var items: [TurnRenderItem] = parts
-                .filter { !($0.kind.isText && $0.text.isEmpty) }
-                .map { .part($0) }
+            var items: [TurnRenderItem] = parts.compactMap { part in
+                guard !part.kind.isText || !part.text.isEmpty else {
+                    return nil
+                }
+                return .part(part)
+            }
             let activity = activity(
                 liveTitle: liveTitle,
                 hasPublishedText: hasPublishedText
@@ -845,7 +859,11 @@ public struct OrderedTurnParts: Equatable, Sendable {
             processBuffer = []
         }
         for part in parts {
-            if part.kind.isProcess {
+            if part.kind.isText {
+                guard !part.text.isEmpty else { continue }
+                flushProcess()
+                items.append(.part(part))
+            } else if part.kind.isProcess {
                 processBuffer.append(part)
             } else {
                 flushProcess()

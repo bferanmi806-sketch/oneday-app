@@ -1,0 +1,22 @@
+{
+  "images": [
+    {
+      "filename": "github-black.png",
+      "idiom": "universal"
+    },
+    {
+      "filename": "github-white.png",
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

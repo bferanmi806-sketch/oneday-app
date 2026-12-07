@@ -1,31 +1,228 @@
 import XCTest
 
-/// A6 回归：英文语言下抽屉齿轮点按后设置 sheet 应呈现。
-///
-/// 事由：冒烟门第四轮 run 43634025826，A6（testSmokeA6EnglishFirstFrame）红——
-/// 英文语言档（`-appLanguage en`）下齿轮点按成功、无报错，但设置 sheet 20 秒＋15 秒
-/// 轮询均未呈现，齿轮随后不可命中；同 helper 中文态同轮 3 例均 1 秒内打开。
-/// 本组把 A6 的最小复现收成常驻回归：英文例＋中文对照例各一。
-/// 修复前英文例应红、中文例应绿；修复后两例皆绿。
-///
-/// 判定只认关闭钮「关闭设置」在场（SettingsView 恒传 onClose、关闭钮硬编码此标签，
-/// sheet 若呈现必在场；反之 sheet 未呈现）。
-///
-/// 探针说明：App 进程的 print 探针不进 xcodebuild 日志（第二轮中文例已呈现
-/// sheet、四行探针仍为零，已证实通道不通，App 侧探针已删），定因改走测试侧
-/// 状态快照——抽屉开后（基线）／点按后 3 秒／呈现后各取一次，测试进程 print
-/// 出来（测试进程输出进日志），失败时另写进断言信息（断言信息必进日志）。
-/// 快照判读（须中英两例同刻对照）：
-/// - 齿轮仍在且可命中、抽屉仍开、sheet 0 ＝ 点按未生效或消费未跑（动作/onChange 段）
-/// - 齿轮/频道行消失、sheet 0 ＝ 抽屉被收回或根重建吞掉请求（重建/收回段）
-/// - sheet 1 但关闭钮缺席 ＝ 呈现了但内容未进无障碍树（内容段）
-/// - 关闭钮曾出现后消失 ＝ 呈现后即被关（dismiss 段）
-/// - 齿轮在树但不可命中、底栏不在树、sheet 0（第三轮英文快照实测）＝ 抽屉仍开、
-///   但有物盖住齿轮且底栏离树——须看中文同刻是否同形，同形即常态、异形即病灶。
+/// 从抽屉呈现页式设置，并验证设置的子页面和操作。
 final class SettingsSheetLocaleTests: XCTestCase {
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isHittable == true"), object: element
+        )
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+    }
+
+    func testAppliedIconSurvivesReopeningPicker() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        tapSettingsRow("外观", app: app)
+        let row = app.buttons["appearance.iconRow"]
+        for _ in 0..<5 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        let carousel = app.descendants(matching: .any)["appearance.iconCarousel"].firstMatch
+        let apply = app.buttons["appearance.applyIcon"]
+        XCTAssertTrue(carousel.waitForExistence(timeout: 6))
+        try XCTSkipUnless((carousel.value as? String)?.contains("品牌蓝") == true,
+                          "Requires a simulator starting with the primary icon")
+        carousel.swipeLeft()
+        let expected = try XCTUnwrap(carousel.value as? String)
+        XCTAssertFalse(expected.contains("品牌蓝"))
+        func confirmChange() {
+            apply.tap()
+            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if alert.waitForExistence(timeout: 3) { alert.buttons.firstMatch.tap() }
+            if app.alerts.firstMatch.exists { app.alerts.firstMatch.buttons.firstMatch.tap() }
+            let applied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@ AND enabled == false", "当前图标"), object: apply)
+            XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 6), .completed)
+        }
+        confirmChange()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(carousel.waitForExistence(timeout: 5))
+        XCTAssertEqual(carousel.value as? String, expected)
+        XCTAssertFalse(apply.isEnabled)
+        for _ in 0..<8 where !(carousel.value as? String ?? "").contains("品牌蓝") { carousel.swipeRight() }
+        XCTAssertTrue((carousel.value as? String ?? "").contains("品牌蓝"))
+        confirmChange()
+    }
+
+    private func openAppearance(_ app: XCUIApplication) {
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        tapSettingsRow("外观", app: app)
+    }
+
+    func testAppearanceShowsAllFifteenThemes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        openAppearance(app)
+        let groups = [
+            ["plain", "messageBlue", "layeredWhite", "mintWhite", "silver"],
+            ["linenBlue", "terracotta", "wheat", "olive", "mauve"],
+            ["graphite", "midnightIndigo", "pineInk", "burgundy", "ebony"],
+        ]
+        for (name, ids) in zip(["清爽", "纸本", "浓墨"], groups) {
+            app.segmentedControls.buttons[name].tap()
+            let options = ids.map { app.buttons["appearance.theme." + $0] }
+            for _ in 0..<5 where !options.allSatisfy({ $0.isHittable }) { app.swipeUp() }
+            for option in options { XCTAssertTrue(option.isHittable, option.identifier) }
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "appearance-" + ids[0]
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    func testCancelThemePreviewKeepsCustomContrastWarning() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans", "-chatUserBubbleOverride", "10066329", "-chatTextColorOverride", "16777215"]
+        openAppearance(app)
+        app.buttons["appearance.theme.messageBlue"].tap()
+        XCTAssertEqual(app.buttons["appearance.applyTheme"].label, "应用并替换自定义颜色")
+        app.buttons["取消预览"].tap()
+        XCTAssertFalse(app.buttons["appearance.applyTheme"].exists)
+        app.buttons["appearance.customColors"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["appearance.warning.user"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appearance.reset.用户文字"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "custom-contrast"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    func testAppliedThemeSurvivesRelaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        openAppearance(app)
+        let selected = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.theme.' AND selected == true")).firstMatch
+        let original = selected.identifier
+        let candidate = original == "appearance.theme.messageBlue" ? "appearance.theme.plain" : "appearance.theme.messageBlue"
+        app.buttons[candidate].tap()
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "theme-preview"; shot.lifetime = .keepAlways; add(shot)
+        app.terminate()
+        openAppearance(app)
+        XCTAssertTrue(app.buttons[candidate].isSelected)
+        XCTAssertFalse(app.buttons["appearance.applyTheme"].exists)
+        app.buttons[original].tap()
+    }
+
+    func testPageBackgroundPickerChangesWithoutChangingChatTheme() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans", "-chatTheme", "sage"]
+        openAppearance(app)
+        let picker = app.buttons["appearance.pageBackground"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        let original = try XCTUnwrap(picker.value as? String)
+        try XCTSkipIf(original == "自定义", "Preserve the existing custom background")
+        let next = original == "浅灰" ? "柔白" : "浅灰"
+        picker.tap()
+        app.buttons[next].tap()
+        XCTAssertEqual(picker.value as? String, next)
+        for _ in 0..<4 where !app.buttons["appearance.theme.pineInk"].isHittable { app.swipeDown() }
+        XCTAssertTrue(app.buttons["appearance.theme.pineInk"].isSelected)
+        picker.tap()
+        app.buttons[original].tap()
+    }
+
+    @MainActor
+    func testMainPagesAfterLiveThemeSwitch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans", "-appearanceMode", "light", "-pageBackgroundStyle", "theme"]
+        openAppearance(app)
+        func applyTheme(_ id: String) {
+            let group: String
+            switch id {
+            case "linenBlue", "terracotta", "wheat", "olive", "mauve": group = "纸本"
+            case "graphite", "midnightIndigo", "pineInk", "burgundy", "ebony": group = "浓墨"
+            default: group = "清爽"
+            }
+            app.segmentedControls.buttons[group].tap()
+            let option = app.buttons["appearance.theme." + id]
+            option.tap()
+            let apply = app.buttons["appearance.applyTheme"]
+            if apply.exists { apply.tap() }
+        }
+        var samples: [(page: String, actual: Int, expected: Int)] = []
+        func capture(_ page: String, expected: Int, at point: CGPoint? = nil) throws {
+            let shot = app.screenshot()
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = "\(page)-\(String(expected, radix: 16))"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            let image = try XCTUnwrap(shot.image.cgImage)
+            // Sample the library above the file thumbnails and their shadows.
+            let location = point ?? CGPoint(x: 0.01, y: page == "资料" ? 0.25 : 0.5)
+            let pixel = try XCTUnwrap(image.cropping(to: CGRect(
+                x: Int(CGFloat(image.width) * location.x),
+                y: Int(CGFloat(image.height) * location.y), width: 1, height: 1
+            )))
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                                                  bytesPerRow: 4, space: space,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let rgb = Int(bytes[0]) << 16 | Int(bytes[1]) << 8 | Int(bytes[2])
+            samples.append((page, rgb, expected))
+        }
+        func point(in element: XCUIElement, x: CGFloat, y: CGFloat) -> CGPoint {
+            let row = element.frame
+            let window = app.frame
+            return CGPoint(x: (row.minX + row.width * x - window.minX) / window.width,
+                           y: (row.minY + row.height * y - window.minY) / window.height)
+        }
+        func visitPages(expected: Int, selection: Int) throws {
+            for page in ["对话", "动态", "点子", "目标", "资料"] {
+                if page != "对话" {
+                    app.buttons[page].firstMatch.tap()
+                }
+                try capture(page, expected: expected)
+            }
+            app.tabBars.buttons.element(boundBy: 0).tap()
+            app.buttons["drawer.open"].firstMatch.tap()
+            try capture("抽屉", expected: expected)
+            let selected = app.buttons["主线聊天"].firstMatch
+            XCTAssertTrue(selected.waitForExistence(timeout: 5))
+            XCTAssertTrue(selected.isSelected)
+            try capture("抽屉选中行", expected: selection, at: point(in: selected, x: 0.65, y: 0.5))
+            app.buttons["设置"].firstMatch.tap()
+            try capture("设置", expected: expected)
+            tapSettingsRow("外观", app: app)
+        }
+        let original = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'appearance.theme.' AND selected == true"
+        )).firstMatch.identifier
+        for (theme, expected, surface, selection) in [
+            ("linenBlue", 0xFBF4EC, 0xE2E4EA, 0xD8DDE9),
+            ("olive", 0xF6F5E9, 0xE5E7D5, 0xDFE1CD),
+        ] {
+            applyTheme(theme)
+            try capture("外观", expected: expected)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            try capture("设置-返回", expected: expected)
+            let budget = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Token 用量")).firstMatch
+            let memory = app.buttons["记忆"].firstMatch
+            XCTAssertTrue(budget.waitForExistence(timeout: 5))
+            XCTAssertTrue(memory.waitForExistence(timeout: 5))
+            try capture("用量总览卡", expected: surface, at: point(in: budget, x: 0.75, y: 0.05))
+            try capture("设置分组", expected: surface, at: point(in: memory, x: 0.65, y: 0.5))
+            app.buttons["关闭设置"].tap()
+            let mainThread = app.buttons["主线聊天"].firstMatch
+            if mainThread.isHittable {
+                mainThread.tap()
+            } else if app.tabBars.buttons.element(boundBy: 0).isHittable {
+                app.tabBars.buttons.element(boundBy: 0).tap()
+            }
+            try visitPages(expected: expected, selection: selection)
+        }
+        applyTheme(String(original.dropFirst("appearance.theme.".count)))
+        for sample in samples {
+            XCTAssertEqual(sample.actual, sample.expected, "\(sample.page): \(String(sample.actual, radix: 16))")
+        }
     }
 
     func testSwipeRowReveal() {
@@ -77,21 +274,84 @@ final class SettingsSheetLocaleTests: XCTestCase {
         app.buttons["关闭设置"].tap()
     }
 
+    private func installProviderFixture(in app: XCUIApplication) {
+        app.launchEnvironment["OD_TEST_OAUTH_PROVIDERS"] = """
+        [
+          {"id":"openai-codex","name":"OpenAI Codex","connected":true,"account":"demo@example.com"},
+          {"id":"xai-oauth","name":"xAI OAuth","connected":false,"flow":"device_code"},
+          {"id":"claude-code","name":"Anthropic Claude Code","connected":false,"flow":"pkce"}
+        ]
+        """
+    }
+
     func testModelPickerFromSettingsAtLargeTextSize() {
         let app = XCUIApplication()
+        installProviderFixture(in: app)
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
         app.launch()
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
-        let models = app.buttons.containing(.staticText, identifier: "模型").firstMatch
-        for _ in 0..<4 where !models.isHittable { app.swipeUp() }
+        let models = app.buttons["settings.models"]
+        for _ in 0..<9 where !models.isHittable { app.swipeUp() }
+        XCTAssertTrue(models.isHittable)
         models.tap()
-        XCTAssertTrue(app.navigationBars["模型"].waitForExistence(timeout: 8))
-        let picker = app.buttons.containing(.staticText, identifier: "默认模型").firstMatch
-        for _ in 0..<4 where !picker.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.navigationBars["模型与服务商"].waitForExistence(timeout: 8))
+        let snapshot = XCTAttachment(screenshot: app.screenshot())
+        snapshot.name = "模型与服务商-大字号"
+        snapshot.lifetime = .keepAlways
+        add(snapshot)
+        let picker = app.buttons["models.default"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 6))
         picker.tap()
         XCTAssertTrue(app.navigationBars["默认模型"].waitForExistence(timeout: 8))
+    }
+
+    func testProviderSetupFromUnifiedSettings() {
+        let app = XCUIApplication()
+        installProviderFixture(in: app)
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
+                               "-appearanceMode", "light", "-pageBackgroundStyle", "white", "-chatTheme", "plain"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        let settings = XCTAttachment(screenshot: app.screenshot())
+        settings.name = "设置首页-浅色"
+        settings.lifetime = .keepAlways
+        add(settings)
+        search.tap()
+        search.typeText("模型与服务商")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "模型与服务商")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["模型与服务商"].waitForExistence(timeout: 8))
+        let account = app.buttons["provider.openai-codex"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        XCTAssertEqual(account.label, "ChatGPT")
+        XCTAssertEqual(app.buttons["provider.xai-oauth"].label, "Grok")
+        let identity = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "demo@example.com")).firstMatch
+        XCTAssertFalse(identity.exists)
+        let overview = XCTAttachment(screenshot: app.screenshot())
+        overview.name = "模型与服务商"
+        overview.lifetime = .keepAlways
+        add(overview)
+        account.tap()
+        XCTAssertTrue(identity.waitForExistence(timeout: 5))
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "ChatGPT-账号详情"
+        detail.lifetime = .keepAlways
+        add(detail)
+        app.navigationBars["ChatGPT"].buttons["BackButton"].tap()
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        let addProvider = app.buttons["providers.add"]
+        for _ in 0..<4 where !addProvider.isHittable { app.swipeUp() }
+        addProvider.tap()
+        XCTAssertTrue(app.navigationBars["添加服务商"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["取消"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["providers.add"].waitForExistence(timeout: 5))
     }
 
     func testSettingsUsageSearchAndDeveloperReturn() {
@@ -137,7 +397,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
         let app = XCUIApplication()
         // 裸启动改 demo 启动（2026-12-05）：干净机裸
         // 启停在连接面、抽屉入口永不出现
-        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launchArguments = ["-odDemoMode", "-odDemoUsage", "-appLanguage", "zh-Hans"]
         app.launch()
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
@@ -151,26 +411,18 @@ final class SettingsSheetLocaleTests: XCTestCase {
         openUsageDetailFromSettingsRoot(app)
         XCTAssertTrue(app.navigationBars["用量"].waitForExistence(timeout: 8))
         let costSegment = app.buttons["usage.metric.cost"].firstMatch
-        // 指标切换段在报告栈内、用量数据加载成功才
-        // 渲染（UsageDetailView reportStack 条件）；
-        // demo 启动无服务器用量数据时整段不呈——
-        // 上滑寻段，寻到才验切换（真数据构造性前置，
-        // 缺席如实留痕、不假绿）
-        for _ in 0..<4 where !costSegment.exists {
+        for _ in 0..<3 where !costSegment.isHittable {
             app.swipeUp()
-            Thread.sleep(forTimeInterval: 0.5)
         }
         do {
             let detail = XCTAttachment(screenshot: app.screenshot())
             detail.name = "usage-detail"
             detail.lifetime = .keepAlways
             add(detail)
-            if costSegment.exists {
-                costSegment.tap()
-                XCTAssertTrue(costSegment.isSelected)
-            } else {
-                print("Overview：demo 无用量数据，指标段缺席，跳过切换断言")
-            }
+            XCTAssertTrue(costSegment.isHittable)
+            costSegment.tap()
+            XCTAssertTrue(costSegment.isSelected)
+            for _ in 0..<5 where !app.buttons["自定义"].firstMatch.isHittable { app.swipeDown() }
             app.buttons["自定义"].firstMatch.tap()
             XCTAssertTrue(app.descendants(matching: .any)["usage.startDate"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertTrue(app.descendants(matching: .any)["usage.endDate"].firstMatch.exists)
@@ -238,26 +490,45 @@ final class SettingsSheetLocaleTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["形象与名称"].exists)
     }
 
-    func testReminderSettingsAndSupportPages() {
+    func testSupportAndAboutPages() {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
-        for name in ["主动提醒", "帮助", "关于"] {
+        for name in ["支持", "关于"] {
             XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
             tapSettingsRow(name, app: app)
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
             switch name {
-            case "主动提醒":
-                app.buttons.containing(.staticText, identifier: "每日主动动态").firstMatch.tap()
-                XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 8))
+            case "支持":
+                let reportProblem = app.buttons.containing(.staticText, identifier: "报告问题").firstMatch
+                XCTAssertTrue(reportProblem.isHittable)
+                reportProblem.tap()
+                XCTAssertTrue(app.navigationBars["意见反馈"].waitForExistence(timeout: 8))
                 app.navigationBars.buttons["BackButton"].firstMatch.tap()
-            case "帮助":
-                app.buttons["反馈与支持"].firstMatch.tap()
-                XCTAssertTrue(app.buttons["提交反馈"].firstMatch.exists)
+                XCTAssertTrue(app.navigationBars["支持"].waitForExistence(timeout: 8))
+                let diagnostics = app.buttons.containing(.staticText, identifier: "App 诊断").firstMatch
+                XCTAssertTrue(diagnostics.isHittable)
+                diagnostics.tap()
+                XCTAssertTrue(app.navigationBars["App 诊断"].waitForExistence(timeout: 8))
+                XCTAssertTrue(app.staticTexts["support.diagnostics.report"].waitForExistence(timeout: 8))
+                XCTAssertTrue(app.buttons["导出诊断"].isEnabled)
+                app.navigationBars.buttons["BackButton"].firstMatch.tap()
+                XCTAssertTrue(app.navigationBars["支持"].waitForExistence(timeout: 8))
             default:
-                XCTAssertTrue(app.staticTexts["基于 Hermes Agent 的原生应用"].firstMatch.exists)
+                let version = app.buttons["about.copyVersion"]
+                XCTAssertTrue(version.waitForExistence(timeout: 8))
+                let installedVersion = version.value as? String ?? ""
+                XCTAssertNotNil(installedVersion.range(
+                    of: #"^v\d+\.\d+\.\d+ \(\d+\)$"#, options: .regularExpression
+                ))
+                version.tap()
+                XCTAssertEqual(version.label, "已复制")
+                tapSettingsRow("隐私政策", app: app)
+                XCTAssertTrue(app.navigationBars["隐私政策"].waitForExistence(timeout: 8))
+                app.navigationBars.buttons["BackButton"].firstMatch.tap()
+                XCTAssertTrue(app.navigationBars["关于"].waitForExistence(timeout: 8))
             }
             app.navigationBars.buttons["BackButton"].firstMatch.tap()
         }
@@ -408,6 +679,26 @@ final class SettingsSheetLocaleTests: XCTestCase {
         }
     }
 
+    func testCancelDisconnectKeepsServerPageInteractive() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        tapSettingsRow("服务器", app: app)
+        let disconnect = app.buttons["断开连接"].firstMatch
+        for _ in 0..<10 where !disconnect.isHittable { app.swipeUp() }
+        for _ in 0..<2 {
+            disconnect.tap()
+            let title = app.staticTexts["断开连接？"]
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["断开"].isHittable)
+            app.buttons["取消"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(disconnect.isHittable)
+        }
+    }
+
     func testHomeNotificationSheetOpens() {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
@@ -425,7 +716,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
 
     /// 中文对照例：同一路径中文态应打开（A6 对照组同轮实证：约 1 秒即见关闭钮）。
     func testSettingsSheetPresentsInChineseLocale() {
-        let app = launchDemo(["-AppleLanguages", "(zh-Hans)"])
+        let app = launchDemo(["-appLanguage", "zh-Hans"])
         openSettingsViaDrawerGear(app)
     }
 
@@ -446,77 +737,39 @@ final class SettingsSheetLocaleTests: XCTestCase {
         return app
     }
 
-    /// 经抽屉底条齿轮进设置；关闭钮 20 秒内应在场，验后点关闭钮收尾。
-    /// 失败时断言信息带点按后快照与失败时快照，定位丢失段。
-    private func openSettingsViaDrawerGear(
-        _ app: XCUIApplication, line: UInt = #line
-    ) {
-        let opener = app.buttons["drawer.open"]
-        XCTAssertTrue(
-            opener.waitForExistence(timeout: 25),
-            "抽屉开启钮应在场", line: line
-        )
+    private func openSettingsViaDrawerGear(_ app: XCUIApplication) {
+        let opener = app.buttons["drawer.open"].firstMatch
+        XCTAssertTrue(opener.waitForExistence(timeout: 25))
         opener.tap()
-        let sideHeader = app.buttons["旁聊"]
-        XCTAssertTrue(
-            sideHeader.waitForExistence(timeout: 15),
-            "抽屉应打开（旁聊组头在场）", line: line
-        )
-        let gear = app.buttons["设置"]
-        XCTAssertTrue(
-            gear.waitForExistence(timeout: 10),
-            "抽屉底条设置钮应在场", line: line
-        )
-        let gearDeadline = Date().addingTimeInterval(10)
-        while !gear.isHittable && Date() < gearDeadline {
-            Thread.sleep(forTimeInterval: 0.3)
-        }
-        XCTAssertTrue(gear.isHittable, "抽屉齿轮应可命中", line: line)
-        // 探针 v3（测试侧）：点按前取基线快照（抽屉开、齿轮可命中时的常态）。
-        print("[A6STATE] baseline " + snapshot(app, gear: gear, sideHeader: sideHeader))
-        gear.tap()
 
-        // 探针 v2（测试侧）：点按后 3 秒取快照，兼捕关闭钮是否曾短暂出现。
-        Thread.sleep(forTimeInterval: 3)
-        let snapAfterTap = snapshot(app, gear: gear, sideHeader: sideHeader)
-        print("[A6STATE] afterTap " + snapAfterTap)
-        var closeSeenTransiently = false
-        for _ in 0..<10 {
-            if app.buttons["关闭设置"].exists {
-                closeSeenTransiently = true
-                break
+        let gear = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["设置", "Settings"])
+        ).firstMatch
+        let close = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["关闭设置", "Close Settings"])
+        ).firstMatch
+        let settingsBar = app.navigationBars.matching(
+            NSPredicate(format: "identifier IN %@", ["设置", "Settings"])
+        ).firstMatch
+
+        for pass in 0..<2 {
+            XCTAssertTrue(waitUntilHittable(gear, timeout: 10))
+            gear.tap()
+            XCTAssertTrue(waitUntilHittable(close, timeout: 10))
+            XCTAssertTrue(settingsBar.exists)
+            if app.frame.width < min(500, app.frame.height) {
+                XCTAssertGreaterThanOrEqual(settingsBar.frame.width, app.frame.width * 0.96)
             }
-            Thread.sleep(forTimeInterval: 0.5)
+            if pass == 0 {
+                let screenshot = XCTAttachment(screenshot: app.screenshot())
+                screenshot.name = "Settings page"
+                screenshot.lifetime = .keepAlways
+                add(screenshot)
+            }
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 8))
         }
-
-        let closeButton = app.buttons["关闭设置"]
-        let opened = closeButton.waitForExistence(timeout: 20)
-        if !opened {
-            let snapAtFailure = snapshot(app, gear: gear, sideHeader: sideHeader)
-            XCTFail(
-                "设置页应打开（关闭钮在场）。点按后快照：\(snapAfterTap)；"
-                    + "关闭钮曾现：\(closeSeenTransiently)；失败时快照：\(snapAtFailure)",
-                line: line
-            )
-            return
-        }
-        // 探针 v3：呈现后取快照（中文对照例的同刻常态，与英文失败快照对照）。
-        print("[A6STATE] presented " + snapshot(app, gear: gear, sideHeader: sideHeader))
-        closeButton.tap()
-    }
-
-    /// 点按后状态快照：齿轮/旁聊组头是否还在树里、是否可命中、sheet 数、窗口数、
-    /// 底栏是否还在（根是否仍为 ContentView）、按钮/文本总数（盖层呈现会改数）。
-    private func snapshot(
-        _ app: XCUIApplication,
-        gear: XCUIElement,
-        sideHeader: XCUIElement
-    ) -> String {
-        "gear.exists=\(gear.exists) gear.hittable=\(gear.isHittable)"
-            + " sideHeader.exists=\(sideHeader.exists)"
-            + " sheets=\(app.sheets.count) windows=\(app.windows.count)"
-            + " tabChat.exists=\(app.tabBars.buttons["对话"].exists)"
-            + " buttons=\(app.buttons.count) texts=\(app.staticTexts.count)"
+        XCTAssertTrue(waitUntilHittable(gear, timeout: 8))
     }
 
     /// backlog 204 关闭条件：语言切换器含法语选项且可达可切换。

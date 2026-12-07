@@ -86,7 +86,7 @@ struct AgentShareCardView: View {
                 }
             VStack(alignment: .leading, spacing: OneDayMetrics.cardInnerGap) {
                 Text(name)
-                    .font(DesignTokens.pageTitle.weight(.bold))
+                    .font(DesignTokens.largeTitleBase.weight(.bold))
                     .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let host {

@@ -1,3 +1,4 @@
+import OneDayCore
 import OneDayDesign
 import SwiftUI
 import UIKit
@@ -49,10 +50,10 @@ struct SpringSwipeAction: Identifiable {
         action: @escaping () -> Void
     ) {
         self.id = title
-        self.title = title
+        self.title = L10n.string(title)
         self.systemImage = systemImage
         self.tint = tint
-        self.doneTitle = doneTitle
+        self.doneTitle = doneTitle.map { L10n.string($0) }
         self.isEnabled = isEnabled
         self.action = action
     }
@@ -88,17 +89,14 @@ struct SpringSwipeAction: Identifiable {
 
 extension View {
     /// 弹性侧滑：trailing＝左滑露出（右侧），leading＝右滑露出。
-    /// 动作数组为空的一侧不响应。`allowsFullSwipe`：超拉过
-    /// open＋80pt 松手直接执行该侧第一个动作（系统同名语义）
+    /// 松手只决定开合，点胶囊执行该项操作。
     func springSwipeActions(
         leading: [SpringSwipeAction] = [],
-        trailing: [SpringSwipeAction] = [],
-        allowsFullSwipe: Bool = false
+        trailing: [SpringSwipeAction] = []
     ) -> some View {
         modifier(SpringSwipeRowModifier(
             leading: leading.filter(\.isEnabled),
-            trailing: trailing.filter(\.isEnabled),
-            allowsFullSwipe: allowsFullSwipe
+            trailing: trailing.filter(\.isEnabled)
         ))
     }
 }
@@ -113,18 +111,123 @@ enum SpringSwipeMotion {
     static let commitToAction: Double = 2.20 - 1.86
     /// 松手打开阈值（参考 dragEnd v > 72）
     static let openThreshold: CGFloat = 72
-    /// 关方向单独阈值（新规则，2026-12-06 先生亲裁「关方向单独设低阈值」；
-    /// 不在 Stringers E18 原文里——原文只定开阈值 72，关靠点行本体 tapRow，
-    /// 3 动作行无口径）：行已打开时往右拉回的距离达到此值即松手关上。
-    /// 取 open 的三成、下限 24pt：开用 open×0.6 的比例，关取其一半，
-    /// 关永远比开便宜；下限防最小行（open 62）关得太灵敏。
-    /// pending 行（open 234.5）：拉回 70.4pt 即关（原需 162.5pt）；
-    /// 单动作窄行（open 81.5）：拉回 24.5pt（原需 32.6pt，不变坏）。
-    static func closeDragThreshold(open: CGFloat) -> CGFloat {
-        max(24, open * 0.3)
+    static let fold = Animation.spring(response: 0.42, dampingFraction: 0.84)
+    static let feedback = Animation.spring(response: 0.36, dampingFraction: 0.86)
+
+    // Cubic Hermite smoothstep from the E18 score.
+    static func smooth(duration: Double) -> Animation {
+        .timingCurve(1.0 / 3, 0, 2.0 / 3, 1, duration: duration)
     }
-    /// 全滑执行：越过 open 后再拉的距离
-    static let fullSwipeOvershoot: CGFloat = 80
+}
+
+/// Keeps rows hidden while deletion can be undone or is being saved.
+@MainActor
+@Observable
+final class SpringSwipeRemoval {
+    private struct Pending {
+        let id: String
+        let delete: @MainActor () async -> Void
+    }
+
+    private var pending: [Pending] = []
+    private var saving: Set<String> = []
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var writer: Task<Void, Never>?
+
+    var canUndo: Bool { !pending.isEmpty }
+    var hiddenIDs: Set<String> { saving.union(pending.map(\.id)) }
+
+    func stage(id: String, delete: @escaping @MainActor () async -> Void) {
+        guard !hiddenIDs.contains(id) else { return }
+        pending.append(Pending(id: id, delete: delete))
+        timer?.cancel()
+        // Match the notification list's undo window.
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            self?.commit()
+        }
+    }
+
+    func undo(animated: Bool) {
+        timer?.cancel()
+        timer = nil
+        withAnimation(animated ? SpringSwipeMotion.fold : nil) {
+            pending.removeAll()
+        }
+    }
+
+    private func commit() {
+        let batch = pending
+        saving.formUnion(batch.map(\.id))
+        pending.removeAll()
+        timer = nil
+        let previous = writer
+        writer = Task { [self] in
+            await previous?.value
+            for removal in batch {
+                await removal.delete()
+                saving.remove(removal.id)
+            }
+        }
+    }
+}
+
+struct SpringSwipeUndoBar: View {
+    var title: LocalizedStringKey = "已删除"
+    let undo: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "checkmark.circle.fill")
+                .accessibilityHidden(true)
+            Text(title)
+            Spacer(minLength: 0)
+            Button(action: undo) {
+                Text("撤销")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 6)
+                    .background(.quaternary, in: Capsule())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(SpringSwipePressStyle(scale: 0.95, releaseDuration: 0.12))
+            .accessibilityIdentifier("springSwipe.undo")
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(DesignTokens.primaryText)
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(DesignTokens.separator)
+                .frame(height: 0.5)
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+        }
+        .background(DesignTokens.pageBackground)
+        .transition(.modifier(
+            active: SpringSwipeUndoTransition(progress: 0),
+            identity: SpringSwipeUndoTransition(progress: 1)
+        ).animation(reduceMotion ? nil : SpringSwipeMotion.feedback.delay(0.02)))
+    }
+}
+
+private struct SpringSwipeUndoTransition: AnimatableModifier {
+    nonisolated var progress: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let fraction = SpringSwipeGeometry.clamp01(progress)
+        content
+            .opacity(SpringSwipeGeometry.smooth(fraction * 1.6 - 0.6))
+            .offset(y: 6 * (1 - fraction))
+            .blur(radius: 8 * fraction * (1 - fraction))
+    }
 }
 
 enum SpringSwipeGeometry {
@@ -184,7 +287,6 @@ final class SpringSwipeOpenRow {
 private struct SpringSwipeRowModifier: ViewModifier {
     let leading: [SpringSwipeAction]
     let trailing: [SpringSwipeAction]
-    let allowsFullSwipe: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
@@ -195,9 +297,7 @@ private struct SpringSwipeRowModifier: ViewModifier {
     /// 涨满进度（参考 c）
     @State private var commit: CGFloat = 0
     @State private var committedID: String?
-    @State private var pressedID: String?
     @State private var dragBase: CGFloat?
-    @State private var axisLocked: Bool?
     @State private var size: CGSize = .zero
 
     private var openRow: SpringSwipeOpenRow { .shared }
@@ -218,19 +318,22 @@ private struct SpringSwipeRowModifier: ViewModifier {
             leading: leading,
             trailing: trailing,
             committedID: committedID,
-            pressedID: pressedID,
+            layoutDirection: layoutDirection,
             content: AnyView(content
                 .contentShape(Rectangle())
                 .allowsHitTesting(reveal == 0 && commit == 0)
+                .overlay {
+                    if reveal != 0 {
+                        Color.clear.contentShape(Rectangle())
+                            .onTapGesture { if commit == 0 { close() } }
+                            .accessibilityHidden(true)
+                    }
+                }
             ),
-            onTapAction: tap,
-            onPress: { pressedID = $0 }
+            onTapAction: tap
         )
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .contentShape(Rectangle())
-        // 开着时点行本体＝关闭（参考 tapRow）
-        // 开着的行点本体＝关闭
-        .onTapGesture { if reveal != 0 { close() } }
         // 手势仲裁走 UIKit（照 SwipeReplyPanBridge 同构）：
         // SwiftUI 的 simultaneousGesture 不取消行内 Button，
         // 松手会被当成点击打开详情（真机报障 2026-12-06）。
@@ -244,6 +347,19 @@ private struct SpringSwipeRowModifier: ViewModifier {
             .allowsHitTesting(false)
         )
         .clipped()
+        .transition(.asymmetric(
+            insertion: .modifier(
+                active: SpringSwipeRowTransition(progress: 0, restoring: true, direction: layoutDirection),
+                identity: SpringSwipeRowTransition(progress: 1, restoring: true, direction: layoutDirection)
+            ),
+            removal: .modifier(
+                active: SpringSwipeRowTransition(progress: 0, restoring: false, direction: layoutDirection),
+                identity: SpringSwipeRowTransition(progress: 1, restoring: false, direction: layoutDirection)
+            )
+        ))
+        .onDisappear {
+            if openRow.id == rowID { openRow.id = nil }
+        }
         .onChange(of: openRow.id) { _, other in
             if other != rowID, reveal != 0, commit == 0 { close() }
         }
@@ -268,9 +384,9 @@ private struct SpringSwipeRowModifier: ViewModifier {
     }
 
     private func panEnded() {
-        guard let base = dragBase else { return }
+        guard dragBase != nil else { return }
         dragBase = nil
-        release(from: base)
+        release()
     }
 
     /// 两侧各自走参考橡皮筋（越过该侧 open ×0.5、该侧无动作 ×0.15）
@@ -284,32 +400,10 @@ private struct SpringSwipeRowModifier: ViewModifier {
         }
     }
 
-    /// 松手裁决。from 是本次手势起点的拉开量：0＝从合着的行打开，
-    /// ≠0＝从已打开的行关回。关方向走单独的低阈值（拉回距离），
-    /// 开方向沿用原规则（min(72, open×0.6)）不动。
-    private func release(from dragBase: CGFloat) {
+    private func release() {
         let side = reveal >= 0 ? trailing : leading
         let open = SpringSwipeGeometry.openStop(side)
-        let magnitude = abs(reveal)
-        if allowsFullSwipe, let first = side.first,
-           magnitude > open + SpringSwipeMotion.fullSwipeOvershoot * 0.5 {
-            // 超拉 80pt（橡皮筋后 ×0.5＝40）：直接执行首个动作
-            tap(first)
-            return
-        }
-        if abs(dragBase) > 0 {
-            // 关方向：拉回距离够了即关，不够弹回打开
-            if abs(dragBase) - magnitude >= SpringSwipeMotion.closeDragThreshold(open: open) {
-                close()
-            } else {
-                Haptics.selection()
-                withAnimation(anim(SpringSwipeMotion.open)) {
-                    reveal = reveal >= 0 ? open : -open
-                }
-            }
-            return
-        }
-        if magnitude > min(SpringSwipeMotion.openThreshold, open * 0.6), !side.isEmpty {
+        if abs(reveal) > SpringSwipeMotion.openThreshold, !side.isEmpty {
             Haptics.selection()
             withAnimation(anim(SpringSwipeMotion.open)) {
                 reveal = reveal >= 0 ? open : -open
@@ -342,17 +436,43 @@ private struct SpringSwipeRowModifier: ViewModifier {
         withAnimation(anim(SpringSwipeMotion.commit)) { commit = 1 }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(SpringSwipeMotion.commitToAction))
-            action.action()
-            // 行若因动作被移除，以下复位不可见；仍在则回原样
-            try? await Task.sleep(for: .seconds(0.42))
-            var t = Transaction(animation: nil)
-            t.disablesAnimations = true
-            withTransaction(t) {
-                commit = 0
-                reveal = 0
-                committedID = nil
+            withAnimation(reduceMotion ? nil : SpringSwipeMotion.fold, completionCriteria: .removed) {
+                action.action()
+            } completion: {
+                // Keep the filled capsule visible during the outgoing transition.
+                withAnimation(anim(SpringSwipeMotion.close), completionCriteria: .removed) {
+                    commit = 0
+                    reveal = 0
+                } completion: {
+                    if commit == 0 { committedID = nil }
+                }
+                if openRow.id == rowID { openRow.id = nil }
             }
-            if openRow.id == rowID { openRow.id = nil }
+        }
+    }
+}
+
+private struct SpringSwipeRowTransition: AnimatableModifier {
+    nonisolated var progress: CGFloat
+    let restoring: Bool
+    let direction: LayoutDirection
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let fraction = SpringSwipeGeometry.clamp01(progress)
+        if restoring {
+            let travel = 54 * (1 - SpringSwipeGeometry.smooth(fraction * 1.1))
+            content
+                .offset(x: direction == .leftToRight ? -travel : travel)
+                .opacity(SpringSwipeGeometry.clamp01(fraction * 1.5))
+        } else {
+            content
+                .scaleEffect(x: 1, y: fraction)
+                .opacity(1 - SpringSwipeGeometry.smooth((1 - fraction) * 2.6))
         }
     }
 }
@@ -366,10 +486,9 @@ private struct SpringSwipeTrack: View, Animatable {
     let leading: [SpringSwipeAction]
     let trailing: [SpringSwipeAction]
     let committedID: String?
-    let pressedID: String?
+    let layoutDirection: LayoutDirection
     let content: AnyView
     let onTapAction: (SpringSwipeAction) -> Void
-    let onPress: (String?) -> Void
 
     nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(reveal, commit) }
@@ -379,9 +498,10 @@ private struct SpringSwipeTrack: View, Animatable {
     var body: some View {
         let W = max(size.width, 1)
         let trailingSide = reveal >= 0
+        let showsOnRight = (layoutDirection == .leftToRight) == trailingSide
         let actions = trailingSide ? trailing : leading
         let r = max(abs(reveal), 0)
-        let c = Double(commit)
+        let c = SpringSwipeGeometry.clamp01(Double(commit))
         let open = SpringSwipeGeometry.openStop(actions)
         // 参考 heroRow：滑动面位移与动作轨
         let shift = r + CGFloat(c) * (W - r)
@@ -400,37 +520,44 @@ private struct SpringSwipeTrack: View, Animatable {
         let sheetOpacity = 1 - 0.42 * min(1, Double(r / max(open, 1)))
         let pillH = min(SpringSwipeGeometry.pillH, max(size.height - 8, 24))
 
-        ZStack(alignment: .topLeading) {
-            // 动作轨（在滑动面之下）
-            ForEach(Array(actions.enumerated()), id: \.element.id) { i, action in
-                let before = widths[..<i].reduce(0, +) + gap * CGFloat(i)
-                let x = left + before + widths[i] / 2
-                SpringSwipePill(
-                    width: widths[i],
-                    base: bases[i],
-                    height: pillH,
-                    color: action.tint,
-                    icon: action.systemImage,
-                    label: action.title,
-                    doneLabel: action.doneTitle ?? action.title,
-                    done: action.id == committedID ? c : 0,
-                    pressed: pressedID == action.id ? 1 : 0
-                )
-                .onTapGesture { onTapAction(action) }
-                .onLongPressGesture(minimumDuration: 0, maximumDistance: 20, pressing: { down in
-                    onPress(down ? action.id : nil)
-                }, perform: {})
-                .position(
-                    x: trailingSide ? x : W - x,
-                    y: size.height / 2
-                )
-                .allowsHitTesting(r > 4)
-            }
+        ZStack {
             content
-                .frame(width: size.width == 0 ? nil : W,
-                       height: size.height == 0 ? nil : size.height)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .opacity(sheetOpacity)
-                .offset(x: trailingSide ? -shift : shift)
+                .offset(x: showsOnRight ? -shift : shift)
+        }
+        .overlay {
+            ZStack {
+                ForEach(Array(actions.enumerated()), id: \.element.id) { i, action in
+                    let before = widths[..<i].reduce(0, +) + gap * CGFloat(i)
+                    let x = left + before + widths[i] / 2
+                    Button { onTapAction(action) } label: {
+                        SpringSwipePill(
+                            width: widths[i],
+                            base: bases[i],
+                            height: pillH,
+                            color: action.tint,
+                            icon: action.systemImage,
+                            label: action.title,
+                            doneLabel: action.doneTitle ?? action.title,
+                            done: action.id == committedID ? c : 0
+                        )
+                    }
+                    .environment(\.layoutDirection, layoutDirection)
+                    .buttonStyle(SpringSwipePressStyle())
+                    .accessibilityLabel(Text(verbatim: action.title))
+                    .accessibilityIdentifier("springSwipe.action." + action.id)
+                    .accessibilityHidden(r <= 4 || commit != 0)
+                    .position(
+                        x: showsOnRight ? x : W - x,
+                        y: size.height / 2
+                    )
+                    .allowsHitTesting(r > 4 && commit == 0)
+                }
+            }
+            // Positions above are physical coordinates. Mirror only once,
+            // while the labels inherit the user's writing direction.
+            .environment(\.layoutDirection, .leftToRight)
         }
     }
 }
@@ -446,7 +573,6 @@ private struct SpringSwipePill: View {
     let label: String
     let doneLabel: String
     let done: Double
-    let pressed: Double
 
     var body: some View {
         let full = height
@@ -499,11 +625,21 @@ private struct SpringSwipePill: View {
                 .scaleEffect(min(1, side / full) * 0.2 + 0.8)
                 .opacity(iconIn)
             )
-            .scaleEffect(1 - 0.045 * pressed)
-            .animation(.snappy(duration: 0.16), value: pressed)
             .opacity(Double(min(1, w / 12)))
             .contentShape(Capsule())
-            .accessibilityHidden(true)
+    }
+}
+
+private struct SpringSwipePressStyle: ButtonStyle {
+    var scale: CGFloat = 0.955
+    var releaseDuration: Double = 0.14
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .animation(reduceMotion ? nil : SpringSwipeMotion.smooth(duration: configuration.isPressed ? 0.07 : releaseDuration),
+                       value: configuration.isPressed)
     }
 }
 
@@ -552,7 +688,7 @@ final class SpringSwipePanHost: UIView, UIGestureRecognizerDelegate {
 
     private weak var installedScrollView: UIScrollView?
     private var pan: HorizontalSwipePanGestureRecognizer?
-    private var retryScheduled = false
+
 
     override func didMoveToSuperview() {
         super.didMoveToSuperview()
@@ -569,13 +705,7 @@ final class SpringSwipePanHost: UIView, UIGestureRecognizerDelegate {
     /// 新视图上补装——与 SwipeReplyPanInstallerView 同口径）
     func installIfNeeded() {
         guard let scrollView = findHostingScrollView() else {
-            if window != nil, !retryScheduled {
-                retryScheduled = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.retryScheduled = false
-                    self?.installIfNeeded()
-                }
-            }
+            uninstall()
             return
         }
         if installedScrollView === scrollView, pan != nil {
@@ -609,20 +739,18 @@ final class SpringSwipePanHost: UIView, UIGestureRecognizerDelegate {
     /// ascend 直达（与 SwipeReplyPanInstallerView 同口径）
     private func findHostingScrollView() -> UIScrollView? {
         var ancestor = superview
-        var hops = 0
-        while let current = ancestor, hops < 16 {
+        while let current = ancestor {
             if let scroll = current as? UIScrollView {
                 return scroll
             }
             ancestor = current.superview
-            hops += 1
         }
         return nil
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
-        case .changed:
+        case .began, .changed:
             onChanged?(recognizer.translation(in: recognizer.view).x)
         case .ended, .cancelled, .failed:
             if recognizer.state == .ended || recognizer.state == .cancelled {

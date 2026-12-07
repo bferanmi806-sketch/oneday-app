@@ -551,7 +551,7 @@ struct ChatBubbleBackground: View {
     /// 求值、读它不产生依赖——托管行因此只在控制器重配
     /// 时才换色。本视图直接观察主题键，主题一变 SwiftUI
     /// 一次重渲全部可见托管泡，不走 diffable 重配/滚动触发。
-    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID: String?
     @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
@@ -606,6 +606,8 @@ private final class DeferredProsePayload {
 }
 
 struct ChatNativeRow {
+    let memberIDs: Set<UUID>
+    func represents(_ id: UUID) -> Bool { entryID == id || memberIDs.contains(id) }
     let key: String
     let entryID: UUID?
     let revision: ChatNativeRowRevision
@@ -638,7 +640,7 @@ struct ChatNativeRow {
     let makeContextMenuData: (() -> ChatRowActionSheetData)?
     let contextMenuAlignsTrailing: Bool
     init(
-        key: String, entryID: UUID?,
+        key: String, entryID: UUID?, memberIDs: Set<UUID> = [],
         revision: ChatNativeRowRevision = ChatNativeRowRevision(),
         height: CGFloat = ChatNativeRowHeightComposer
             .fallbackHeight,
@@ -651,6 +653,7 @@ struct ChatNativeRow {
     ) {
         self.key = key
         self.entryID = entryID
+        self.memberIDs = memberIDs
         self.revision = revision
         self.height = height
         self.heightIsProvisional = heightIsProvisional
@@ -1415,7 +1418,8 @@ final class ChatMessageCollectionLayout: UICollectionViewCompositionalLayout {
               let attributes = layoutAttributesForItem(at: path)?.copy() as? UICollectionViewLayoutAttributes else {
             return super.initialLayoutAttributesForAppearingItem(at: path)
         }
-        attributes.transform = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.94, y: 0.94)
+        // The hosted bubble animates its own arrival. UIKit still moves the list to its final offset.
+        attributes.alpha = 1
         return attributes
     }
 
@@ -2226,7 +2230,6 @@ final class ChatRootViewController: UIViewController,
         collectionView.keyboardDismissMode = .interactive
         collectionView.showsVerticalScrollIndicator = true
         collectionView.alwaysBounceVertical = true
-        // 消息滚过顶栏或输入区时，由列表绘制对应的柔和边缘。
         collectionView.topEdgeEffect.style = .soft
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
@@ -4861,7 +4864,7 @@ final class ChatRootViewController: UIViewController,
               let targetID = focusTargetID
         else { return }
         guard let index = rows.firstIndex(
-            where: { $0.entryID == targetID }
+            where: { $0.represents(targetID) }
         ),
               let attrs = collectionView
                 .layoutAttributesForItem(
@@ -4907,7 +4910,7 @@ final class ChatRootViewController: UIViewController,
     private func performFocusScroll() {
         guard let targetID = focusTargetID,
               let index = rows.firstIndex(
-                  where: { $0.entryID == targetID }
+                  where: { $0.represents(targetID) }
               )
         else { return }
         collectionView.layoutIfNeeded()
@@ -5397,7 +5400,7 @@ final class ChatRootViewController: UIViewController,
         // 点命令接管时焦点扩展同点收口
         focusBottomExtension = 0
         guard let index = rows.firstIndex(
-            where: { $0.entryID == id }
+            where: { $0.represents(id) }
         ) else { return }
         collectionView.layoutIfNeeded()
         guard let attrs = collectionView
@@ -5425,7 +5428,7 @@ final class ChatRootViewController: UIViewController,
     /// （会话照常开在原落点）
     func focusEntry(_ id: UUID) {
         pendingHeightAnchor = nil
-        guard rows.contains(where: { $0.entryID == id })
+        guard rows.contains(where: { $0.represents(id) })
         else { return }
         landingIntent = false
         landingSettleContentSize = nil
@@ -5637,8 +5640,7 @@ final class ChatRootViewController: UIViewController,
         measureBottomSpace()
         let size = layoutParams.arrowSize
         host.view.frame = CGRect(
-            x: view.bounds.width
-                - layoutParams.arrowTrailing - size,
+            x: (view.bounds.width - size) / 2,
             y: view.bounds.height
                 - effectiveBottomSpace
                 - layoutParams.arrowGapAboveComposer

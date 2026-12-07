@@ -5,7 +5,7 @@ import SwiftUI
 /// 首次登录渐进式激活漏斗（大厂 Model-First + Permission Priming + Speculative Pre-warming）：
 /// 1. 第 1 步前置模型配置与连通实测：
 ///    - 自动识别用户在网页端已配置好的服务商与默认模型，已通即可直接沿用；
-///    - 在引导页新增服务商后，**无条件切换为默认模型**并立刻实测新模型（彻底告别旧默认模型残留）；
+///    - 首次接入可同时设置默认模型；已有配置时沿用当前默认。
 /// 2. 第 2–6 步逐项权限预热（日历 → 待办提醒 → 位置 → 照片 → 通知），随时可跳过；
 /// 3. 收尾阶段在 1.5–5s 柔和过渡中后台预生成「初次见面」开场白，进聊天框 0ms 秒出（超时则无缝回落流式）。
 struct FirstRunOnboardingView: View {
@@ -139,22 +139,10 @@ struct FirstRunOnboardingView: View {
             heroBounceTick += 1
         }
         .sheet(isPresented: $showProviderEditor) {
-            ProviderEditorView(store: modelStore) { added in
+            ProviderEditorView(store: modelStore, makeDefaultOnAdd: !hasConfiguredModels) { added in
                 guard added else { return }
                 Task {
-                    let beforeNames = Set(modelStore.userProviders.map(\.name))
                     await modelStore.load(appState: appState, forceCatalog: true)
-                    // 无条件将用户刚刚新配置的服务商首模型设为全局默认（彻底覆盖旧 auto/默认模型）
-                    let targetProvider = modelStore.userProviders.first(where: { !beforeNames.contains($0.name) })
-                        ?? modelStore.userProviders.last
-                    if let newest = targetProvider,
-                       let firstModel = newest.models.first {
-                        await modelStore.setDefaultModel(
-                            provider: newest,
-                            model: firstModel,
-                            appState: appState
-                        )
-                    }
                     await runLiveModelTest(silentHaptics: false)
                 }
             }
@@ -331,7 +319,7 @@ struct FirstRunOnboardingView: View {
                         }
 
                     Image(systemName: showingGrantedCelebration ? "checkmark" : step.symbol)
-                        .font(DesignTokens.pageTitle.weight(showingGrantedCelebration ? .semibold : .regular))
+                        .font(DesignTokens.largeTitleBase.weight(showingGrantedCelebration ? .semibold : .regular))
                         .foregroundStyle(showingGrantedCelebration ? Self.emeraldAccent : Self.brandAccent)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: heroBounceTick)
@@ -480,7 +468,7 @@ struct FirstRunOnboardingView: View {
                         }
 
                     Image(systemName: modelVerifiedOK ? "checkmark.seal.fill" : "cpu")
-                        .font(DesignTokens.pageTitle)
+                        .font(DesignTokens.largeTitleBase)
                         .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : Self.brandAccent)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: heroBounceTick)

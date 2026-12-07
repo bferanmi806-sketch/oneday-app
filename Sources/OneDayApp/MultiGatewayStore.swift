@@ -118,6 +118,7 @@ final class MultiGatewayStore {
 /// 嵌入 `ServerDetailView` 的多网关实例切换分组。
 struct MultiGatewaySection: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     let onSwitched: (String, String) -> Void
 
     @State private var store = MultiGatewayStore.shared
@@ -188,26 +189,22 @@ struct MultiGatewaySection: View {
                     Image(systemName: "plus")
                         .font(DesignTokens.calloutText.weight(.medium))
                         .foregroundStyle(DesignTokens.accent)
-                    Text("添加网关实例")
+                    Text("添加服务器")
                         .font(.rowTitleL)
                         .foregroundStyle(DesignTokens.accent)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         } header: {
-            SettingsSectionHeader("已保存网关")
+            SettingsSectionHeader(L10n.string("已保存的服务器"))
         } footer: {
             if let switchError {
                 Text(switchError)
                     .font(.footnote)
                     .foregroundStyle(DesignTokens.danger)
-            } else {
-                Text("支持在自宅 Mac、云端 VPS、团队测试服等多台 Hermes 网关之间一键切换。")
-                    .font(.footnote)
-                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
-        .listRowBackground(DesignTokens.rowBackground)
+        .listRowBackground(settingsRowSurface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
         .onAppear {
             guard !appState.isDemo else { return }

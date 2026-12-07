@@ -616,6 +616,7 @@ public struct RunClarifyPrompt: Sendable, Equatable, Identifiable {
 public enum RunStreamEvent: Sendable, Equatable {
     case contentDelta(String)
     case interim(String)
+    case interimBoundary
     case toolStarted(id: String, name: String, preview: String)
     case toolCompleted(
         id: String, name: String, preview: String, failed: Bool
@@ -650,6 +651,7 @@ public struct RunEventEnvelope: Sendable, Equatable {
     public let seq: Int?
     public let event: RunStreamEvent
     public var timestamp: Double?
+    public var textPhase: TurnPartKind?
     public var child: RunChildProgress?
     /// 本轮 turn_id（滚动标题精确键接缝）：服务端
     /// 事件现行不带此字段（2026-12-05 字段白名单
@@ -703,8 +705,7 @@ public struct RunEventParser: Sendable {
         case "message.delta":
             event = .contentDelta(string("delta") ?? "")
         case "message.interim":
-            // 已经通过 delta 上屏的阶段稿仅推进事件游标。
-            event = (dict["already_streamed"] as? Bool == true) ? .other(name: name) : .interim(string("text") ?? "")
+            event = (dict["already_streamed"] as? Bool == true) ? .interimBoundary : .interim(string("text") ?? "")
         case "tool.started":
             event = .toolStarted(
                 id: string("tool_call_id") ?? "",
@@ -818,8 +819,15 @@ public struct RunEventParser: Sendable {
             event = .other(name: name)
         }
         let isText = name == "message.delta" || name == "message.interim"
-        let hidden = isText && (string("display_kind") == "hidden" || dict["hidden"] as? Bool == true)
+        let hidden = isText && (string("phase") == "analysis" || string("display_kind") == "hidden" || dict["hidden"] as? Bool == true)
         var envelope = RunEventEnvelope(seq: seq, event: hidden ? .other(name: name) : event)
+        if name == "message.delta" && !hidden {
+            switch string("phase") {
+            case "final_answer", "final": envelope.textPhase = .final
+            case "commentary": envelope.textPhase = .narration
+            default: break
+            }
+        }
         envelope.timestamp = (dict["timestamp"] as? NSNumber)?.doubleValue
         envelope.turnID = string("turn_id").flatMap {
             $0.isEmpty ? nil : $0
@@ -1037,6 +1045,7 @@ public struct PendingRunApproval: Codable, Sendable, Equatable {
 }
 
 public struct RunLedgerEntry: Codable, Sendable, Equatable {
+    public var wireBusyMode: BusyInputMode?
     public var pendingApprovals: [PendingRunApproval] = []
     public var approvalEventSeq: Int?
     public var threadID: String
@@ -1090,7 +1099,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case threadID, sessionID, runID, idempotencyKey
+        case threadID, sessionID, runID, idempotencyKey, wireBusyMode
         case userEntryID, userText, instructions, submittedAt
         case stopRequested
         case pendingApprovals, approvalEventSeq, missingReconcileCount, firstMissingAt
@@ -1103,6 +1112,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
             keyedBy: CodingKeys.self
         )
         approvalEventSeq = try container.decodeIfPresent(Int.self, forKey: .approvalEventSeq)
+        wireBusyMode = try container.decodeIfPresent(BusyInputMode.self, forKey: .wireBusyMode)
         pendingApprovals = try container.decodeIfPresent([PendingRunApproval].self, forKey: .pendingApprovals) ?? []
         threadID = try container.decode(
             String.self, forKey: .threadID
@@ -1145,6 +1155,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
             keyedBy: CodingKeys.self
         )
         try container.encodeIfPresent(approvalEventSeq, forKey: .approvalEventSeq)
+        try container.encodeIfPresent(wireBusyMode, forKey: .wireBusyMode)
         if !pendingApprovals.isEmpty { try container.encode(pendingApprovals, forKey: .pendingApprovals) }
         try container.encode(threadID, forKey: .threadID)
         try container.encode(sessionID, forKey: .sessionID)
@@ -1376,6 +1387,24 @@ public struct SettledRunTurn: Sendable, Equatable {
         toolCardDates = toolCards.map { cardDates[$0.id] ?? nextDate() }
     }
     public var textOrigins: [TextOrigin] = []
+    /// Some terminal snapshots begin at the last model step. Preserve proven
+    /// earlier segments without assigning them the server ID of that step.
+    public mutating func retainObservedPrefix(_ observed: [String], fallbackDate: Date, finalStepOnly: Bool = false) {
+        guard !failed, let first = displayTexts.first, !observed.isEmpty else { return }
+        let match = observed.firstIndex { !$0.isEmpty && first.hasPrefix($0) }
+        let count = match ?? (finalStepOnly ? max(0, observed.count - 1) : 0)
+        guard count > 0 else { return }
+        let prefix = Array(observed.prefix(count))
+        let original = displayTexts
+        let base = textOrigins.first?.date ?? assistantRowDate ?? fallbackDate
+        if textOrigins.isEmpty, original.count == 1 {
+            textOrigins = [.init(rowID: assistantRowID, date: base)]
+        }
+        finalTexts = prefix + original
+        finalText = finalTexts.joined(separator: "\n\n")
+        textOrigins = prefix.indices.map { .init(rowID: nil, date: base.addingTimeInterval(Double($0 - count) * 0.001)) } + textOrigins
+        assistantRowID = nil
+    }
     public var displayTexts: [String] {
         let parts = finalTexts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if parts.isEmpty, let finalText, !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

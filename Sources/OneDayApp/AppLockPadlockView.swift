@@ -38,11 +38,6 @@ struct PadlockPose {
 enum PadlockMotion {
     static let tRattle = 0.95, tOpen = 1.30, tClose = 4.00, tImpact = 4.17
 
-    /// 循环版：沿用参考的取余走法（锁屏待机态）。
-    static func pose(_ t: Double) -> PadlockPose {
-        poseAtTau(t.truncatingRemainder(dividingBy: PadlockClock.period))
-    }
-
     /// 一键开锁版：tau 为开锁成功后的绝对秒数（不取余）；调用方在 2.6s 处
     /// 截断——此时开锁弹簧已收敛（open≈1），且未到 4.00 的扣回点，锁梁保持弹开。
     static func poseAtTau(_ tau: Double) -> PadlockPose {
@@ -147,16 +142,16 @@ final class PadlockInteraction {
     }
 }
 
-// MARK: - Unlock driver（循环待机 / 一键开锁两种走法）
+// MARK: - Unlock driver（闭锁待机 / 验证开锁两种走法）
 
-/// 锁屏每帧的姿态来源。待机时走参考 5.5s 循环；面容通过后切 one-shot，
+/// 锁屏每帧的姿态来源。待机时保持闭合；面容通过后切 one-shot，
 /// 锁梁在 1.30s 弹开、2.6s 处截断保持弹开，门面随后淡出。
 /// 普通 final class＋NSLock：MTKView 的 draw 是非隔离上下文，
 /// @MainActor 隔离的 pose 在此调会编译报错；门面不观察它，锁就够了。
 final class PadlockUnlockDriver {
-    enum Mode { case loop; case unlock(startedAt: Double) }
+    enum Mode { case locked; case unlock(startedAt: Double) }
     private let lock = NSLock()
-    private var _mode: Mode = .loop
+    private var _mode: Mode = .locked
 
     var mode: Mode {
         get { lock.withLock { _mode } }
@@ -165,12 +160,12 @@ final class PadlockUnlockDriver {
 
     func beginUnlock() { mode = .unlock(startedAt: PadlockClock.now) }
 
-    func reset() { mode = .loop }
+    func reset() { mode = .locked }
 
     func pose(now: Double) -> PadlockPose {
         switch mode {
-        case .loop:
-            return PadlockMotion.pose(now)
+        case .locked:
+            return PadlockMotion.poseAtTau(0)
         case .unlock(let start):
             let tau = now - start
             return PadlockMotion.poseAtTau(min(max(tau, 0), 2.6))
@@ -428,8 +423,7 @@ final class PadlockMetalRenderer: NSObject, MTKViewDelegate {
     let device: MTLDevice
     let queue: MTLCommandQueue
     var pipeline: MTLRenderPipelineState?
-    /// 弱持有：每帧读当前走法（循环待机 / 一键开锁），不拥有门面状态。
-    weak var driver: PadlockUnlockDriver?
+    let driver: PadlockUnlockDriver
     /// 0 浅色（晨蓝）/ 1 深色（亮紫晶）：主线程经 updateUIView 写，draw 每帧读。
     var colorMode: Float = 0
 
@@ -461,7 +455,7 @@ final class PadlockMetalRenderer: NSObject, MTKViewDelegate {
         let now = PadlockClock.now
         let inter = PadlockInteraction.shared
         inter.step()
-        var p = driver?.pose(now: now) ?? PadlockMotion.pose(now)
+        var p = driver.pose(now: now)
         let tap = inter.tapSpin(now)
         p.yaw += Float(inter.yaw + tap.yaw)
         p.pitch += Float(inter.pitch)
@@ -512,8 +506,7 @@ struct PadlockMetalView: UIViewRepresentable {
 // MARK: - 2D flourish layer (pulse rings + sparkles)
 
 struct PadlockFlourishLayer: View {
-    @Environment(\.colorScheme) private var colorScheme
-
+    let driver: PadlockUnlockDriver
     var body: some View {
         TimelineView(.animation) { tl in
             let stamp = tl.date.timeIntervalSinceReferenceDate
@@ -526,14 +519,14 @@ struct PadlockFlourishLayer: View {
                 // ambient halo breathing behind the lock (perfect circle)
                 let breathe = 0.5 + 0.5 * sin(tau / PadlockClock.period * 4 * .pi)
                 let hr = side * (0.30 + 0.012 * breathe)
-                let haloTop = colorScheme == .dark ? DesignTokens.highlightWhite.opacity(0.55)
-                    : Color(red: 0.27, green: 0.60, blue: 1.00).opacity(0.30)
+                let haloTop = DesignTokens.accent.opacity(0.14)
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2)),
                          with: .radialGradient(Gradient(colors: [haloTop, DesignTokens.highlightWhite.opacity(0)]),
                                                center: c, startRadius: 0, endRadius: hr))
 
-                burst(&ctx, c: c, side: side, x: tau - PadlockMotion.tOpen, seed: 3, strength: 1)
-                burst(&ctx, c: c, side: side, x: tau - PadlockMotion.tImpact, seed: 11, strength: 0.45)
+                if case .unlock(let start) = driver.mode {
+                    burst(&ctx, c: c, side: side, x: now - start - PadlockMotion.tOpen, seed: 3, strength: 1)
+                }
                 for (i, t) in PadlockInteraction.shared.taps.enumerated() {
                     burst(&ctx, c: c, side: side, x: now - t, seed: 20 + i * 7, strength: 0.9)
                 }
@@ -577,9 +570,7 @@ struct PadlockFlourishLayer: View {
                 if s == 0 { star.move(to: q) } else { star.addLine(to: q) }
             }
             star.closeSubpath()
-            let tint = i % 3 == 0
-                ? (colorScheme == .dark ? Color(red: 0.65, green: 0.50, blue: 1.00) : Color(red: 0.27, green: 0.60, blue: 1.00))
-                : DesignTokens.highlightWhite
+            let tint = i % 3 == 0 ? DesignTokens.accent : DesignTokens.highlightWhite
             ctx.fill(star, with: .color(tint.opacity(0.95 * life * strength)))
         }
     }
@@ -605,19 +596,6 @@ struct PadlockLockScreen: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var pressed = false
-    /// 强调色：浅色晨蓝 #4699FE，深色亮紫晶（原参考紫）。
-    private var violet: Color {
-        colorScheme == .dark ? Color(red: 0.49, green: 0.38, blue: 0.96)
-            : Color(red: 0.27, green: 0.60, blue: 1.00)
-    }
-    private var violetTop: Color {
-        colorScheme == .dark ? Color(red: 0.58, green: 0.47, blue: 1.00)
-            : Color(red: 0.35, green: 0.65, blue: 1.00)
-    }
-    private var ink: Color {
-        colorScheme == .dark ? Color(red: 0.95, green: 0.93, blue: 0.90)
-            : Color(red: 0.12, green: 0.12, blue: 0.11)
-    }
 
     var body: some View {
         GeometryReader { g in
@@ -625,25 +603,17 @@ struct PadlockLockScreen: View {
             let s = min(w / 393, h / 852)
             let side = min(w, h * 0.50)
             ZStack {
-                if colorScheme == .dark {
-                    Color(red: 0.09, green: 0.09, blue: 0.10)
-                    LinearGradient(stops: [
-                        .init(color: Color(red: 0.35, green: 0.28, blue: 0.75), location: 0),
-                        .init(color: Color(red: 0.22, green: 0.18, blue: 0.45), location: 0.30),
-                        .init(color: Color(red: 0.13, green: 0.12, blue: 0.18), location: 0.50),
-                        .init(color: Color(red: 0.09, green: 0.09, blue: 0.10), location: 0.64)
-                    ], startPoint: .top, endPoint: .bottom)
-                } else {
-                    Color(red: 0.98, green: 0.97, blue: 0.95)
-                    LinearGradient(stops: [
-                        .init(color: Color(red: 0.85, green: 0.90, blue: 1.0), location: 0),
-                        .init(color: Color(red: 0.90, green: 0.93, blue: 1.0), location: 0.30),
-                        .init(color: Color(red: 0.95, green: 0.95, blue: 0.97), location: 0.50),
-                        .init(color: Color(red: 0.98, green: 0.97, blue: 0.95), location: 0.64)
-                    ], startPoint: .top, endPoint: .bottom)
-                }
+                DesignTokens.pageBackground
+                    .ignoresSafeArea()
+                RadialGradient(
+                    colors: [DesignTokens.accent.opacity(colorScheme == .dark ? 0.12 : 0.07), .clear],
+                    center: UnitPoint(x: 0.5, y: 0.345),
+                    startRadius: 0,
+                    endRadius: side * 0.72
+                )
+                .ignoresSafeArea()
 
-                PadlockFlourishLayer()
+                PadlockFlourishLayer(driver: driver)
                     .frame(width: side * 1.5, height: side * 1.5)
                     .position(x: w / 2, y: h * 0.345)
                 PadlockMetalView(driver: driver, colorScheme: colorScheme)
@@ -656,11 +626,11 @@ struct PadlockLockScreen: View {
                         .tracking(-0.8 * s)
                         .lineSpacing(-2)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("为你放在这里的东西，多一层安静的保护。")
                         .font(.system(size: 15 * s, weight: .regular))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(ink.opacity(0.62))
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.top, 16 * s)
                     Button {
                         onUnlockTap()
@@ -679,9 +649,8 @@ struct PadlockLockScreen: View {
                         .foregroundStyle(DesignTokens.onAccent)
                         .frame(width: 216 * s, height: 50 * s)
                         .background(
-                            Capsule().fill(LinearGradient(colors: [violetTop, violet],
-                                                          startPoint: .top, endPoint: .bottom))
-                                .shadow(color: violet.opacity(0.38), radius: 14 * s, y: 8 * s)
+                            Capsule().fill(DesignTokens.accent)
+                                .shadow(color: DesignTokens.accent.opacity(0.24), radius: 14 * s, y: 8 * s)
                         )
                         .scaleEffect(pressed ? 0.95 : 1)
                     }
@@ -698,7 +667,7 @@ struct PadlockLockScreen: View {
                     Text("点按旋转 · 拖动查看")
                         .font(.system(size: 11 * s))
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(ink.opacity(0.36))
+                        .foregroundStyle(DesignTokens.tertiaryText)
                         .padding(.top, 26 * s)
                 }
                 .position(x: w / 2, y: h * 0.765)

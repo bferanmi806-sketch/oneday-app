@@ -11,11 +11,8 @@ import Foundation
 public struct ChatModelChoice: Equatable, Sendable, Identifiable {
     /// 执行身份：模型 id（执行值）
     public var model: String
-    /// 发送时的 provider 字段：网关组（裸 custom 路）与
-    /// 具名组（custom:<名> 落盘 slug 形）都带；回执里
-    /// 的内置服务商（如 deepseek 官方行）不带逐请求
-    /// provider——服务端按自身默认路走，与现行清单外
-    /// 模型的发送口径一致（providerField nil 分支）
+    /// Built-in and named connections retain the provider expected by the run API.
+    /// "custom" represents the legacy default gateway and is omitted on the wire.
     public var providerField: String?
     /// 是否全局默认（回执 is_current 行的默认模型）
     public var isDefault: Bool
@@ -80,9 +77,7 @@ public enum ChatModelGroups {
     ///    Gateway 具名条目（已并网关组）；每行默认标
     ///    记认回执 is_current 行的默认模型。
     /// 3. 回执里注册表外的行（内置服务商直连行，如
-    ///    deepseek 官方）如实成组置后——它们是服务端
-    ///    目录的一部分，不许藏；provider 字段不带
-    ///    （发送按服务端默认路）。
+    ///    deepseek 官方）如实成组置后——请求携带服务端返回的 slug。
     /// 4. 一切组硬排除网关别名（ModelCatalog 纪律）；
     ///    空组不呈现。
     public static func build(
@@ -96,6 +91,8 @@ public enum ChatModelGroups {
         struct Row {
             var slug: String
             var isCurrent: Bool
+            var authenticated: Bool
+            var unavailable: Set<String>
             var models: [String]
         }
         var rows: [Row] = []
@@ -112,9 +109,17 @@ public enum ChatModelGroups {
                     models = list.compactMap { $0.stringValue }
                         .filter { !$0.isEmpty }
                 }
+                var unavailable: Set<String> = []
+                if case .array(let denied) = fields["unavailable_models"] {
+                    unavailable = Set(denied.compactMap(\.stringValue))
+                }
+                let authenticated = fields["authenticated"] != .bool(false)
+                models.removeAll { !authenticated || unavailable.contains($0) }
                 rows.append(Row(
                     slug: slug,
                     isCurrent: (fields["is_current"] ?? .null) == .bool(true),
+                    authenticated: authenticated,
+                    unavailable: unavailable,
                     models: models
                 ))
             }
@@ -167,11 +172,14 @@ public enum ChatModelGroups {
             MainModelAssignment.slug(forProviderName: $0.slug) == "custom"
                 || MainModelAssignment.isGatewayIdentity($0.slug)
         }
+        let deniedGatewayModels = Set(customRows.flatMap(\.unavailable))
         var gatewayModels: [String] = []
-        for row in customRows { gatewayModels += row.models }
-        if let gatewayEntry { gatewayModels += gatewayEntry.models }
-        gatewayModels = usable(gatewayModels)
-        if gatewayModels.isEmpty {
+        if customRows.allSatisfy(\.authenticated) {
+            gatewayModels = customRows.flatMap(\.models)
+            if let gatewayEntry { gatewayModels += gatewayEntry.models }
+            gatewayModels = usable(gatewayModels).filter { !deniedGatewayModels.contains($0) }
+        }
+        if gatewayModels.isEmpty && rows.isEmpty {
             gatewayModels = usable(gatewayCandidates)
         }
         if !gatewayModels.isEmpty {
@@ -189,12 +197,14 @@ public enum ChatModelGroups {
         // —— 具名服务商组（注册表序）
         for entry in providers
         where !MainModelAssignment.isGatewayIdentity(entry.name) {
-            let models = usable(entry.models)
+            let row = rows.first { $0.slug.caseInsensitiveCompare(entry.name) == .orderedSame }
+            guard row?.authenticated != false else { continue }
+            let models = usable(entry.models).filter { row?.unavailable.contains($0) != true }
             guard !models.isEmpty else { continue }
             let field = "custom:"
                 + MainModelAssignment.slug(forProviderName: entry.name)
             groups.append(ChatModelGroup(
-                title: entry.name,
+                title: entry.displayName,
                 choices: models.map {
                     choice($0, providerField: field, ownerSlug: entry.name)
                 }
@@ -214,7 +224,7 @@ public enum ChatModelGroups {
             groups.append(ChatModelGroup(
                 title: row.slug,
                 choices: models.map {
-                    choice($0, providerField: nil, ownerSlug: row.slug)
+                    choice($0, providerField: row.slug, ownerSlug: row.slug)
                 }
             ))
         }
@@ -252,11 +262,14 @@ public enum SessionModelResolution {
         groups: [ChatModelGroup],
         serverDefault: ChatModelChoice?
     ) -> ChatModelChoice? {
-        if let stored,
-           groups.contains(where: {
-               $0.choices.contains(stored)
-           }) {
-            return stored
+        if let stored {
+            let candidates = groups.flatMap(\.choices)
+            if let match = candidates.first(where: { $0.id == stored.id }) { return match }
+            // Older clients omitted the built-in source. Only migrate unambiguous choices.
+            if stored.providerField == nil {
+                let matches = candidates.filter { $0.model == stored.model }
+                if matches.count == 1 { return matches[0] }
+            }
         }
         if let serverDefault,
            groups.contains(where: {

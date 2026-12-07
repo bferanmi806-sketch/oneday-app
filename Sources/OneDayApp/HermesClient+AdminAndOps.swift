@@ -251,8 +251,8 @@ extension HermesClient {
 
     func upsertCustomEndpoint(
         config: ServerConfig, id: String?, name: String, baseURL: String,
-        apiKey: String?, model: String?, makeDefault: Bool
-    ) async throws {
+        apiKey: String?, model: String, models: [String], discoverModels: Bool, makeDefault: Bool
+    ) async throws -> CustomEndpointsResponse {
         var body: [String: JSONValue] = [
             "name": .string(name),
             "base_url": .string(baseURL),
@@ -260,8 +260,10 @@ extension HermesClient {
         ]
         if let id, !id.isEmpty { body["id"] = .string(id) }
         if let apiKey { body["api_key"] = .string(apiKey) }
-        if let model, !model.isEmpty { body["model"] = .string(model) }
-        try await sendJSON(
+        body["model"] = .string(model)
+        body["models"] = .array(models.map(JSONValue.string))
+        body["discover_models"] = .bool(discoverModels)
+        return try await sendJSONDecoding(
             config: config, path: "/api/providers/custom-endpoints",
             method: "POST", endpoint: L10n.string("保存自定义地址"),
             body: body
@@ -293,7 +295,7 @@ extension HermesClient {
             "base_url": .string(baseURL),
         ]
         if let apiKey, !apiKey.isEmpty { body["api_key"] = .string(apiKey) }
-        if let model, !model.isEmpty { body["model"] = .string(model) }
+        body["model"] = .string(model ?? "")
         return try await sendJSONDecoding(
             config: config, path: "/api/providers/custom-endpoints/validate",
             method: "POST", endpoint: L10n.string("校验自定义地址"),
@@ -756,9 +758,13 @@ extension HermesClient {
     // MARK: - 用量与日志
 
     func usageAnalytics(config: ServerConfig, days: Int) async throws -> UsageAnalytics {
-        try await getJSON(
+        var query = [URLQueryItem(name: "days", value: String(days))]
+        if days == 32 {
+            query.append(URLQueryItem(name: "calendar_tz", value: TimeZone.current.identifier))
+        }
+        return try await getJSON(
             config: config, path: "/api/analytics/usage", endpoint: L10n.string("用量接口"),
-            query: [URLQueryItem(name: "days", value: String(days))]
+            query: query
         )
     }
 

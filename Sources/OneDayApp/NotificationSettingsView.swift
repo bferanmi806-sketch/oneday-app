@@ -12,6 +12,7 @@ struct NotificationSettingsView: View {
     private var failureEnabled = true
     @AppStorage("notify.category.system.enabled")
     private var systemEnabled = true
+    @AppStorage("notify.category.feedback.enabled") private var feedbackEnabled = true
     @AppStorage(RunLiveActivityCenter.enabledKey)
     private var liveActivityEnabled = true
 
@@ -44,6 +45,7 @@ struct NotificationSettingsView: View {
                     symbol: "gearshape",
                     isOn: $systemEnabled
                 )
+                categoryToggle(category: .feedback, symbol: "bubble.left.and.bubble.right", isOn: $feedbackEnabled)
             } header: {
                 SettingsSectionHeader(L10n.string("状态更新"))
             }

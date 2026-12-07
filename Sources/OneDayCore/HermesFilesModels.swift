@@ -23,6 +23,7 @@ public struct WorkspaceFileEntry: Decodable, Sendable, Identifiable, Hashable {
     public let mtime: Double?
     public let mimeType: String?
     public let deliveryID: String?
+    public let filePart: FilePart?
 
     public var id: String { path }
 
@@ -35,7 +36,8 @@ public struct WorkspaceFileEntry: Decodable, Sendable, Identifiable, Hashable {
         size: Int64?,
         mtime: Double?,
         mimeType: String?,
-        deliveryID: String? = nil
+        deliveryID: String? = nil,
+        filePart: FilePart? = nil
     ) {
         self.name = name
         self.path = path
@@ -44,6 +46,7 @@ public struct WorkspaceFileEntry: Decodable, Sendable, Identifiable, Hashable {
         self.mtime = mtime
         self.mimeType = mimeType
         self.deliveryID = deliveryID
+        self.filePart = filePart
     }
 
     enum CodingKeys: String, CodingKey {
@@ -51,6 +54,7 @@ public struct WorkspaceFileEntry: Decodable, Sendable, Identifiable, Hashable {
         case isDirectory = "is_directory"
         case mimeType = "mime_type"
         case deliveryID = "delivery_id"
+        case filePart = "file_part"
     }
 
     public var modifiedAt: Date? {

@@ -2,13 +2,12 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 运行中「必须动手」舱：审批 / 澄清 / 分身·待办 / 待发队列。
+/// 运行中「必须动手」舱：审批 / 澄清 / 分身·待办。
 /// 「回复中」状态归顶栏胶囊；停止归发送键变形；后台 CLI
 /// 步骤不进本舱——避免与既有功能三处重复。
 struct ChatLiveRunDockView: View {
     /// 需用户看/点的卡（分身／清单／澄清等）
     let interactiveCards: [ToolCard]
-    let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
     var approvalSubmitting = false
     let pendingClarify: RunClarifyPrompt?
@@ -16,19 +15,11 @@ struct ChatLiveRunDockView: View {
     /// 试点）：执行自动完成、卡只负责「让用户看见
     /// 在读什么」，无按钮、不等点按（设计稿 §3.4）
     var pendingClientTool: RunClientToolPrompt? = nil
-    let onSteer: (String) -> Void
     let onRespondApproval: (RunApprovalPrompt, String) -> Void
     let onRespondClarify: (RunClarifyPrompt, String) -> Void
-    var queuedMessages: [String] = []
-    var onQueueMessage: ((String) -> Void)? = nil
-    var onPromoteQueuedToSteer: ((Int) -> Void)? = nil
-    var onRemoveQueued: ((Int) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showToolStream = false
-    @State private var showSteerInput = false
-    @State private var showQueueList = true
-    @State private var steerText = ""
     @State private var clarifyInput = ""
 
     private struct SpecialistCapsuleItem: Identifiable {
@@ -168,65 +159,6 @@ struct ChatLiveRunDockView: View {
             if let clientTool = pendingClientTool {
                 liveClientToolCard(clientTool)
                     .transition(.opacity)
-            }
-
-            // 待发消息队列管理条（本轮完成后自动按序发送，或一键转为立即纠偏）
-            if !queuedMessages.isEmpty {
-                Divider().overlay(DesignTokens.separator)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label("待发队列（\(queuedMessages.count) 条，本轮结束自动发送）", systemImage: "text.badge.plus")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(DesignTokens.secondaryText)
-                        Spacer()
-                        Button(showQueueList ? "收起" : "展开") {
-                            withAnimation(
-                                MotionTokens.resolved(
-                                    MotionTokens.swap, reduceMotion: reduceMotion
-                                )
-                            ) { showQueueList.toggle() }
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(DesignTokens.accent)
-                        .contentShape(Rectangle())
-                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
-                    }
-                    if showQueueList {
-                        ForEach(Array(queuedMessages.enumerated()), id: \.offset) { idx, msg in
-                            HStack(spacing: 6) {
-                                Text("\(idx + 1). \(msg)")
-                                    .font(.caption)
-                                    .foregroundStyle(DesignTokens.primaryText)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                if canSteer, let onPromoteQueuedToSteer {
-                                    Button("立即插话") { onPromoteQueuedToSteer(idx) }
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(DesignTokens.accent)
-                                    .contentShape(Rectangle())
-                                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
-                                }
-                                if let onRemoveQueued {
-                                    Button {
-                                        onRemoveQueued(idx)
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.caption)
-                                            .foregroundStyle(DesignTokens.tertiaryText)
-                                    }
-                                    .accessibilityLabel(L10n.string("清除"))
-                                    .buttonStyle(.plain)
-                                    .contentShape(Rectangle())
-                                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        }
-                    }
-                }
-                .transition(.opacity)
             }
 
             // 展开的实时工具流（分身 / CLI / 云电脑原生卡片）
@@ -463,14 +395,6 @@ struct ChatLiveRunDockView: View {
                 )
             )
         }
-    }
-
-    private func submitSteer() {
-        let trimmed = steerText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        steerText = ""
-        showSteerInput = false
-        onSteer(trimmed)
     }
 
     private func submitClarify(_ clarify: RunClarifyPrompt) {

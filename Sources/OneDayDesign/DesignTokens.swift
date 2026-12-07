@@ -270,15 +270,14 @@ public enum DesignTokens {
     public static var pageBackground: Color { chatBackground }
     /// 列表行底：与页面底同值（单源）。
     public static var rowBackground: Color { pageBackground }
+    public static let settingsSurface = Color(ThemeColorRole.settingsSurface)
+    public static let selectionSurface = Color(ThemeColorRole.selectionSurface)
+    public static let usageTrack = Color(ThemeColorRole.usageTrack)
+    public static let attachmentSurface = Color(ThemeColorRole.attachmentSurface)
     /// 卡面：HIG secondarySystemBackground（浅 #F2F2F7／深 #1C1C1E）。
     public static let cardSurface = Color(.secondarySystemBackground)
-    /// 聊天页底：主题背景（覆盖在位否则跟随当前主题）；页面底与此单源同值。
-    public static var chatBackground: Color {
-        themeColor(
-            dim: { (light: $0.backgroundLight, dark: $0.backgroundDark) },
-            override: AppearancePreferences.backgroundColorOverride()
-        )
-    }
+    /// 聊天页底：与页面共享背景预设、主题色和自定义颜色的解析。
+    public static let chatBackground = Color(ThemeColorRole.background)
     /// Sheet 底：HIG systemBackground（不许手铺 material）。
     public static let sheetBackground = Color(.systemBackground)
     /// 输入框／字段底：HIG secondarySystemBackground。
@@ -293,23 +292,10 @@ public enum DesignTokens {
     // MARK: - 气泡（主题换值：同一套令牌、主题换值）
 
     /// AI 消息底：主题 aiCard（正文独立成泡、泡色走主题；覆盖在位即固定色）。
-    public static var aiMessageBackground: Color {
-        themeColor(
-            dim: { (light: $0.aiCardLight, dark: $0.aiCardDark) },
-            override: AppearancePreferences.aiBubbleOverride()
-        )
-    }
-    /// 用户泡底：主题 bubble（覆盖在位即固定色）。
-    public static var userBubbleFill: Color {
-        themeColor(
-            dim: { (light: $0.bubbleLight, dark: $0.bubbleDark) },
-            override: AppearancePreferences.userBubbleOverride()
-        )
-    }
-    /// 用户泡字：主题 bubbleText（字色覆盖／泡色覆盖自适应在内）。
-    public static var userBubbleText: Color { userBubbleTextColor() }
-    /// AI 消息字：主色 label（字色覆盖／泡色覆盖自适应在内）。
-    public static var aiMessageText: Color { aiMessageTextColor() }
+    public static let aiMessageBackground = Color(ThemeColorRole.assistantFill)
+    public static let userBubbleFill = Color(ThemeColorRole.userFill)
+    public static let userBubbleText = Color(ThemeColorRole.userText)
+    public static let aiMessageText = Color(ThemeColorRole.assistantText)
 
     // MARK: - 文字（HIG 四档灰＋语义色）
 
@@ -317,8 +303,10 @@ public enum DesignTokens {
     public static let secondaryText = Color(.secondaryLabel)
     public static let tertiaryText = Color(.tertiaryLabel)
     public static let quaternaryText = Color(.quaternaryLabel)
-    /// 强调／链接：HIG 系统蓝。
-    public static let accent = Color(.systemBlue)
+    /// 操作与链接取自全局主题；留白保留品牌蓝链接和中性发送键。
+    public static let accent = Color(ThemeColorRole.accent)
+    public static let sendActionFill = Color(ThemeColorRole.sendAction)
+    public static let sendActionText = Color(ThemeColorRole.sendActionText)
     public static let success = Color(.systemGreen)
     public static let warning = Color(.systemOrange)
     public static let danger = Color(.systemRed)
@@ -357,8 +345,8 @@ public enum DesignTokens {
     public static let listRowDetail: Font = .subheadline
     /// 卡片标题：.title3 20。
     public static let cardTitle: Font = .title3
-    /// 页标题：.largeTitle 34。
-    public static let pageTitle: Font = .largeTitle
+    /// 大号基础字阶（图形、展示文字等）；内容页题使用 Font.pageTitle。
+    public static let largeTitleBase: Font = .largeTitle
     /// 章节标题：.title2 22。
     public static let sectionTitle: Font = .title2
     /// 时间戳／计数／注释：.footnote 13。
@@ -437,38 +425,18 @@ public enum DesignTokens {
         public static let secondaryText = UIColor.secondaryLabel
         public static let tertiaryText = UIColor.tertiaryLabel
         public static let quaternaryText = UIColor.quaternaryLabel
-        public static let accent = UIColor.systemBlue
+        public static let accent = ThemeColorRole.accent.uiColor
         public static let success = UIColor.systemGreen
         public static let warning = UIColor.systemOrange
         public static let danger = UIColor.systemRed
         public static let separator = UIColor.separator
         public static var pageBackground: UIColor { chatBackground }
         public static let cardSurface = UIColor.secondarySystemBackground
-        /// 用户泡底（UIKit 镜像）。
-        public static var userBubbleFill: UIColor {
-            themeUIColor(
-                dim: { (light: $0.bubbleLight, dark: $0.bubbleDark) },
-                override: AppearancePreferences.userBubbleOverride()
-            )
-        }
-        /// 用户泡字（UIKit 镜像）。
-        public static var userBubbleText: UIColor { userBubbleTextUIColor() }
-        /// AI 泡底（UIKit 镜像）。
-        public static var aiMessageBackground: UIColor {
-            themeUIColor(
-                dim: { (light: $0.aiCardLight, dark: $0.aiCardDark) },
-                override: AppearancePreferences.aiBubbleOverride()
-            )
-        }
-        /// AI 正文（UIKit 镜像）：主色 label。
-        public static var aiMessageText: UIColor { aiMessageTextUIColor() }
-        /// 聊天页底（UIKit 镜像）。
-        public static var chatBackground: UIColor {
-            themeUIColor(
-                dim: { (light: $0.backgroundLight, dark: $0.backgroundDark) },
-                override: AppearancePreferences.backgroundColorOverride()
-            )
-        }
+        public static let userBubbleFill = ThemeColorRole.userFill.uiColor
+        public static let userBubbleText = ThemeColorRole.userText.uiColor
+        public static let aiMessageBackground = ThemeColorRole.assistantFill.uiColor
+        public static let aiMessageText = ThemeColorRole.assistantText.uiColor
+        public static let chatBackground = ThemeColorRole.background.uiColor
     }
 
     // MARK: - 私有构造
@@ -488,92 +456,13 @@ public enum DesignTokens {
 
     // MARK: - 主题解析（323：同一套令牌、主题换值）
 
-    /// hex → 不透明 UIColor。
-    private static func uiColor(hex: UInt32, alpha: CGFloat = 1) -> UIColor {
+    fileprivate static func uiColor(hex: UInt32) -> UIColor {
         UIColor(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255,
-            alpha: alpha
+            alpha: 1
         )
-    }
-
-    /// 相对亮度（WCAG 同式）。
-    private static func relativeLuminance(hex: UInt32) -> Double {
-        func lin(_ c: Double) -> Double {
-            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        }
-        let r = Double((hex >> 16) & 0xFF) / 255
-        let g = Double((hex >> 8) & 0xFF) / 255
-        let b = Double(hex & 0xFF) / 255
-        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-    }
-
-    /// 按底色亮度取可读字色（浅底黑字／深底白字）。
-    private static func adaptedTextColor(for hex: UInt32) -> Color {
-        relativeLuminance(hex: hex) > 0.5 ? Color.black : Color.white
-    }
-
-    /// 按底色亮度取可读字色（UIColor 版）。
-    private static func adaptedTextUIColor(for hex: UInt32) -> UIColor {
-        relativeLuminance(hex: hex) > 0.5 ? .black : .white
-    }
-
-    /// 主题一维 → 动态 UIColor（覆盖在位即固定色，否则跟随当前主题明暗）。
-    private static func themeUIColor(
-        dim: @escaping (ChatTheme) -> (light: UInt32, dark: UInt32),
-        override: UInt32?
-    ) -> UIColor {
-        if let override { return uiColor(hex: override) }
-        let theme = AppearancePreferences.chatTheme()
-        return UIColor { traits in
-            uiColor(hex: traits.userInterfaceStyle == .dark
-                ? dim(theme).dark : dim(theme).light)
-        }
-    }
-
-    /// 主题一维 → 动态 Color（与 themeUIColor 同源）。
-    private static func themeColor(
-        dim: @escaping (ChatTheme) -> (light: UInt32, dark: UInt32),
-        override: UInt32?
-    ) -> Color {
-        Color(uiColor: themeUIColor(dim: dim, override: override))
-    }
-
-    /// 用户泡字 → 动态 UIColor（字色覆盖／泡色覆盖自适应／主题泡字三档）。
-    private static func userBubbleTextUIColor() -> UIColor {
-        if let override = AppearancePreferences.textColorOverride() {
-            return uiColor(hex: override)
-        }
-        if let bubble = AppearancePreferences.userBubbleOverride() {
-            return adaptedTextUIColor(for: bubble)
-        }
-        let theme = AppearancePreferences.chatTheme()
-        return UIColor { traits in
-            uiColor(hex: traits.userInterfaceStyle == .dark
-                ? theme.bubbleTextDark : theme.bubbleTextLight)
-        }
-    }
-
-    /// 用户泡字 → 动态 Color（与 userBubbleTextUIColor 同源）。
-    private static func userBubbleTextColor() -> Color {
-        Color(uiColor: userBubbleTextUIColor())
-    }
-
-    /// AI 正文色 → 动态 UIColor（字色覆盖／泡色覆盖自适应／主色 label 三档）。
-    private static func aiMessageTextUIColor() -> UIColor {
-        if let override = AppearancePreferences.aiTextColorOverride() {
-            return uiColor(hex: override)
-        }
-        if let bubble = AppearancePreferences.aiBubbleOverride() {
-            return adaptedTextUIColor(for: bubble)
-        }
-        return .label
-    }
-
-    /// AI 正文色 → 动态 Color（与 aiMessageTextUIColor 同源）。
-    private static func aiMessageTextColor() -> Color {
-        Color(uiColor: aiMessageTextUIColor())
     }
 
     /// 浅 hex／暗系统色双值色（暗档为 UIKit 系统色时用，如 secondarySystemFill）。
@@ -593,8 +482,8 @@ public enum DesignTokens {
 }
 
 extension DesignTokens {
-    /// 强调色上的文字：白（主按钮白字）。
-    public static var onAccent: Color { DesignTokens.highlightWhite }
+    /// 强调面前景随当前主题的明暗色决定。
+    public static var onAccent: Color { Color(ThemeColorRole.onAccent) }
     /// 危险面：系统红 12%（错误底）。
     public static var dangerSurface: Color { Color(.systemRed).opacity(0.12) }
     /// 成功面：系统绿 12%。
@@ -691,8 +580,7 @@ extension DesignTokens {
 }
 
 extension DesignTokens.UI {
-    /// 强调色上的文字（UIKit 镜像）：白。
-    public static var onAccent: UIColor { UIColor(DesignTokens.highlightWhite) }
+    public static var onAccent: UIColor { ThemeColorRole.onAccent.uiColor }
     /// 阴影底色（UIKit 镜像）：黑。
     public static var shadowBase: UIColor { UIColor(DesignTokens.scrimBlack) }
 }
@@ -766,6 +654,8 @@ public enum OneDayMetrics {
     public static let drawerNavRowHeight: CGFloat = 44
     /// 设置页行最小高（对齐 Apple HIG / ChatGPT iOS 原生分组列表行高 48pt）
     public static let settingsRowHeight: CGFloat = 48
+    public static let settingsNavigationRowHeight: CGFloat = 56
+    public static let settingsIconColumnWidth: CGFloat = 28
     /// 设置页组间距（样式线 2026-12-05：对齐参照设置页
     /// 段间距 28——SettingsContent 段间 gap 口径；旧值
     /// 20 为 iOS 原生 insetGrouped 组距，自此让位）
@@ -954,17 +844,9 @@ public enum OneDayMetrics {
     public static let assistantTextLeadingFraction: CGFloat = 0.082
     /// 消息列表左右边距。两侧文字气泡按扣除边距后的行宽设上限。
     public static let chatMessageGutter: CGFloat = 16
-    /// 助手气泡封顶占对话区可用宽的比例
-    /// （2026-12-04 气泡限宽统一）：此前助手侧
-    /// 按「宽类」二分——含代码块/表格/行内图的
-    /// 消息整条满宽、纯正文封顶，真机上表现为
-    /// 「有的限有的不限」。用户亲点改为单一封顶：
-    /// 所有助手气泡同读本值，宽类不再豁免。取
-    /// 0.88 取「再宽一点」的落点——402pt 屏对话
-    /// 区 370pt 时封顶 325.6pt，比满宽窄 44pt，
-    /// 肉眼可辨又不挤压代码行；先前 0.94 只窄
-    /// 22pt，读作「没有边界」
-    public static let bubbleMaxWidthFraction: CGFloat = 0.88
+    /// Muse 参考图在 402 pt 屏上，气泡从 x=16 到 x=364。
+    /// UIKit 绘制、Markdown 和行高预排版共用同一宽度。
+    public static let bubbleMaxWidthFraction: CGFloat = 0.94
     public static let userBubbleMaxWidthFraction: CGFloat = 0.84
 
     public static func userBubbleMaxWidth(contentWidth: CGFloat) -> CGFloat {
@@ -985,7 +867,7 @@ public enum OneDayMetrics {
     ) -> CGFloat {
         screenWidth - chatMessageGutter * 2 - bubblePaddingH * 2
     }
-    /// 402 pt 屏宽时，助手正文气泡上限为 296.0 pt。
+    /// 402 pt 屏宽时，助手气泡上限约 348 pt。
     public static func assistantBubbleMaxWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
@@ -1075,42 +957,163 @@ public enum BadgeGradient {
 }
 
 
-/// 主题观察背景（325）：主页面背景统一走本视图——它直接观察
-/// 全部外观键（模式／主题／背景与气泡与字色覆盖），任一键变化
-/// 即按当前令牌重渲，不再逐页漏键（目标／设置不跟主题的病根）。
-public struct ThemedPageBackground: View {
-    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = "system"
-    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatTextColorOverride) private var textColorOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride) private var aiTextColorOverrideRaw = -1
+private struct ThemePalette: Equatable, Sendable {
+    var theme: ChatTheme
+    var pageStyle: PageBackgroundStyle
+    var background: UInt32?
+    var userFill: UInt32?
+    var assistantFill: UInt32?
+    var userText: UInt32?
+    var assistantText: UInt32?
 
-    public init() {}
-
-    public var body: some View {
-        DesignTokens.pageBackground
-            .ignoresSafeArea()
+    // Standalone renderers and previews may resolve a color outside the app's window.
+    static var stored: Self {
+        let themeID = UserDefaults.standard.string(forKey: AppearanceStorageKeys.chatTheme)
+        return Self(theme: ChatThemes.theme(forID: themeID),
+             pageStyle: .selection(UserDefaults.standard.string(forKey: AppearanceStorageKeys.pageBackgroundStyle), themeID: themeID),
+             background: AppearancePreferences.backgroundColorOverride(),
+             userFill: AppearancePreferences.userBubbleOverride(),
+             assistantFill: AppearancePreferences.aiBubbleOverride(),
+             userText: AppearancePreferences.textColorOverride(),
+             assistantText: AppearancePreferences.aiTextColorOverride())
     }
 }
 
-/// 主题刷新修饰符（325）：挂在主页面根上，观察同一组外观键，
-/// 键变即整页重算——页面内部的卡面／行底／字色令牌随之全变，
-/// 与背景视图共用同一组键，不再各页各读各的。
+private struct ThemePaletteTrait: UITraitDefinition {
+    static let defaultValue: ThemePalette? = nil
+    static let affectsColorAppearance = true
+}
+
+private struct ThemePaletteKey: EnvironmentKey {
+    static let defaultValue: ThemePalette? = nil
+}
+
+private struct UIKitThemePaletteKey: UITraitBridgedEnvironmentKey {
+    static let defaultValue: ThemePalette? = nil
+
+    static func read(from traits: UITraitCollection) -> ThemePalette? {
+        traits[ThemePaletteTrait.self]
+    }
+
+    static func write(to traits: inout UIMutableTraits, value: ThemePalette?) {
+        traits[ThemePaletteTrait.self] = value
+    }
+}
+
+private extension EnvironmentValues {
+    var themePalette: ThemePalette? {
+        get { self[ThemePaletteKey.self] }
+        set { self[ThemePaletteKey.self] = newValue }
+    }
+
+    var uiKitThemePalette: ThemePalette? {
+        get { self[UIKitThemePaletteKey.self] }
+        set { self[UIKitThemePaletteKey.self] = newValue }
+    }
+}
+
+public extension EnvironmentValues {
+    /// Resolve in the current view before passing the color to a native List row.
+    var settingsRowSurface: Color {
+        Color(DesignTokens.settingsSurface.resolve(in: self))
+    }
+}
+
+private enum ThemeColorRole: Hashable, ShapeStyle {
+    case settingsSurface, selectionSurface, usageTrack, attachmentSurface
+    case background, userFill, assistantFill, userText, assistantText, accent, onAccent, sendAction, sendActionText
+
+    private func hex(in palette: ThemePalette, dark: Bool) -> UInt32? {
+        switch self {
+        case .settingsSurface:
+            return settingsSurface(in: palette, dark: dark)
+        case .selectionSurface:
+            let page = palette.pageStyle.color(dark: dark, theme: palette.theme, custom: palette.background)
+            return Self.mix(page, with: palette.theme.actionFill(dark: dark), amount: dark ? 0.20 : 0.14)
+        case .usageTrack:
+            return Self.mix(settingsSurface(in: palette, dark: dark),
+                            with: palette.theme.actionFill(dark: dark), amount: 0.18)
+        case .attachmentSurface:
+            let neutral: UInt32 = dark ? 0x252527 : 0xF5F5F6
+            return Self.mix(neutral, with: settingsSurface(in: palette, dark: dark), amount: 0.45)
+        case .accent: return palette.theme.linkColor(dark: dark)
+        case .onAccent: return WCAGContrast.automaticText(on: palette.theme.linkColor(dark: dark))
+        case .sendAction: return palette.theme.actionFill(dark: dark)
+        case .sendActionText: return WCAGContrast.automaticText(on: palette.theme.actionFill(dark: dark))
+        case .background: return palette.pageStyle.color(dark: dark, theme: palette.theme, custom: palette.background)
+        case .userFill: return palette.userFill ?? palette.theme.bubbleFill(dark: dark)
+        case .assistantFill: return palette.assistantFill ?? palette.theme.aiCardFill(dark: dark)
+        case .userText:
+            return palette.userText ?? palette.userFill.map { WCAGContrast.automaticText(on: $0) }
+                ?? palette.theme.bubbleText(dark: dark)
+        case .assistantText:
+            return palette.assistantText ?? palette.assistantFill.map { WCAGContrast.automaticText(on: $0) }
+        }
+    }
+
+    private func settingsSurface(in palette: ThemePalette, dark: Bool) -> UInt32 {
+        let tint = dark ? palette.theme.tintDark : palette.theme.tintLight
+        let page = palette.pageStyle.color(dark: dark, theme: palette.theme, custom: palette.background)
+        guard tint == page else { return tint }
+        return Self.mix(tint, with: palette.theme.actionFill(dark: dark), amount: dark ? 0.08 : 0.045)
+    }
+
+    private static func mix(_ base: UInt32, with accent: UInt32, amount: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let from = Double((base >> shift) & 0xFF)
+            let to = Double((accent >> shift) & 0xFF)
+            return UInt32((from + (to - from) * amount).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+
+    func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        let hex = hex(in: environment.themePalette ?? .stored, dark: environment.colorScheme == .dark)
+        return (hex.map(Color.init(hex:)) ?? Color(uiColor: .label)).resolve(in: environment)
+    }
+
+    var uiColor: UIColor {
+        UIColor { traits in
+            let hex = hex(in: traits[ThemePaletteTrait.self] ?? .stored,
+                          dark: traits.userInterfaceStyle == .dark)
+            return hex.map(DesignTokens.uiColor(hex:)) ?? UIColor.label.resolvedColor(with: traits)
+        }
+    }
+}
+
+public struct ThemedPageBackground: View {
+    public init() {}
+
+    public var body: some View {
+        DesignTokens.pageBackground.ignoresSafeArea()
+    }
+}
+
+/// Publishes the applied colors without replacing the navigation or hosting controllers.
 public struct ThemeRefreshModifier: ViewModifier {
-    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = "system"
-    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatTextColorOverride) private var textColorOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride) private var aiTextColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTheme) private var themeID: String?
+    @AppStorage(AppearanceStorageKeys.pageBackgroundStyle) private var pageStyle: String?
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var background = -1
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userFill = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var assistantFill = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride) private var userText = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride) private var assistantText = -1
 
     public init() {}
 
+    private func rgb(_ raw: Int) -> UInt32? {
+        (0...0xFFFFFF).contains(raw) ? UInt32(raw) : nil
+    }
+
     public func body(content: Content) -> some View {
+        let palette = ThemePalette(theme: ChatThemes.theme(forID: themeID),
+                                   pageStyle: .selection(pageStyle, themeID: themeID),
+                                   background: rgb(background), userFill: rgb(userFill),
+                                   assistantFill: rgb(assistantFill), userText: rgb(userText),
+                                   assistantText: rgb(assistantText))
         content
+            .environment(\.themePalette, palette)
+            .environment(\.uiKitThemePalette, palette)
     }
 }
 

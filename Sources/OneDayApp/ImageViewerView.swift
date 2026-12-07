@@ -136,9 +136,9 @@ struct ImageViewerView: View {
         // 不受影响（拖动手势与点按天然分家）
         .offset(y: dragOffset)
         .opacity(1 - Double(min(dragOffset / 320, 1)) * 0.35)
+        .imageViewerEdgeDismiss { dismiss() }
         .simultaneousGesture(dragDismissGesture)
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .sheet(item: $shareItem) { item in
             FileShareSheet(url: item.url)
         }
@@ -295,6 +295,7 @@ struct ImageViewerView: View {
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("关闭")
+                .accessibilityIdentifier("imageViewer.close")
                 Spacer()
                 HStack(spacing: 0) {
                     Button {

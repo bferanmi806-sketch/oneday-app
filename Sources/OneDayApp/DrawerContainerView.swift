@@ -314,8 +314,6 @@ final class DrawerContainerController: UIViewController,
     /// 是唯一的前景遮罩：原 5% 透明度整屏实时模糊层
     /// 肉眼不可见却逐帧离屏采样，已删除
     private let contentWash = UIView()
-    /// 关闭态左缘热区（24pt；开态隐藏不挡抽屉）
-    private let edgeView = UIView()
 
     /// 当前呈现位移（0…travel，橡皮筋段可越界；跟手
     /// 与动画的唯一事实源，与旧壳 S1 口径同构）——
@@ -336,7 +334,6 @@ final class DrawerContainerController: UIViewController,
     private var lastCornerRadius: CGFloat = -1
     private var lastShadowOpacity: Float = -1
     private var lastContentInteraction: Bool?
-    private var lastEdgeHidden: Bool?
     private var animator: UIViewPropertyAnimator?
     /// 在途 animator 的目标方向（true＝开）：停
     /// animator 时据此分「关被打断」（147 待办即刻
@@ -382,7 +379,7 @@ final class DrawerContainerController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(DesignTokens.chatBackground)
+        view.backgroundColor = DesignTokens.UI.pageBackground
         foreground.backgroundColor = .clear
 
         // §318（A-21 分界订正）：两宿主安全区派生**不
@@ -431,7 +428,7 @@ final class DrawerContainerController: UIViewController,
         // DrawerCardGeometry 单源（经 DrawerMotion
         // 转发），opacity 只在 applyOffset 随
         // progress 与外观派生
-        shadowView.backgroundColor = UIColor(DesignTokens.chatBackground)
+        shadowView.backgroundColor = DesignTokens.UI.pageBackground
         shadowView.layer.cornerCurve = .continuous
         shadowView.layer.shadowColor = DesignTokens.UI.shadowBase.cgColor
         shadowView.layer.shadowRadius = 32
@@ -465,9 +462,8 @@ final class DrawerContainerController: UIViewController,
         foreground.addGestureRecognizer(stripPan)
         foreground.addGestureRecognizer(stripTap)
 
-        edgeView.backgroundColor = .clear
-        view.addSubview(edgeView)
-        edgeView.addGestureRecognizer(edgePan)
+        // Observe the foreground touch without covering the navigation stack's edge.
+        view.addGestureRecognizer(edgePan)
 
         applyOffset(0)
     }
@@ -514,11 +510,6 @@ final class DrawerContainerController: UIViewController,
         // testAnimatedOpenSurvivesMidFlightResize）
         foreground.bounds = CGRect(origin: .zero, size: bounds.size)
         foreground.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        edgeView.frame = CGRect(
-            x: 0, y: 0,
-            width: OneDayMetrics.drawerEdgeZone,
-            height: bounds.height
-        )
         if travelChanged || drawerRootRebuildCount == 0 {
             rebuildDrawerRoot()
             // 旋转/尺寸变：无拖无动画时开态位移跟到新
@@ -675,11 +666,6 @@ final class DrawerContainerController: UIViewController,
             lastContentInteraction = contentInteractive
             contentHost.view.isUserInteractionEnabled = contentInteractive
         }
-        let edgeHidden = semanticPresented || newOffset > 0
-        if lastEdgeHidden != edgeHidden {
-            lastEdgeHidden = edgeHidden
-            edgeView.isHidden = edgeHidden
-        }
         // 台账 147：只有确有延迟导航待办时才回写进度
         // ——旧实现拖动逐帧无条件回写，Router 的
         // @Observable 属性每帧变更、观察方整棵树重
@@ -763,9 +749,12 @@ final class DrawerContainerController: UIViewController,
         let duration = max(0.18, baseDuration * Double(
             min(1, 0.55 + 0.45 * progressFraction)
         ))
-        let animator = UIViewPropertyAnimator(
-            duration: duration, dampingRatio: 0.92
+        // UIKit expects gesture velocity in units of the remaining travel.
+        let initialVelocity = min(8, max(-8, velocityX / (target - offset)))
+        let timing = UISpringTimingParameters(
+            dampingRatio: 0.92, initialVelocity: CGVector(dx: initialVelocity, dy: 0)
         )
+        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
         animator.addAnimations { [weak self] in
             self?.applyOffset(target)
         }
@@ -906,31 +895,22 @@ final class DrawerContainerController: UIViewController,
             isDragging = true
             stopAnimatorCapturingPresentation()
             dragStartOffset = offset
-            dragLockTranslation = nil
+            // UIKit already passed the pan threshold and checked direction.
+            // Start tracking from this point instead of waiting for a second lock.
+            dragLockTranslation = recognizer === edgePan ? translation.x : nil
 #if DEBUG
             startDragFrameProbe()
 #endif
-            // 2026-12-06 交互层重写：手势起手不碰任何宿
-            // 主属性——safeAreaRegions 一赋值就触发整棵
-            // 侧栏 SwiftUI 重排、resignKeyboard 连带整
-            // 窗布局，两者叠在起手那一拍就是真机 85ms
-            // 卡顿（日志实证）。安全区只在落定切换，
-            // 键盘只在真正开抽屉那一拍收
-            if recognizer === edgePan,
-               drawerRootRebuildCount == 0, travel > 0 {
-                rebuildDrawerRoot()
-            }
         case .changed:
             if dragLockTranslation == nil {
                 let dx = translation.x
                 let dy = translation.y
-                let opening = recognizer === edgePan
-                let forward = opening ? dx : -dx
-                guard abs(dy) <= (opening ? 10 : 12), forward >= -(opening ? 10 : 12) else {
+                let forward = -dx
+                guard abs(dy) <= 12, forward >= -12 else {
                     recognizer.state = .cancelled
                     return
                 }
-                guard forward >= (opening ? 10 : 8) else { return }
+                guard forward >= 8 else { return }
                 dragLockTranslation = dx
             }
             // 扣掉方向锁段再跟随：旧口径锁定后一次性
@@ -966,77 +946,51 @@ final class DrawerContainerController: UIViewController,
     /// 左缘是系统返回手势领地，与既有 require-
     /// failure 让行互为双保险）、任一侧编辑态（F）
     /// 时不开抽屉。判定走 DrawerMotion.allowsOpen-
-    /// Gesture 纯谓词；事实采集＝宿主层级扫描（尽力
-    /// 而为：未见对应结构按无阻碍计、深度恒 1，不
-    /// 因采集不到而误锁正常开合——四场景终验归真
-    /// 机手测）。窄条关手势不设门（关抽屉不许被场
-    /// 合挡住）
     func gestureRecognizerShouldBegin(
         _ recognizer: UIGestureRecognizer
     ) -> Bool {
-        if recognizer === drawerClosePan,
-           let pan = recognizer as? UIPanGestureRecognizer {
-            // 2026-12-06：只认方向、不认速度阈值——旧
-            // 口径要 v.x ＜ −20 才起手，慢拖左滑整段不
-            // 响应（用户报「侧滑不灵」）；方向交给开始的
-            // 位移与速度共同判定，横向左移即接管，纵向
-            // 滚动让行抽屉列表
-            let v = pan.velocity(in: view)
-            let t = pan.translation(in: view)
-            let dx = abs(t.x) > 0 ? t.x : v.x
-            let dy = abs(t.y) > 0 ? t.y : v.y
-            return dx <= 0 && abs(dx) > abs(dy)
-        }
+        guard recognizer === edgePan || recognizer === drawerClosePan,
+              let pan = recognizer as? UIPanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: view)
+        let translation = pan.translation(in: view)
+        let movement = translation == .zero ? velocity : translation
+        let horizontal = recognizer === edgePan ? movement.x : -movement.x
+        return horizontal > abs(movement.y)
+    }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === edgePan else { return true }
-        return DrawerMotion.allowsOpenGesture(scene: currentGestureScene())
+        guard !semanticPresented, offset <= 0,
+              let touchedView = touch.view, touchedView.isDescendant(of: foreground),
+              touch.location(in: view).x < OneDayMetrics.drawerEdgeZone else { return false }
+        return DrawerMotion.allowsOpenGesture(scene: Self.gestureScene(for: touchedView))
     }
 
-    /// 场景事实采集（§323）：两宿主层级递归扫描——
-    /// UIScrollView.isDragging（SwiftUI List/Scroll-
-    /// View 的 UIKit 底座同源）、UINavigationCont-
-    /// roller 栈深（取层级内最大值）、UITableView.
-    /// isEditing（SwiftUI List 编辑态的底座同源）
-    private func currentGestureScene() -> DrawerMotion.GestureScene {
-        // 左缘开手势只在关态触发：此刻抽屉整幅被前景
-        // 盖住，不可能有列表在拖/在编辑，抽屉侧不再
-        // 扫树（真机侧滑起手卡顿的第二个定因——手势
-        // shouldBegin 里同步递归两棵宿主树）
-        DrawerMotion.GestureScene(
-            contentListDragging: Self.hierarchyHasDraggingScrollView(
-                contentHost.view),
+    // A retained tab can have its own navigation stack. Only the touch's
+    // responder chain can own this gesture. Sample scrolling before the new
+    // pan starts, so this swipe cannot itself make the scroll view "dragging".
+    static func gestureScene(for touchedView: UIView) -> DrawerMotion.GestureScene {
+        var responder: UIResponder? = touchedView
+        var scene = DrawerMotion.GestureScene(
+            contentListDragging: false,
             drawerListDragging: false,
-            contentNavigationDepth: Self.controllerMaxNavigationDepth(
-                contentHost),
-            isEditing: Self.hierarchyHasEditingList(contentHost.view)
+            contentNavigationDepth: 1,
+            isEditing: false
         )
-    }
-
-    /// 沿 UIViewController 子控制器树采集最大导航栈深（O(控制器数)，避免遍历数千个 UIView）
-    private static func controllerMaxNavigationDepth(_ controller: UIViewController) -> Int {
-        var depth = 1
-        if let navigation = controller as? UINavigationController {
-            depth = max(depth, navigation.viewControllers.count)
+        while let current = responder {
+            if let scrollView = current as? UIScrollView {
+                scene.contentListDragging = scene.contentListDragging || scrollView.isDragging
+            }
+            if let tableView = current as? UITableView {
+                scene.isEditing = scene.isEditing || tableView.isEditing
+            }
+            if let controller = current as? UIViewController,
+               let navigation = (controller as? UINavigationController) ?? controller.navigationController {
+                scene.contentNavigationDepth = max(scene.contentNavigationDepth, navigation.viewControllers.count)
+            }
+            responder = current.next
         }
-        for child in controller.children {
-            depth = max(depth, controllerMaxNavigationDepth(child))
-        }
-        if let presented = controller.presentedViewController {
-            depth = max(depth, controllerMaxNavigationDepth(presented))
-        }
-        return depth
-    }
-
-    /// 层级内任一滚动视图正在拖动（门 C 的采集半）
-    static func hierarchyHasDraggingScrollView(_ root: UIView) -> Bool {
-        if let scrollView = root as? UIScrollView, scrollView.isDragging {
-            return true
-        }
-        if root is UICollectionViewCell || root is UITableViewCell {
-            return false
-        }
-        return root.subviews.contains {
-            hierarchyHasDraggingScrollView($0)
-        }
+        return scene
     }
 
     /// 层级内导航栈最大深度（门 D 的采集半；保留静态视图遍历接口供单测使用，单步 O(1) 检查直接宿主控制器）
@@ -1051,45 +1005,25 @@ final class DrawerContainerController: UIViewController,
         return depth
     }
 
-    /// 层级内任一列表处于编辑态（门 F 的采集半）
-    static func hierarchyHasEditingList(_ root: UIView) -> Bool {
-        if let table = root as? UITableView, table.isEditing {
-            return true
-        }
-        if root is UICollectionViewCell || root is UITableViewCell {
-            return false
-        }
-        return root.subviews.contains {
-            hierarchyHasEditingList($0)
-        }
-    }
-
-    /// 手势仲裁：左缘手势须等系统边缘返回手势先失
-    /// 败（二级页返回优先）；窄条手势与点按同属前景
-    /// 时点按须等拖拽失败（拖动不误触发点按关）
     func gestureRecognizer(
         _ recognizer: UIGestureRecognizer,
         shouldRequireFailureOf other: UIGestureRecognizer
     ) -> Bool {
-        if recognizer === edgePan {
-            return other is UIScreenEdgePanGestureRecognizer
-        }
-        if recognizer === stripTap {
-            return other === stripPan
-        }
-        return false
+        recognizer === stripTap && other === stripPan
     }
 
-    /// 前景手势只在开态启用（stripPan/stripTap 的
-    /// isEnabled 随语义切换）；左缘手势与内容滚动的
-    /// 并行关系走系统默认（不声明 simultaneously，
-    /// 保方向锁定语义）
+    // Give the edge pan the first directional decision when the touch is
+    // inside a page scroll view. Vertical motion fails above and scrolls.
     func gestureRecognizer(
         _ recognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        false
+        guard recognizer === edgePan,
+              let scrollView = other.view as? UIScrollView,
+              other === scrollView.panGestureRecognizer else { return false }
+        return scrollView.isDescendant(of: contentHost.view)
     }
+
 }
 
 #if DEBUG

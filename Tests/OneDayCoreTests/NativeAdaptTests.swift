@@ -58,6 +58,7 @@ final class NativeAdaptTests: XCTestCase {
         {"units":[{"id":7,"kind":"post","category":"科技",
           "title":"标题","body_md":"正文","why":"理由",
           "sources":[{"title":"源","url":"https://example.com"}],
+          "images":[{"url":"https://example.com/cover.jpg","sourceUrl":"https://example.com"}],
           "loved":true,"seen":false,
           "created_at":"2026-12-05T10:00:00Z"}]}
         """
@@ -72,6 +73,7 @@ final class NativeAdaptTests: XCTestCase {
         XCTAssertEqual(post.links.count, 1)
         let updated = post.withWhy("新理由", links: [])
         XCTAssertEqual(updated.why, "新理由")
+        XCTAssertEqual(updated.images, [BridgeFeedImage(url: "https://example.com/cover.jpg", sourceUrl: "https://example.com")])
         XCTAssertEqual(updated.title, "标题")
     }
 

@@ -1192,7 +1192,7 @@ struct HealthCheckView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
             .disabled(runningOpsAction != nil)
-            .alert("从存档恢复", isPresented: $showImportAlert) {
+            .blurScaleAlert(Text("从存档恢复"), isPresented: $showImportAlert) {
                 TextField("服务端 .zip 存档路径", text: $importArchivePath)
                 Button("取消", role: .cancel) {}
                 Button("开始恢复") {

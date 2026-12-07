@@ -4,7 +4,7 @@ import SwiftUI
 
 /// 活动步新卡面（2026-12-02 对尺 Muse 规格）：活
 /// 动页与聊天实时活动条共用——一行只留状态小标、
-/// 标题（动作＋对象）、内容句、左下小时间；路径、
+/// 标题（动作＋对象）、内容句。聊天活动条另显示小时间；路径、
 /// 时长重复、假箭头、来源行一律不进。点开是详情
 /// 页整份档案（ActivityStepDetailView）。
 
@@ -20,33 +20,28 @@ struct ActivityStepRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            VStack(spacing: 0) {
-                statusIcon
-                if showsRail, !isLast {
-                    ActivityStepRail()
-                        .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 5]))
-                        .foregroundStyle(DesignTokens.tertiaryText.opacity(0.32))
-                        .frame(width: 2)
-                        .frame(maxHeight: .infinity)
-                }
-            }
-            .frame(width: 26)
-            VStack(alignment: .leading, spacing: 4) {
+            statusIcon.frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: showsRail ? 6 : 4) {
                 Text(record.title)
-                    .font(.subheadline.weight(
-                        record.status == .running
-                            ? .semibold : .medium
-                    ))
+                    .font(.subheadline.weight(showsRail || record.status == .running ? .semibold : .medium))
                     .foregroundStyle(DesignTokens.primaryText)
-                    .lineLimit(2)
-                if record.status != .running && record.status != .unconfirmed, !record.contentLine.isEmpty,
+                    .lineLimit(showsRail ? nil : 2)
+                if showsRail || (record.status != .running && record.status != .unconfirmed), !record.contentLine.isEmpty,
                    record.contentLine != record.title {
-                    MarkdownText(record.contentLine)
-                        .font(.caption)
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if showsRail {
+                        Text(verbatim: record.contentLine)
+                            .font(.subheadline)
+                            .foregroundStyle(DesignTokens.secondaryText)
+                            .lineSpacing(3)
+                    } else {
+                        MarkdownText(record.contentLine)
+                            .font(.caption)
+                            .foregroundStyle(DesignTokens.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                if let startedAt = record.startedAt {
+                if !showsRail, let startedAt = record.startedAt {
                     Text(LedgerClock.time(startedAt))
                         .font(.caption2)
                         .monospacedDigit()
@@ -56,6 +51,20 @@ struct ActivityStepRowView: View {
             .padding(.bottom, bottomSpacing)
             Spacer(minLength: 0)
         }
+        .background(alignment: .leading) {
+            if showsRail, !isLast {
+                ActivityStepRail()
+                    .stroke(style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 3]))
+                    .foregroundStyle(DesignTokens.tertiaryText.opacity(0.5))
+                    .frame(width: 1)
+                    .frame(width: 26)
+                    .padding(.top, 26)
+                    .padding(.bottom, 2)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(record.status.localizedLabel)
     }
 
     @ViewBuilder
@@ -89,6 +98,7 @@ struct ActivityStepRowView: View {
 /// 参数全文、复合命令拆条、返回输出、起止与耗时。
 struct ActivityStepDetailView: View {
     let record: ActivityStepRecord
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -114,7 +124,7 @@ struct ActivityStepDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    dismiss()
+                    if let onClose { onClose() } else { dismiss() }
                 } label: {
                     Image(systemName: "xmark")
                 }
@@ -125,7 +135,7 @@ struct ActivityStepDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            Text(statusWord)
+            Text(record.status.localizedLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(statusColor)
             Text(record.title)
@@ -272,15 +282,6 @@ struct ActivityStepDetailView: View {
             .foregroundStyle(DesignTokens.secondaryText)
     }
 
-    private var statusWord: String {
-        switch record.status {
-        case .running: return "进行中"
-        case .unconfirmed: return L10n.string("未收到步骤结果")
-        case .succeeded: return "已完成"
-        case .failed: return "失败"
-        }
-    }
-
     private var statusColor: Color {
         switch record.status {
         case .running: return DesignTokens.accent
@@ -291,6 +292,16 @@ struct ActivityStepDetailView: View {
     }
 }
 
+private extension ActivityStepStatus {
+    var localizedLabel: String {
+        switch self {
+        case .running: L10n.string("进行中")
+        case .unconfirmed: L10n.string("未收到步骤结果")
+        case .succeeded: L10n.string("已完成")
+        case .failed: L10n.string("失败")
+        }
+    }
+}
 
 struct ActivityIconMotion: ViewModifier {
     let running: Bool

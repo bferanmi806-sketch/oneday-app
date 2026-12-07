@@ -30,7 +30,7 @@ import SwiftUI
 /// - §454 入账分级：三级条目（前台会话正常完成）
 ///   在入账口已拦下，本页与存档都见不到；二级同
 ///   类事件按 NotificationIntakePolicy.rows 折成
-///   计数行呈现，点开整组标已读（cohort 通道）；
+///   计数行呈现，展开后逐条阅读；
 /// - 伴生 1.0.27「已决不提醒」：已决回执在桥侧已读
 ///   出生，本页不重算、不复活未读；角标口径原样由
 ///   桥快照出，本页零改动；
@@ -50,6 +50,7 @@ import SwiftUI
 struct NotificationsView: View {
     let store: OverviewBridgeStore
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     /// 锚点解析的本地索引来源（§165/§166 合裁）：审
@@ -89,6 +90,9 @@ struct NotificationsView: View {
     /// 「全部已读」部分失败的提示开关（S10 三段式
     /// 文案在 alert 内一次说清，沿旧版）
     @State private var markAllFailed = false
+    @State private var editingNotifications = false
+    @State private var stagedRemoval: [String] = []
+    @State private var removalScope = ""
 
     /// 未读数与列表面（§241 留存）：读历史面（现行∪
     /// 存档）——已读记录留存可回看，未读仍是现行口径；
@@ -109,7 +113,7 @@ struct NotificationsView: View {
 
     private var groups: [NotificationDayGroup] {
         NotificationGrouping.groups(
-            notifications: visibleItems, now: now
+            notifications: visibleItems.filter { !stagedRemoval.contains($0.id) }, now: now
         )
     }
 
@@ -118,8 +122,13 @@ struct NotificationsView: View {
             VStack(spacing: 0) {
                 header
                 replyModeRow
-                if filter == .all, categoryFilter == .all || categoryFilter == .task,
-                   let first = appState.sharedGoalsStore().awaitingReview.first {
+                let approvals = appState.hubLiveToolApprovals.count
+                if approvals > 0 {
+                    Button("待你审批（\(approvals)）") {
+                        NotificationDestinationFlow.open(.approvalHome, appState: appState) { dismiss() }
+                    }
+                }
+                if let first = appState.sharedGoalsStore().awaitingReview.first {
                     NavigationLink {
                         List(appState.sharedGoalsStore().awaitingReview) { goal in
                             NavigationLink(goal.title) {
@@ -172,9 +181,23 @@ struct NotificationsView: View {
                     .padding(.vertical, OneDayMetrics.spacingS)
                 }
                 content
+                if !stagedRemoval.isEmpty {
+                    SpringSwipeUndoBar(title: "通知已删除") {
+                        withAnimation(reduceMotion ? nil : SpringSwipeMotion.fold) {
+                            stagedRemoval = []
+                        }
+                    }
+                }
+                if store.receiptsNeedSync { Text("更改已保存在本机，等待同步").font(.footnote) }
             }
             .background(DesignTokens.pageBackground)
             .navigationTitle("通知")
+            .task(id: stagedRemoval) {
+                guard !stagedRemoval.isEmpty else { return }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                commitRemoval()
+            }
+            .onDisappear { commitRemoval() }
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if store.notificationsLoaded,
@@ -193,7 +216,12 @@ struct NotificationsView: View {
                         .font(.subheadline.weight(.medium))
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !appState.isDemo && (editingNotifications || !visibleItems.isEmpty) {
+                        Button(editingNotifications ? "完成" : "编辑") {
+                            editingNotifications.toggle()
+                        }
+                    }
                     Button {
                         dismiss()
                     } label: {
@@ -228,7 +256,7 @@ struct NotificationsView: View {
             ) { tick in
                 now = tick
             }
-            .alert("没有全部标上已读", isPresented: $markAllFailed) {
+            .blurScaleAlert(Text("没有全部标上已读"), isPresented: $markAllFailed) {
                 Button("知道了", role: .cancel) {}
             } message: {
                 Text("有几条通知的已读状态还没同步成功，下拉刷新后再确认一次。")
@@ -239,6 +267,22 @@ struct NotificationsView: View {
     }
 
     // MARK: - 顶部筛选与状态条（原生导航栏承接标题与关闭）
+
+    private func stageRemoval(_ ids: [String]) {
+        commitRemoval()
+        removalScope = ServerStorageScope.shared.activeHash
+        stagedRemoval = ids
+    }
+
+    private func commitRemoval() {
+        let ids = stagedRemoval, scope = removalScope
+        stagedRemoval = []
+        guard !ids.isEmpty else { return }
+        Task { @MainActor in
+            guard scope == ServerStorageScope.shared.activeHash else { return }
+            await store.remove(appState: appState, ids: ids)
+        }
+    }
 
     /// 回复完成通知三档（ChatGPT 同款口径）：run 落定
     /// 且没在看这轮时推一条「天天」本地通知；真后台
@@ -332,7 +376,7 @@ struct NotificationsView: View {
     private var content: some View {
         if !store.notificationsLoaded {
             skeleton
-        } else if store.notificationsFailed {
+        } else if store.notificationsFailed && store.historyNotifications.isEmpty {
             ContentUnavailableView {
                 Label("暂时联系不上", systemImage: "bell.slash")
             } description: {
@@ -423,13 +467,27 @@ struct NotificationsView: View {
             ForEach(Array(groups.enumerated()), id: \.element.id) {
                 index, group in
                 Section {
-                    ForEach(
-                        NotificationIntakePolicy.rows(
-                            items: group.items
-                        )
-                    ) { row in
-                        notificationRow(row)
+                    if editingNotifications {
+                        ForEach(group.items) { item in
+                            HStack {
+                                Text(item.title)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Button(role: .destructive) {
+                                    stageRemoval([item.id])
+                                } label: {
+                                    Text("删除")
+                                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("删除通知，\(item.title)")
+                            }
                             .listRowBackground(DesignTokens.rowBackground)
+                        }
+                    } else {
+                        ForEach(NotificationIntakePolicy.rows(items: group.items)) { row in
+                            notificationRow(row)
+                                .listRowBackground(DesignTokens.rowBackground)
+                        }
                     }
                 } header: {
                     SettingsSectionHeader(group.title)
@@ -491,12 +549,15 @@ struct NotificationsView: View {
             kind: item.kind, title: item.title, body: item.body
         )
         return NavigationLink {
-            NotificationDetailView(
-                store: store,
-                item: item,
-                cohort: row.isAggregate ? row.items : [],
-                destination: destination(for: item)
-            )
+            if row.isAggregate {
+                List(row.items) { entry in
+                    NavigationLink(entry.title) {
+                        NotificationDetailView(store: store, item: entry, destination: destination(for: entry))
+                    }
+                }.navigationTitle("通知记录")
+            } else {
+                NotificationDetailView(store: store, item: item, destination: destination(for: item))
+            }
         } label: {
             HStack(
                 alignment: .top,
@@ -526,6 +587,21 @@ struct NotificationsView: View {
             }
             .contentShape(Rectangle())
         }
+        .accessibilityLabel(
+            row.hasUnread ? "未读，\(item.title)" : item.title
+        )
+        .springSwipeActions(trailing: [
+            .archive(row.isAggregate ? "本组已读" : "标已读", systemImage: "envelope.open",
+                     doneTitle: "已读", isEnabled: row.hasUnread) {
+                Task {
+                    for entry in row.items where !entry.read {
+                        await store.markRead(appState: appState, id: entry.id)
+                    }
+                }
+            },
+            .destructive(row.isAggregate ? "删除本组" : "删除", doneTitle: "已删除",
+                         isEnabled: !appState.isDemo) { stageRemoval(row.items.map(\.id)) }
+        ])
         .listRowInsets(EdgeInsets(
             top: OneDayMetrics.spacingSM,
             leading: ListRowSpec.horizontalPadding,
@@ -535,25 +611,6 @@ struct NotificationsView: View {
         // 分隔整行贯通（宪法 §3）：引导归零、发丝线
         // 自左缘起（沿旧版落法）
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-        .springSwipeActions(trailing: [
-            SpringSwipeAction(
-                "标已读", systemImage: "envelope.open.fill",
-                doneTitle: "已读", isEnabled: row.hasUnread
-            ) {
-                Task {
-                    // 聚合行整组同消（§454）：组内
-                    // 未读逐条标读，不留计数尾巴
-                    for entry in row.items where !entry.read {
-                        await store.markRead(
-                            appState: appState, id: entry.id
-                        )
-                    }
-                }
-            },
-        ])
-        .accessibilityLabel(
-            row.hasUnread ? "未读，\(item.title)" : item.title
-        )
     }
 
     /// 列表与详情共用同一类目符号，未读由标题、圆点和朗读标签表达。
@@ -674,9 +731,6 @@ struct NotificationsView: View {
 private struct NotificationDetailView: View {
     let store: OverviewBridgeStore
     let item: OverviewNotification
-    /// 聚合行同组条目（§454）：进页标已读时整组同
-    /// 消；单条行恒空
-    var cohort: [OverviewNotification] = []
     let destination: NotificationDestination
 
     @Environment(AppState.self) private var appState
@@ -724,7 +778,17 @@ private struct NotificationDetailView: View {
                     outcomeChip(outcome)
                         .padding(.top, OneDayMetrics.spacingSM)
                 }
-                if !presentation.summary.isEmpty {
+                if current.kind == "feedback_reply" {
+                    if let ticket = current.refId {
+                        Text(verbatim: ticket).font(.caption)
+                        if let entry = FeedbackHistoryStore.load().first(where: { $0.ticketID == ticket }) {
+                            sectionLabel("你的反馈")
+                            Text(verbatim: entry.resendMessage ?? entry.excerpt)
+                        }
+                    }
+                    sectionLabel("团队回复")
+                    Text(verbatim: current.body).textSelection(.enabled)
+                } else if !presentation.summary.isEmpty {
                     Text(presentation.summary)
                         .font(.rowSubtitle)
                         .foregroundStyle(DesignTokens.secondaryText)
@@ -765,12 +829,6 @@ private struct NotificationDetailView: View {
             // 入同拍）；已记者 store 侧自然跳过
             if !item.read {
                 await store.markRead(appState: appState, id: item.id)
-            }
-            for entry in cohort
-            where !entry.read && entry.id != item.id {
-                await store.markRead(
-                    appState: appState, id: entry.id
-                )
             }
         }
     }
@@ -895,7 +953,7 @@ private struct NotificationDetailView: View {
             // 经父视图入口关面板并分发（父视图持有
             // dismiss 与 AppState，本页只回调）
             NotificationDestinationFlow.open(
-                destination, appState: appState, dismiss: dismiss
+                destination, appState: appState, dismiss: { dismiss() }
             )
         } label: {
             HStack(spacing: OneDayMetrics.spacingS) {
@@ -986,7 +1044,7 @@ private enum NotificationDestinationFlow {
     static func open(
         _ destination: NotificationDestination,
         appState: AppState,
-        dismiss: DismissAction
+        dismiss: () -> Void
     ) {
         guard appState.router.requestHubDestination(destination)
         else { return }

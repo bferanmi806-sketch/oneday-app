@@ -32,6 +32,8 @@ struct HubModelEntry {
     /// 点按入口回调（§名下状态行）：身份段模型
     /// 按钮点按时触发，宿主传 `{ showModelPicker = true }`
     let onTap: () -> Void
+    var followsDefault: () -> Bool = { false }
+    var followDefault: (() -> Void)?
 }
 
 /// 智能体枢纽页（三期，规格 phase3-hub-spec）：页头
@@ -341,7 +343,7 @@ struct AgentHubView: View {
     private func content(_ store: AgentHubStore) -> some View {
         VStack(spacing: 0) {
             header(store)
-            if let modelEntry, segment != .identity {
+            if let modelEntry {
                 modelEntryRow(modelEntry)
             }
             segmentPicker(store)
@@ -372,6 +374,8 @@ struct AgentHubView: View {
                     groups: appState.pickerModelGroups,
                     current: modelEntry.current(),
                     onSelect: modelEntry.onSelect,
+                    followsDefault: modelEntry.followsDefault(),
+                    followDefault: modelEntry.followDefault,
                     onHideGroup: { group in
                         requestHideProviderGroup(group)
                     }
@@ -559,6 +563,7 @@ struct AgentHubView: View {
                 .contentShape(Rectangle())
                 .padding(-(OneDayMetrics.minTapTarget - 36) / 2)
                 .accessibilityLabel("关闭")
+                .accessibilityIdentifier("hub.close")
 
                 Spacer()
 
@@ -739,6 +744,7 @@ struct AgentHubView: View {
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel(item.title)
+                .accessibilityIdentifier("hub.segment.\(item.rawValue)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }

@@ -66,6 +66,7 @@ public enum GatewayActionReadback {
         case stop
         case restart
         case drain
+        case cancelDrain
     }
 
     /// 状态词/布尔折算运行定态：true=在跑，
@@ -90,6 +91,13 @@ public enum GatewayActionReadback {
         action: Action, status: ServerStatus?
     ) -> WriteReadbackVerdict {
         guard let status else { return .unconfirmed }
+        if action == .cancelDrain {
+            switch status.gatewayState?.lowercased() {
+            case "running": return .delivered
+            case "draining": return .notApplied
+            default: return .unconfirmed
+            }
+        }
         if action == .drain {
             switch status.gatewayState?.lowercased() {
             case "draining", "stopped":

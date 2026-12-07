@@ -6,6 +6,33 @@ import UIKit
 /// 并在未配置 Worker 或离线时平滑触发兜底通道）
 @MainActor
 enum FeedbackService {
+    private static var replyAccount: String { "feedback.reply." + ServerStorageScope.shared.activeHash }
+
+    private static func replyKey(create: Bool) -> String? {
+        if let key = KeychainStore.read(account: replyAccount) { return key }
+        guard create else { return nil }
+        KeychainStore.save(UUID().uuidString, account: replyAccount)
+        return KeychainStore.read(account: replyAccount)
+    }
+
+    private struct Reply: Decodable {
+        let id, ticket, message, created_at: String
+    }
+
+    static func inboxUpdates() async -> [OverviewNotification] {
+        guard let base = FeedbackEndpointConfig.endpointURL, let key = replyKey(create: false) else { return [] }
+        var request = URLRequest(url: base.appendingPathComponent("feedback/replies"))
+        request.timeoutInterval = 5
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue(key, forHTTPHeaderField: "X-OneDay-Reply-Key")
+        request.setValue(FeedbackEndpointConfig.clientHeader, forHTTPHeaderField: "X-OneDay-Feedback-Token")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let replies = try? JSONDecoder().decode([Reply].self, from: data) else { return [] }
+        return replies.map { reply in
+            OverviewNotification(id: "feedback:\(reply.id)", kind: "feedback_reply", title: L10n.string("你的反馈有新回复"), body: reply.message, createdAt: reply.created_at, read: false, refId: reply.ticket)
+        }
+    }
     private struct WorkerResponse: Decodable {
         let ok: Bool?
         let ticket_id: String?
@@ -310,6 +337,7 @@ enum FeedbackService {
 
         var request = URLRequest(url: endpointURL)
         request.httpMethod = "POST"
+        request.setValue(replyKey(create: true), forHTTPHeaderField: "X-OneDay-Reply-Key")
         request.timeoutInterval = 18
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.setValue("OneDay-iOS", forHTTPHeaderField: "X-OneDay-Client")

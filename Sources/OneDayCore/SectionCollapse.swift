@@ -119,7 +119,7 @@ public enum ProviderGroupVisibility {
     /// 不另查名单——拼装口与判定口同源，不会漂移。
     public static func isBuiltinGroup(_ group: ChatModelGroup) -> Bool {
         group.title != ChatModelGroups.gatewayGroupTitle
-            && group.choices.allSatisfy { $0.providerField == nil }
+            && group.choices.allSatisfy { $0.providerField == nil || $0.providerField == group.title }
     }
 
     /// 组里是否含当前默认模型（isDefault 标记行）：

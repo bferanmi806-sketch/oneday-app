@@ -127,12 +127,8 @@ final class BriefEditorTopPanel482Tests: XCTestCase {
 
     func testHeaderCopyIsTwoLinesOnly() throws {
         let scope = try editorScope()
-        XCTAssertTrue(scope.contains("Text(\"动态说明\")"))
-        XCTAssertTrue(
-            scope.contains("你的动态版块由以下指示驱动。"),
-            "说明只许一句：由以下指示驱动＋编辑将应用于今后"
-        )
-        XCTAssertTrue(scope.contains("都将应用于今后的动态帖子。"))
+        XCTAssertTrue(scope.contains("Text(\"关注话题\")"))
+        XCTAssertTrue(scope.contains("有新内容时，动态会自动更新。"))
         XCTAssertFalse(
             scope.contains("我的简报"),
             "旧导航标题「我的简报」已弃"

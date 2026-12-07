@@ -1067,7 +1067,7 @@ enum FileCardMetrics {
     static let cardWidth: CGFloat = 280
     static let visualWidth: CGFloat = 48
     static let visualHeight: CGFloat = 56
-    static let trailingAccessoryWidth: CGFloat = 8
+    static let trailingAccessoryWidth: CGFloat = 16
     static let horizontalPadding: CGFloat = 12
     static let verticalPadding: CGFloat = 10
     static let columnSpacing: CGFloat = 12
@@ -1078,15 +1078,79 @@ enum FileCardMetrics {
 /// ①类（Muse 渲染集合：PDF/DOCX/图片/视频/HTML）
 /// 视觉位出真缩略（系统管线生成、失败留图标，不冒
 /// 充）；②类出扁平类型图标。下载状态学 TG 状态机
-/// （ChatFileStore）：未下载徽标↓、下载中进度环＋
-/// 副行「已下载/共」、已下载无徽标、失败↻；整卡
+/// （ChatFileStore）：右侧显示下载、进度、打开或重试；整卡
 /// 点按分流（下载中取消、未下载开下并续开、已下载
 /// 打开、失败重试）
+@MainActor
+@Observable
+final class OutgoingFileUpload {
+    struct File {
+        let name: String
+        let size: Int
+    }
+
+    let files: [File]
+    private(set) var completedCount = 0
+    private(set) var activeIndex: Int?
+    private(set) var percent: Int?
+
+    init(files: [File]) {
+        self.files = files
+    }
+
+    func begin(_ index: Int) {
+        activeIndex = index
+        percent = nil
+    }
+
+    func report(_ fraction: Double, for index: Int) {
+        guard activeIndex == index, fraction.isFinite else { return }
+        let next = Int((min(max(fraction, 0), 1) * 100).rounded(.down))
+        if percent.map({ next > $0 }) ?? true { percent = next }
+    }
+
+    func finish(_ index: Int) {
+        activeIndex = nil
+        completedCount = index + 1
+    }
+
+    func stop() {
+        activeIndex = nil
+    }
+}
+
 struct FileChip: View {
     @Environment(AppState.self) private var appState
 
+    @MainActor
+    struct PendingUpload {
+        let upload: OutgoingFileUpload
+        let index: Int
+        let sendState: ChatSendState?
+
+        var file: OutgoingFileUpload.File { upload.files[index] }
+        var isActive: Bool { sendState == .uploading && upload.activeIndex == index }
+        var percent: Int? { isActive ? upload.percent : nil }
+
+        var status: String {
+            if index < upload.completedCount { return L10n.string("已上传") }
+            if sendState == .failed { return L10n.string("等待重试") }
+            if let percent {
+                return percent == 100 ? L10n.string("正在确认…") : (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)))
+            }
+            return isActive ? L10n.string("准备上传…") : L10n.string("等待上传")
+        }
+    }
+
     let path: String
+    let pendingUpload: PendingUpload?
     let onOpen: () -> Void
+
+    init(path: String, pendingUpload: PendingUpload? = nil, onOpen: @escaping () -> Void) {
+        self.path = path
+        self.pendingUpload = pendingUpload
+        self.onOpen = onOpen
+    }
 
     @State private var shareItem: FileShareItem?
     @State private var deletePending = false
@@ -1133,6 +1197,9 @@ struct FileChip: View {
     }
 
     private var subtitle: String {
+        if let pendingUpload {
+            return "\(FileSizeText.compact(Int64(pendingUpload.file.size))) · \(pendingUpload.status)"
+        }
         switch fileState {
         case .downloading(let received, let expected):
             if expected > 0 {
@@ -1156,6 +1223,18 @@ struct FileChip: View {
     }
 
     var body: some View {
+        if let pendingUpload {
+            cardBody
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(name))
+                .accessibilityValue(Text(subtitle))
+                .accessibilityIdentifier("chat.outgoingFile.\(pendingUpload.index)")
+        } else {
+            remoteCard
+        }
+    }
+
+    private var remoteCard: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
             // 2026-12-06 展开卡退役：点文件卡直接走点按分流（tap()：下载中点按取消／就绪打开／
             // 未下载先下后开），不再弹自定义展开卡（卡里详情只是把文件名＋副行又贴了一遍＋一个
@@ -1163,8 +1242,8 @@ struct FileChip: View {
             cardBody
                 .onTapGesture { tap() }
                 .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(Text(name))
-                .accessibilityHint(Text("打开"))
+                .accessibilityLabel(Text(verbatim: "\(name)，\(subtitle)"))
+                .accessibilityHint(Text(accessibilityActionHint))
             .contextMenu {
                 actionItems
             }
@@ -1194,6 +1273,15 @@ struct FileChip: View {
         }
     }
 
+    private var accessibilityActionHint: LocalizedStringKey {
+        switch fileState {
+        case .ready: "打开"
+        case .idle: "下载"
+        case .failed: "重试"
+        case .downloading: "取消下载"
+        }
+    }
+
     private var cardBody: some View {
         HStack(alignment: .center, spacing: FileCardMetrics.columnSpacing) {
             visualSlot
@@ -1207,96 +1295,82 @@ struct FileChip: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(DesignTokens.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(pendingUpload == nil ? 2 : 1)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(DesignTokens.tertiaryText)
-                .accessibilityHidden(true)
+            Group {
+                if pendingUpload == nil { trailingAccessory }
+            }
+            .frame(width: FileCardMetrics.trailingAccessoryWidth)
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, FileCardMetrics.horizontalPadding)
         .padding(.vertical, FileCardMetrics.verticalPadding)
         .frame(width: FileCardMetrics.cardWidth)
-        .background(
-            DesignTokens.pageBackground,
-            in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.radiusCard
-            )
-        )
-        .contentShape(
-            RoundedRectangle(
-                cornerRadius: OneDayMetrics.radiusCard
-            )
-        )
+        .overlay(alignment: .bottom) {
+            if let pendingUpload, pendingUpload.isActive {
+                ProgressView(value: pendingUpload.percent.map { Double($0) / 100 })
+                    .progressViewStyle(.linear)
+                    .tint(DesignTokens.accent)
+                    .padding(.horizontal, FileCardMetrics.horizontalPadding)
+                    .padding(.bottom, OneDayMetrics.spacingXS)
+                    .accessibilityHidden(true)
+            }
+        }
+        .chatFileCardSurface()
     }
 
-    /// 视觉位 40×50：真缩略（圆角 6 裁切 + 0.5pt 发丝
-    /// 描边防白底 PDF 融进卡面）或扁平图标；左下叠状态
-    /// 徽标（TG 状态机呈现，§452.5）
     private var visualSlot: some View {
-        ZStack(alignment: .bottomLeading) {
-            ZStack {
-                if let thumbnail {
-                    Image(uiImage: thumbnail)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    FileTypeIconView(
-                        fileName: name, height: 50
-                    )
-                }
-                if entry.mediaKind == .video && thumbnail != nil {
-                    ZStack {
-                        Circle()
-                            .fill(.ultraThinMaterial)
-                            .frame(width: 18, height: 18)
-                        Image(systemName: "play.fill")
-                            .font(DesignTokens.captionSmall.weight(.bold))
-                            .foregroundStyle(DesignTokens.onAccent)
-                            .offset(x: 0.5)
-                    }
+        ZStack {
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                FileTypeIconView(fileName: name, height: 40, usesGenericDocumentSymbol: true)
+            }
+            if thumbnail != nil && entry.mediaKind == .video {
+                ZStack {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .frame(width: 18, height: 18)
+                    Image(systemName: "play.fill")
+                        .font(DesignTokens.captionSmall.weight(.bold))
+                        .foregroundStyle(DesignTokens.onAccent)
+                        .offset(x: 0.5)
                 }
             }
-            .frame(
-                width: FileCardMetrics.visualWidth,
-                height: FileCardMetrics.visualHeight
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay {
-                if thumbnail != nil {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
-                }
+        }
+        .frame(width: FileCardMetrics.visualWidth, height: FileCardMetrics.visualHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay {
+            if thumbnail != nil {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
             }
-            statusBadge
         }
     }
 
     @ViewBuilder
-    private var statusBadge: some View {
+    private var trailingAccessory: some View {
         switch fileState {
         case .ready:
-            badgeSymbol("checkmark") {
-                Circle().fill(DesignTokens.successText)
-            }
+            Image(systemName: "chevron.forward")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(DesignTokens.secondaryText)
         case .idle:
-            badgeSymbol("arrow.down") {
-                Circle().fill(DesignTokens.accent)
-            }
+            Image(systemName: "arrow.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(DesignTokens.secondaryText)
         case .failed:
-            badgeSymbol("arrow.clockwise") {
-                Circle().fill(DesignTokens.danger)
-            }
+            Image(systemName: "arrow.clockwise")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(DesignTokens.danger)
         case .downloading(let received, let expected):
             ZStack {
-                Circle().fill(DesignTokens.pageBackground)
                 Circle()
-                    .stroke(
-                        DesignTokens.tertiaryText.opacity(0.35),
-                        lineWidth: 2
-                    )
+                    .stroke(DesignTokens.separator, lineWidth: 1.5)
                 if expected > 0 {
                     Circle()
                         .trim(
@@ -1318,25 +1392,8 @@ struct FileChip: View {
                     .fill(DesignTokens.primaryText)
                     .frame(width: 6, height: 6)
             }
-            .frame(width: 20, height: 20)
-            .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 2, y: 1)
-            .offset(x: -4, y: 4)
+            .frame(width: 16, height: 16)
         }
-    }
-
-    private func badgeSymbol(
-        _ symbol: String,
-        background: () -> some View
-    ) -> some View {
-        ZStack {
-            background()
-            Image(systemName: symbol)
-                .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .bold))
-                .foregroundStyle(DesignTokens.onAccent)
-        }
-        .frame(width: 20, height: 20)
-        .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 2, y: 1)
-        .offset(x: -4, y: 4)
     }
 
     // MARK: 点按分流与缩略

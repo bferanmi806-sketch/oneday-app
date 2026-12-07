@@ -174,6 +174,10 @@ extension AppState {
             guard let value = status else {
                 return .deferred
             }
+            if let pending = value.pendingSteer?.trimmingCharacters(in: .whitespacesAndNewlines), !pending.isEmpty {
+                // Prepare the durable outbox entry only; background reconciliation never submits.
+                _ = BusyModeStore.prepareUnconsumedSteer(thread: thread, runID: runID, text: pending, context: context)
+            }
             if await settleRunFromTranscriptAtAppLevel(
                 thread: thread, entry: entry,
                 statusHint: value, context: context
@@ -249,6 +253,9 @@ extension AppState {
             messages: messages, anchorRowID: anchorRowID
         )
         guard settled.found else { return false }
+        if settled.failed, entry.stopRequested || statusHint?.status == .interrupted || statusHint?.status == .cancelled {
+            return false // A failed-turn marker contains no answer. Keep the local partials via the status path.
+        }
         applySettledTurnAtAppLevel(
             thread: thread, entry: entry,
             settled: settled, statusHint: statusHint,
@@ -303,10 +310,18 @@ extension AppState {
             || status.status == .cancelled
             || (status.status == .failed
                 && entry.stopRequested) {
-            deleteTurnPartialsAtAppLevel(
-                thread: thread, entry: entry,
-                context: context
-            )
+            // These are the only remaining copies of an interrupted reply.
+            // Promote owned partials in place; never erase them on cancellation.
+            for row in thread.entries where row.turnOwnerID?.uuidString == entry.userEntryID {
+                switch row.turnPartRole {
+                case "partialText": row.turnPartRole = "narration"
+                case "partialAnswer": row.turnPartRole = "answer"
+                case "partialTool": row.turnPartRole = "tool"
+                case "partialFile": row.turnPartRole = "file"
+                default: break
+                }
+            }
+            try? context.save()
             if let uid = UUID(
                 uuidString: entry.userEntryID
             ) {
@@ -357,10 +372,15 @@ extension AppState {
     /// 定，只在侧边栏点未读蓝点）
     private func applySettledTurnAtAppLevel(
         thread: ChatThread, entry: RunLedgerEntry,
-        settled: SettledRunTurn,
+        settled incoming: SettledRunTurn,
         statusHint: RunStatusResponse?,
         context: ModelContext
     ) {
+        var settled = incoming
+        let observed = thread.sortedEntries.filter { row in
+            row.turnOwnerID?.uuidString == entry.userEntryID && (row.turnPartRole == "partialText" || row.turnPartRole == "partialAnswer")
+        }.map(\.content)
+        settled.retainObservedPrefix(observed, fallbackDate: Date(), finalStepOnly: incoming.textOrigins.isEmpty && statusHint?.output == incoming.finalText)
         deleteTurnPartialsAtAppLevel(
             thread: thread, entry: entry,
             context: context
@@ -418,11 +438,7 @@ extension AppState {
             outboxRetry.clear(entryID: userEntry.id)
         }
         let endDate = Date()
-        var insertedToolIndex = 0
         for (index, card) in settled.toolCards.enumerated() {
-            guard ChatView.isUserFacingInteractiveToolCard(
-                card
-            ) else { continue }
             let cardEntry = ChatEntry(
                 role: "tool", content: "", thread: thread,
                 toolCard: card
@@ -431,10 +447,11 @@ extension AppState {
                 (index < settled.toolCardDates.count
                     ? settled.toolCardDates[index] : nil)
                 ?? endDate.addingTimeInterval(
-                    Double(insertedToolIndex) * 0.001
+                    Double(index) * 0.001
                 )
             context.insert(cardEntry)
-            insertedToolIndex += 1
+            cardEntry.turnOwnerID = UUID(uuidString: entry.userEntryID)
+            cardEntry.turnPartRole = "tool"
         }
         if !settled.attachments.isEmpty {
             DeliveryStore.shared.ingest(settled.attachments)
@@ -455,6 +472,8 @@ extension AppState {
                 reasoningSeconds: nil
             )
             let origin = settled.textOrigins.indices.contains(textIndex) ? settled.textOrigins[textIndex] : nil
+            assistantEntry.turnOwnerID = UUID(uuidString: entry.userEntryID)
+            assistantEntry.turnPartRole = isLast ? "answer" : "narration"
             assistantEntry.serverRowID = origin?.rowID ?? (texts.count == 1 ? settled.assistantRowID : nil)
             // 选择框 / 凭据块挂末段（段末行落点）
             if isLast {

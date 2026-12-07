@@ -76,6 +76,7 @@ final class FeedIdeasRenderProbeTests: XCTestCase {
         var body: some View {
             VStack(spacing: 0) {
                 ContentPageHeader(
+                    title: "动态",
                     showHub: .constant(false)
                 ) {
                     PageHeaderCircleButton(

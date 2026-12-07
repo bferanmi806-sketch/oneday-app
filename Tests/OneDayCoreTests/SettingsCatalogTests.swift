@@ -99,7 +99,7 @@ final class SettingsCatalogTests: XCTestCase {
             .disconnect,
             .devicePermissions, .providerOAuthPortal, .messagingOnboardingRelay, .workspaceFiles,
             .nativeDisplayEvents, .localModels, .gitWorkbench, .customEndpoints, .plugins,
-            .cloudComputers, .proactiveAutomation, .developerSettings,
+            .cloudComputers, .developerSettings,
             // §385 新增（总表 162/163）
             .notifications,
             // H5 新增（台账 35）
@@ -109,7 +109,7 @@ final class SettingsCatalogTests: XCTestCase {
             // 消息渠道（抽屉频道区迁设置）
             .messagingChannels,
             // 1.0.0 全连接器目录新增七件（皆仅搜索可达）
-            .authSessions, .securityGuardrails, .aiSettingsAudit,
+            .authSessions, .appLock, .securityGuardrails, .aiSettingsAudit,
             .acpEditorBridge, .hostPTY, .botRoster, .quickDeploy,
         ]
         XCTAssertEqual(covered, Set(all))
@@ -174,7 +174,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .serverAndWorkspace).map(\.id),
             [
-                "server", "gateway", "serverSessions",
+                "appLock", "server", "serverSessions",
             ]
         )
     }
@@ -197,7 +197,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(
             segments.map { $0.entries.map(\.id) },
             [
-                ["server", "gateway"],
+                ["server"],
                 ["serverSessions"],
             ]
         )
@@ -264,7 +264,7 @@ final class SettingsCatalogTests: XCTestCase {
             Set(hidden),
 // §493：status 整条退役（不在隐藏集、是无条目）；envVars/healthCheck 改仅搜索可达（入口收进当前服务器页「服务器管理」组）
 // 纯原生迁移再变：crashReports/addDevice 整条退役（不在隐藏集、是无条目，同 status 先例）；隐藏集随消息渠道条目与 1.0.0 目录新增七件（皆仅搜索可达）扩至 20 条
-["identity", "privacy", "terms", "disconnect", "chatDiagnostics", "pairing", "logs", "connectionSelfCheck", "usage", "mainSession", "envVars", "healthCheck", "messagingChannels", "authSessions", "securityGuardrails", "aiSettingsAudit", "acpEditorBridge", "hostPTY", "botRoster", "quickDeploy", "devicePermissions", "providerOAuthPortal", "messagingOnboardingRelay",
+["identity", "privacy", "terms", "disconnect", "gateway", "chatDiagnostics", "pairing", "logs", "connectionSelfCheck", "usage", "mainSession", "envVars", "healthCheck", "messagingChannels", "authSessions", "securityGuardrails", "aiSettingsAudit", "acpEditorBridge", "hostPTY", "botRoster", "quickDeploy", "devicePermissions", "providerOAuthPortal", "messagingOnboardingRelay",
  "workspaceFiles", "nativeDisplayEvents", "localModels", "gitWorkbench", "customEndpoints", "plugins",
  "cloudComputers", "proactiveAutomation", "developerSettings"]
         )
@@ -476,7 +476,7 @@ final class SettingsCatalogTests: XCTestCase {
         // 2026-12-05 清理线再增：条目 48→49（全部对
         // 话 serverSessions 条目复活）、服务与工作区
         // 浏览行 2→3、浏览行合计随之 +1
-        XCTAssertEqual(SettingsCatalog.entries.count, 49)
+        XCTAssertEqual(SettingsCatalog.entries.count, 50)
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .top).count, 0
         )

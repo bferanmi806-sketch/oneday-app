@@ -120,16 +120,7 @@ struct FeedView: View {
     /// §208 回跳查无此帖的诚实提示（帖已过期/删除；
     /// 引用块里的快照仍可读，提示只管原帖不在）
     @State private var feedPostGoneNotice = false
-    /// 胶囊底部液态水滴下拉刷新控制器（work/pull-refresh-fix；
-    /// 与聊天页已摘的挂载同口径）
-    @StateObject private var capsuleDripController = CapsuleDripController()
-    /// 动态列表滚动视图句柄（标题块里的登记锚喂入，供水滴控制器读越界量）
-    @State private var listScrollHandle = ChatListScrollViewHandle()
-    /// 顶簇（ContentPageHeader 身份胶囊）底缘 Y（页坐标系，实测回写）
-    @State private var topHeaderBottomY: CGFloat = 0
-    /// 2026-12-06 动态删除：非种子帖动作行删除钮的
-    /// 二次确认待决帖（种子帖走既有 deleteSeed）
-    @State private var deletePostCandidate: BridgeFeedPost?
+    @State private var swipeRemoval = SpringSwipeRemoval()
 
     /// 页顶浮层的实测重叠高度（§126）：顶距改条件
     /// 化——§122 的无条件 64pt（spacingXXL＋spacingM）
@@ -168,8 +159,9 @@ struct FeedView: View {
         // §415：派生快照一趟算齐下传（旧 visiblePosts
         // 计算属性＋readyContent 内 sorted 每趟重排
         // 已退役，派生收口 FeedListSnapshot）
+        let hiddenIDs = swipeRemoval.hiddenIDs
         let snapshot = snapshotCache.snapshot(
-            posts: store.posts, searchText: searchText,
+            posts: store.posts.filter { !hiddenIDs.contains($0.id) }, searchText: searchText,
             isSearching: isSearching
         )
         return NavigationStack(path: $path) {
@@ -194,6 +186,11 @@ struct FeedView: View {
         .fullScreenCover(item: $imageViewerSession) { session in
             ImageViewerView(items: session.items, initialIndex: session.initialIndex)
         }
+        .onChange(of: appState.router.requestsFeedTopics, initial: true) { _, requested in
+            guard requested else { return }
+            appState.router.requestsFeedTopics = false
+            briefEditorShown = true
+        }
         .topAnchoredPanel(isPresented: $briefEditorShown) { size in
             FeedBriefEditorView(
                 store: store,
@@ -208,35 +205,21 @@ struct FeedView: View {
 
     /// 动态页根栈：自 body 抽出——整段单表达式令类型检查器超时
     /// （315 构建实证），拆段各自求解；内容与修饰顺序逐字不变
-    private func feedRootStackBase(_ snapshot: FeedListSnapshot, dripActive: Bool) -> some View {
+    private func feedRootStackBase(_ snapshot: FeedListSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.loadState != .ready {
-                Text("动态")
-                    .font(DesignTokens.pageTitle)
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .padding(.horizontal, OneDayMetrics.pageGutter)
-                    .padding(.vertical, OneDayMetrics.spacingS)
-            }
             loadStateContent(snapshot)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaBar(edge: .top, spacing: 0) { feedTopBar(dripActive: dripActive) }
-        .coordinateSpace(name: "feedPage")
-        .overlay(alignment: .topLeading) {
-            // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
-            // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
-            // 藏进胶囊底缘之后；不接命中。
-            CapsuleDripOverlay(
-                controller: capsuleDripController,
-                capsuleBottomY: topHeaderBottomY,
-                scrollHandle: listScrollHandle,
-                onRefresh: { await capsuleRefresh() }
-            )
+        .safeAreaBar(edge: .top, spacing: 0) { feedTopBar() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if swipeRemoval.canUndo {
+                SpringSwipeUndoBar { swipeRemoval.undo(animated: !reduceMotion) }
+            }
         }
+        .refreshable { await refreshContent() }
         .background {
             ThemedPageBackground()
         }
-        .themeRefresh()
         // §486：页头整簇改页内自持（ContentPage-
         // Header＋大标题＋字段槽，见 feedPageHead），
         // 系统导航栏在本页根隐藏——推入的详情页
@@ -248,18 +231,17 @@ struct FeedView: View {
 
     /// 动态页顶栏（safeAreaBar 内）：自 feedRootStack 抽出——
     /// 整链单表达式令类型检查器超时，拆段各自求解。
-    private func feedTopBar(dripActive: Bool) -> some View {
+    private func feedTopBar() -> some View {
         VStack(spacing: 0) {
             feedTopHeader
-            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: dripActive)
+            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: true)
         }
     }
 
     /// 动态页根栈后半：事件与弹窗修饰——与 feedRootStackBase
     /// 拆段（315 chatScaffold 拆分同式），各段独自求解。
     private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
-        let dripActive = capsuleDripController.isActive
-        return feedRootStackBase(snapshot, dripActive: dripActive)
+        return feedRootStackBase(snapshot)
         .onChange(of: isSearching) { _, searching in
             if !searching {
                 searchText = ""
@@ -279,40 +261,17 @@ struct FeedView: View {
         .onChange(of: store.posts) { _, _ in
             resolveFeedOpen()
         }
-        .alert(
-            "这篇动态已不在了",
+        .blurScaleAlert(
+            Text("这篇动态已不在了"),
             isPresented: $feedPostGoneNotice
         ) {
             Button("好", role: .cancel) {}
         }
-        // 2026-12-06 动态删除二次确认：只删这篇
-        // 动态本身；已转成的讨论不受影响；不可逆
-        // 才写「无法撤销」（见 ConfirmAction 规矩）
-        .confirmAlert(
-            isPresented: Binding(
-                get: { deletePostCandidate != nil },
-                set: { if !$0 { deletePostCandidate = nil } }
-            ),
-            title: L10n.string("删除这篇动态？"),
-            message: L10n.string("只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。"),
-            actionTitle: L10n.string("删除")
-        ) {
-            if let post = deletePostCandidate {
-                // 触感矩阵：删除确认落锤＝impact heavy
-                //（与点子删除同式）
-                Haptics.impact(.heavy)
-                Task {
-                    await store.deletePost(
-                        appState: appState, post: post
-                    )
-                }
-            }
-        }
         // §233：点赞乐观翻心被后台否掉的轻提醒
         // （心已恢复原状，这里只告知一声；此通道
         // 只装点赞失败，删除失败走下面的 deleteNotice）
-        .alert(
-            "点赞没成功，请稍后再试。",
+        .blurScaleAlert(
+            Text("点赞没成功，请稍后再试。"),
             isPresented: Binding(
                 get: { store.likeNotice != nil },
                 set: { if !$0 { store.clearLikeNotice() } }
@@ -324,8 +283,8 @@ struct FeedView: View {
         }
         // 2026-12-06 删除失败轻提醒：与点赞通道分开
         // ——删失败只报删除失败，不许再顶「点赞没成功」
-        .alert(
-            "删除没成功，请稍后再试。",
+        .blurScaleAlert(
+            Text("删除没成功，请稍后再试。"),
             isPresented: Binding(
                 get: { store.deleteNotice != nil },
                 set: { if !$0 { store.clearDeleteNotice() } }
@@ -335,15 +294,9 @@ struct FeedView: View {
                 store.clearDeleteNotice()
             }
         }
-        .task {
-            async let feedTask: Void = loadIfNeeded()
-            async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
-            _ = await (feedTask, proactiveTask)
-        }
-        .onChange(of: store.posts.count) { oldCount, newCount in
-            if newCount > oldCount {
-                ProactiveAutomationStore.shared.markGenerationCompleted(for: .feed)
-            }
+        .task { await loadIfNeeded() }
+        .onChange(of: appState.accountGeneration) { _, _ in
+            swipeRemoval.undo(animated: false)
         }
         .onChange(of: appState.serverTruthGeneration) { _, _ in
             store.discardLocalProjection()
@@ -363,25 +316,9 @@ struct FeedView: View {
         await store.load(appState: appState)
     }
 
-    /// 下拉刷新（267）：先请服务端起一轮新调研，
-    /// 再重拉本面——定时轮之外的人手动刷新口
-    private func pullRefresh() async {
+    private func refreshContent() async {
         store.startPullRefresh(appState: appState)
-    }
-
-    /// 胶囊水滴刷新（与四处原生 .refreshable 同口径）：
-    /// 生成中空态只重拉（不另起一轮生成）；其余态走
-    /// startPullRefresh，并等本轮落点再收指示（店侧
-    /// 生成上限 30 秒＋重拉，指示最长约 30 秒必消失）。
-    private func capsuleRefresh() async {
-        if store.posts.isEmpty,
-           ProactiveAutomationStore.shared.isGenerating(.feed),
-           store.refreshFeedback.phase == nil {
-            await reload()
-        } else {
-            await pullRefresh()
-            await store.refreshFeedback.waitUntilSettled()
-        }
+        await store.refreshFeedback.waitUntilSettled()
     }
 
     /// 读触发入口（.task）：过新鲜度门，TTL 内零请求
@@ -394,22 +331,12 @@ struct FeedView: View {
     /// 顶部固定身份簇：只固定圆钮、头像与身份胶囊，
     /// 大标题与简报/搜索槽随列表上下滑动
     private var feedTopHeader: some View {
-        ContentPageHeader(showHub: $showHub) {
+        ContentPageHeader(title: "动态", showHub: $showHub) {
             PageHeaderCircleButton(
                 symbol: "slider.horizontal.3",
-                label: "编辑简报"
+                label: "关注话题"
             ) {
                 briefEditorShown = true
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.frame(in: .named("feedPage")).maxY
-        } action: { _, newValue in
-            // 布局拍内同步写状态会撞警告，下一拍写、变化 >0.5 才写（顶栏宿主同纪律）
-            DispatchQueue.main.async {
-                if abs(topHeaderBottomY - newValue) > 0.5 {
-                    topHeaderBottomY = newValue
-                }
             }
         }
     }
@@ -417,23 +344,11 @@ struct FeedView: View {
     /// 随列表滑动的大标题与字段槽
     private var feedScrollTitleBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("动态")
-                .font(.pageTitle)
-                .foregroundStyle(DesignTokens.primaryText)
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-                .padding(.top, OneDayMetrics.spacingS)
             fieldSlot
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingM)
         }
-        // 滚动视图登记锚：四分支（生成中空态／种子态／
-        // 空态／列表）都以本块为首行／首子，锚坐内容里
-        // 沿祖先链把列表本体登记进句柄，供水滴控制器读越界量。
-        .background(
-            ScrollViewAnchorRegistration(handle: listScrollHandle)
-                .frame(width: 0, height: 0)
-        )
         .id("feed-top")
     }
 
@@ -534,7 +449,7 @@ struct FeedView: View {
                         .foregroundStyle(DesignTokens.accent)
                 }
                 .buttonStyle(.odPressable)
-                .accessibilityLabel("编辑简报")
+                .accessibilityLabel("关注话题")
             }
         }
     }
@@ -543,7 +458,7 @@ struct FeedView: View {
     /// 口径，与编辑器同读）的首行
     private var briefPillText: String {
         let raw = store.briefDoc
-            .map(FeedBriefBoard.effectiveText) ?? ""
+            .map(\.interest) ?? ""
         // S1：取首行前先剥 Markdown 标记——不再把偏好
         // 文件的标题行（# …）原样端上简报头
         let text = FeedBriefBoard.displayText(raw)
@@ -651,38 +566,21 @@ struct FeedView: View {
     private func readyContentBody(
         _ snapshot: FeedListSnapshot
     ) -> some View {
-        let proactive = ProactiveAutomationStore.shared
-        let isFeedGenerating = proactive.isGenerating(.feed)
-        let isFeedEnabled = proactive.isEnabled(.feed)
-
-        if store.posts.isEmpty, isFeedGenerating && store.refreshFeedback.phase == nil {
-            ScrollView {
-                VStack(spacing: 0) {
-                    feedScrollTitleBlock
-                    ProactiveGeneratingEmptyCard(
-                        kind: .feed,
-                        isRefreshing: store.loadState == .loading,
-                        onRefresh: { Task { await reload() } },
-                        onManage: {
-                            appState.router.pendingSettingsRoute = .proactiveAutomation
-                            appState.router.settingsSheetRequested = true
-                        }
-                    )
-                    .padding(.top, OneDayMetrics.spacingM)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if store.posts.isEmpty, !store.seedPosts.isEmpty {
+        if store.posts.isEmpty, !store.seedPosts.isEmpty {
+            let hiddenIDs = swipeRemoval.hiddenIDs
+            let seeds = store.seedPosts.filter { !hiddenIDs.contains($0.id) }
             List {
                 Section {
                     feedScrollTitleBlock
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                    feedGroupHeader(title: FeedPostKind.seed.label, count: store.seedPosts.count)
-                        .listRowBackground(DesignTokens.rowBackground)
-                        .listRowSeparator(.hidden)
-                    ForEach(store.seedPosts) { post in
+                    if !seeds.isEmpty {
+                        feedGroupHeader(title: FeedPostKind.seed.label, count: seeds.count)
+                            .listRowBackground(DesignTokens.rowBackground)
+                            .listRowSeparator(.hidden)
+                    }
+                    ForEach(seeds) { post in
                         postRow(post)
                     }
                 }
@@ -704,73 +602,15 @@ struct FeedView: View {
                 VStack(spacing: 0) {
                     feedScrollTitleBlock
                     VStack(spacing: OneDayMetrics.spacingL) {
-                        if isFeedEnabled {
-                            ODEmptyState(
-                                "每日主动动态已开启",
-                                systemImage: "sparkles",
-                                description: "将按计划（\(proactive.scheduleSummary(for: .feed))）自动更新；也可以现在立即生成一轮。"
-                            )
-                        } else {
-                            switch store.emptyKind {
-                            case .neverProduced:
-                                ODEmptyState(
-                                    "还没有动态",
-                                    systemImage: "newspaper",
-                                    description: "在上方写下你关注的主题，或一键开启「每日主动动态」，让天天每天按时替你调研整理。"
-                                )
-                            case .quiet:
-                                ODEmptyState(
-                                    "近来没有新动态",
-                                    systemImage: "moon.zzz",
-                                    description: "下拉可刷新工作区最新简报，或前往偏好设置手动触发一轮生成。"
-                                )
-                            }
+                        ODEmptyState(
+                            "还没有动态", systemImage: "newspaper",
+                            description: "保存关注话题后，有新内容会出现在这里。"
+                        )
+                        Button { briefEditorShown = true } label: {
+                            Label("编辑我的关注主题", systemImage: "pencil")
+                                .frame(maxWidth: .infinity)
                         }
-                        VStack(spacing: OneDayMetrics.spacingS) {
-                            if isFeedEnabled {
-                                Button {
-                                    Task { await proactive.triggerNow(kind: .feed, appState: appState) }
-                                } label: {
-                                    Label("立即生成一轮", systemImage: "bolt.fill")
-                                        .font(.callout.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.odPrimary)
-
-                                Button {
-                                    appState.router.pendingSettingsRoute = .proactiveAutomation
-                                    appState.router.settingsSheetRequested = true
-                                } label: {
-                                    Text("管理定时计划")
-                                        .font(.callout.weight(.medium))
-                                        .foregroundStyle(DesignTokens.accent)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(minHeight: OneDayMetrics.minTapTarget)
-                                }
-                                .buttonStyle(.odPressable)
-                            } else {
-                                Button {
-                                    appState.router.pendingSettingsRoute = .proactiveAutomation
-                                    appState.router.settingsSheetRequested = true
-                                } label: {
-                                    Label("开启每日主动动态", systemImage: "sparkles")
-                                        .font(.callout.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.odPrimary)
-
-                                Button {
-                                    briefEditorShown = true
-                                } label: {
-                                    Text("编辑我的关注主题")
-                                        .font(.callout.weight(.medium))
-                                        .foregroundStyle(DesignTokens.accent)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(minHeight: OneDayMetrics.minTapTarget)
-                                }
-                                .buttonStyle(.odPressable)
-                            }
-                        }
+                        .buttonStyle(.odPrimary)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                     }
                     .padding(.top, OneDayMetrics.spacingL)
@@ -784,14 +624,6 @@ struct FeedView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                    if isFeedGenerating {
-                        ProactiveGeneratingBanner(kind: .feed) {
-                            Task { await reload() }
-                        }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
                 }
                 if isSearching, snapshot.visiblePosts.isEmpty {
                     Section {
@@ -803,15 +635,8 @@ struct FeedView: View {
                     }
                 }
 
-                if !snapshot.visibleSections.isEmpty {
-                    ForEach(snapshot.visibleSections, id: \.title) { section in
-                        feedGroupHeader(title: section.title, count: section.posts.count)
-                            .listRowBackground(DesignTokens.rowBackground)
-                            .listRowSeparator(.hidden)
-                        ForEach(section.posts) { post in
-                            postRow(post)
-                        }
-                    }
+                ForEach(snapshot.visiblePosts) { post in
+                    postRow(post)
                 }
                 if let notice = store.staleNoticeText {
                     Text(notice)
@@ -874,21 +699,14 @@ struct FeedView: View {
         .padding(.bottom, OneDayMetrics.spacingS)
     }
 
-    /// 列表与详情共用正文和图集，时间在正文下方，互动入口在媒体下方。
     private func postRow(_ post: BridgeFeedPost) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+            Text(post.displayEmoji)
+                .font(.title2)
+                .frame(width: 38)
+                .accessibilityHidden(true)
 
-            // 2026-12-06 展开卡退役：点帖直接走原生推页（.post → FeedPostDetailView），
-            // 不再弹自定义展开卡。卡内图是 Button，整行包 Button 会嵌套点按错乱，故沿用卡片
-            // 同款 onTapGesture（内层图钮优先，点正文/标题进详情）。
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                Text(post.title)
-                    .font(.contentListTitle)
-                    .foregroundStyle(DesignTokens.primaryText)
-                    .multilineTextAlignment(.leading)
-                    .a11yLineLimit(2, ax: 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // 正文＋图集只在此处渲染一次（卡外旧的一套已删）
                 ArticleBody(
                     post: post, compact: true,
                     onOpen: { session in
@@ -898,25 +716,13 @@ struct FeedView: View {
                     onOpenSingleImage: { item in
                         markRead(post)
                         openSingleImage(item)
-                    }
+                    },
+                    onOpenArticle: { openPost(post) }
                 )
-                if !FeedSeedPosts.isSeed(post.id) {
-                    Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
-                        .font(.caption)
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .monospacedDigit()
-                }
                 if !post.refs.isEmpty { refsRow(post) }
+                actionRow(post)
+                if expandedAboutID == post.id { aboutSection(post) }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { openPost(post) }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(post.title))
-            .accessibilityHint(Text("查看详情"))
-            .buttonStyle(.odPressable)
-
-            if expandedAboutID == post.id { aboutSection(post) }
-            actionRow(post)
         }
         .padding(.vertical, OneDayMetrics.spacingS)
         .listRowInsets(EdgeInsets(
@@ -926,9 +732,6 @@ struct FeedView: View {
             trailing: OneDayMetrics.pageGutter
         ))
         .listRowSeparatorTint(DesignTokens.separator)
-        // 2026-12-06 左滑操作（E18 参考）：行左滑出删除
-        // （与动作行删除钮同口径——只挂二次确认，种子帖
-        // 直接删）；动态无置顶接口，不给置顶动作
         .springSwipeActions(trailing: [feedDeleteSwipeAction(for: post)])
         .onAppear {
             markRead(post)
@@ -944,21 +747,20 @@ struct FeedView: View {
         .listRowBackground(DesignTokens.rowBackground)
     }
 
-    /// 动态行左滑删除：与动作行删除钮同口径——实帖挂
-    /// 二次确认（deletePostCandidate → confirmAlert →
-    /// store.deletePost 乐观删＋失败回滚），种子帖直接
-    /// 走既有 deleteSeed；无 doneTitle，行先回弹关闭
-    /// 再执行（SpringSwipeRow 约定）
     private func feedDeleteSwipeAction(for post: BridgeFeedPost) -> SpringSwipeAction {
-        .destructive {
-            if FeedSeedPosts.isSeed(post.id) {
-                store.deleteSeed(post)
-            } else {
-                deletePostCandidate = post
+        let generation = appState.accountGeneration
+        return .destructive(doneTitle: "已删除") {
+            guard appState.accountGeneration == generation else { return }
+            swipeRemoval.stage(id: post.id) {
+                guard appState.accountGeneration == generation else { return }
+                if FeedSeedPosts.isSeed(post.id) {
+                    store.deleteSeed(post)
+                } else if let current = store.post(id: post.id) {
+                    await store.deletePost(appState: appState, post: current)
+                }
             }
         }
     }
-
 
     /// 动作行（0.47.0；§453 收简约对 Muse 卡底
     /// 定版）：♡＋讨论＋短相对时间＋ⓘ 四件——类别
@@ -1033,32 +835,11 @@ struct FeedView: View {
             }
             .buttonStyle(.plain)
             .padding(.vertical, -14)
-            // 2026-12-06 动态删除：非种子帖动作行加删
-            // 除钮（与讨论钮同式同命中域），点按只挂
-            // 二次确认、确认后走 store.deletePost 乐
-            // 观删帖＋失败回滚；种子帖仍走既有 deleteSeed
-            Button {
-                deletePostCandidate = post
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingXS) {
-                    Image(systemName: "trash")
-                    Text(L10n.string("删除"))
-                        .lineLimit(1)
-                }
+            Spacer(minLength: OneDayMetrics.spacingS)
+            Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
                 .font(.footnote)
                 .foregroundStyle(DesignTokens.secondaryText)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.vertical, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -14)
-            // §453：类别（kind.label）与方向撤出卡
-            // 底——归详情页头部（类别原已在详情头，
-            // 本包补方向），卡面只留四件
-            // 动作行「未读」文字已撤（§126）：与底栏
-            // 角标、行内蓝点同批取消未读提醒面
-            Spacer()
+                .monospacedDigit()
             Button {
                 // 2026-12-04：此处不再顺带写已读——行出现时
                 // 已记账，展开动作里再写会在动画收尾时触发
@@ -1630,47 +1411,50 @@ struct ArticleBody: View {
         compact = summaryLines != nil
     }
 
+    private var post: BridgeFeedPost?
+    private var onOpenArticle: (() -> Void)?
+
     init(post: BridgeFeedPost, compact: Bool,
          onOpen: @escaping (ImageViewerSession) -> Void,
-         onOpenSingleImage: ((ChatImageViewerItem) -> Void)? = nil) {
-        // 卡片摘要走结构化字段（大厂模型）：compact 时优先 why
-        // （简短介绍），why 缺失才回退正文；正文若混入孤儿「配图：」
-        // 标记行（旧数据），卡面先剥掉——图片由 images 字段承载。
-        var resolved = post.body
-        if compact,
-           let why = post.why?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !why.isEmpty {
-            resolved = why
-        }
-        if compact {
-            var t = resolved.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.hasPrefix("配图：") || t.hasPrefix("配图:") {
-                if let nl = t.firstIndex(of: "\n") {
-                    t = String(t[t.index(after: nl)...])
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                } else {
-                    t = ""
-                }
-            }
-            resolved = t
-        }
-        text = resolved
+         onOpenSingleImage: ((ChatImageViewerItem) -> Void)? = nil,
+         onOpenArticle: (() -> Void)? = nil) {
+        text = post.body
+        self.post = post
         self.compact = compact
         self.onOpen = onOpen
         self.onOpenSingleImage = onOpenSingleImage
-        // 2026-12-07 定版标准：列表卡＝标题＋摘要＋封面图，
-        // 封面走 images 字段、与详情同一套附件图渲染在卡面
-        // 呈现。旧 compact 过滤把来源页 og 图（sourceUrl 与
-        // 来源链接重合）一律滤掉、卡面永远无图，与标准相
-        // 反，已废除——compact 与详情同口径，全量带出。
+        self.onOpenArticle = onOpenArticle
         attachments = post.images
     }
 
     var body: some View {
         let media = MarkdownText.articleContent(text)
         let photos = photoItems(inline: media.images)
-        VStack(alignment: .leading, spacing: 8) {
-            if !media.text.isEmpty {
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+            if compact, let post, let onOpenArticle {
+                let summary = FeedCardCopy.summary(post.summary, body: media.text)
+                Button(action: onOpenArticle) {
+                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                        Text(post.title)
+                            .font(.contentListTitle)
+                        if !summary.isEmpty {
+                            Text(summary)
+                                .font(.body)
+                                .lineSpacing(2)
+                        }
+                    }
+                    .foregroundStyle(DesignTokens.primaryText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.odPressable)
+                .accessibilityLabel(Text(post.title))
+                .accessibilityValue(Text(summary))
+                .accessibilityHint(Text("查看详情"))
+                .accessibilityIdentifier("feed.post." + post.id)
+            } else if !media.text.isEmpty {
                 if let summaryLines {
                     Text(media.text)
                         .font(summaryFont)
@@ -1678,26 +1462,13 @@ struct ArticleBody: View {
                         .lineLimit(summaryLines)
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
-                } else if compact {
-                    // 2026-12-06 展开卡退役：摘要不再包一层空动作 Button（旧 Button 会吞掉点按，
-                    // 摘要区点不开帖）；纯文本，点按走外层 onTapGesture 进原生详情。
-                    // §392：行内解析走 Core 管线（articleAttributed 整篇块拼装），App 层不再自带系统解析
-                    Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
-                        .font(.subheadline)
-                        .foregroundStyle(DesignTokens.secondaryText)
-                        .lineLimit(2)
-                        .lineSpacing(2)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MarkdownText(text, showsInlineImages: false)
                 }
             }
             if !photos.isEmpty {
-                let allWebPhotos = photos.allSatisfy { if case .remoteURL = $0.source { return true }; return false }
-                let columns = compact && photos.count > 1 && allWebPhotos ? 2 : 1
-                let visiblePhotos = compact ? Array(photos.prefix(3)) : photos
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+                let visiblePhotos = compact ? Array(photos.prefix(1)) : photos
+                LazyVGrid(columns: [GridItem(.flexible())], spacing: 6) {
                     ForEach(Array(visiblePhotos.enumerated()), id: \.element.id) { index, photo in
                         let open = {
                             let items = photos.map { photo -> ChatImageViewerItem in
@@ -1722,16 +1493,6 @@ struct ArticleBody: View {
                                 MarkdownInlineImageView(image: photo, onOpen: open)
                             }
                         }
-                        .overlay {
-                            if compact && index == 2 && photos.count > visiblePhotos.count {
-                                Text("+\(photos.count - visiblePhotos.count)")
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(DesignTokens.onAccent)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(DesignTokens.scrimBlack.opacity(0.46))
-                                    .allowsHitTesting(false)
-                            }
-                        }
                     }
                 }
                 .allowsHitTesting(onOpen != nil)
@@ -1752,59 +1513,48 @@ struct ArticleBody: View {
     }
 }
 
-private struct FeedPostImagePreview: View {
+struct FeedPostImagePreview: View {
     let url: URL
     let longEdgeCap: Int
     let cornerRadius: CGFloat
     let onOpen: () -> Void
 
-    /// 实测比例（2026-12-04「只显示中间一块」根治）：
-    /// 原口径恒 16:9 出框＋scaledToFill——3:4 竖图要裁
-    /// 掉五成多高，横长图两端也各裁一截，真机读作
-    /// 「只显示中间」。现改为：装载前按 16:9 骨架占
-    /// 位，图到即换「原图比例钳进 [3:4, 1.91]」的卡
-    /// 比（X／Instagram 同口径），钳制内完整呈现、只
-    /// 在极端比例处裁
-    @State private var aspect: CGFloat = FeedImageAspect.placeholder
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // A decoded bitmap can be evicted before its cell reappears. Keep its
+    // proportions while another size or the disk copy is decoded.
+    private static let knownAspects: NSCache<NSURL, NSNumber> = {
+        let cache = NSCache<NSURL, NSNumber>()
+        cache.countLimit = 1024
+        return cache
+    }()
 
     var body: some View {
+        let request = RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)
         Button(action: onOpen) {
-            Rectangle().fill(DesignTokens.pageBackground)
-                .aspectRatio(aspect, contentMode: .fit)
-                .overlay {
-                    LazyImage(request: RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)) { state in
-                        if let image = state.image {
-                            image.resizable().scaledToFill()
-                        } else if state.error != nil {
+            FeedCachedImage(request: request) { image, failed in
+                let imageAspect = image.flatMap {
+                    FeedImageAspect.clamped(width: $0.size.width, height: $0.size.height)
+                }
+                let aspect = imageAspect ?? Self.knownAspects.object(forKey: url as NSURL)
+                    .map { CGFloat($0.doubleValue) } ?? FeedImageAspect.placeholder
+                Rectangle().fill(DesignTokens.pageBackground)
+                    .aspectRatio(aspect, contentMode: .fit)
+                    .overlay {
+                        if let image {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else if failed {
                             Image(systemName: "photo").foregroundStyle(.secondary)
                         }
                     }
-                    .pipeline(OneDayImagePipelines.remote)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-        }
-        .buttonStyle(.odPressable)
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: aspect
-        )
-        // 比例量测（2026-12-04）：NukeUI 的 state.image 是
-        // SwiftUI Image、取不到尺寸——同请求再走一次管线
-        // （与 LazyImage 同键同缓存，命中即返回、不额外发
-        // 网络），量出原图宽高比再定卡比
-        .task(id: url) {
-            let request = RemoteImageRequestFactory.publicRequest(
-                url: url, longEdgeCap: longEdgeCap
-            )
-            if let image = try? await OneDayImagePipelines.remote
-                .image(for: request), !Task.isCancelled {
-                adopt(image.size)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                    .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+                    .onChange(of: imageAspect, initial: true) { _, value in
+                        if let value {
+                            Self.knownAspects.setObject(NSNumber(value: Double(value)), forKey: url as NSURL)
+                        }
+                    }
             }
         }
+        .buttonStyle(.odPressable)
         .overlay {
             ZoomSourceAnchor(
                 sourceID: ChatImageViewerItem(
@@ -1815,15 +1565,25 @@ private struct FeedPostImagePreview: View {
         }
         .accessibilityLabel(A11yText.imageLabel(fileName: url.lastPathComponent))
         .accessibilityHint(L10n.string("查看大图"))
-    }
+        }
+}
 
-    /// 图到即换卡比（同比例重复到达不触发动画）
-    private func adopt(_ size: CGSize) {
-        guard let ratio = FeedImageAspect.clamped(
-            width: size.width, height: size.height
-        ) else { return }
-        guard abs(ratio - aspect) > 0.01 else { return }
-        aspect = ratio
+private struct FeedCachedImage<Content: View>: View {
+    let request: ImageRequest
+    @ViewBuilder var content: (UIImage?, Bool) -> Content
+
+    var body: some View {
+        let pipeline = OneDayImagePipelines.remote
+        LazyImage(request: request) { state in
+            // LazyImage starts on appearance. Read decoded memory before that callback
+            // so the first layout can use both the image and its dimensions.
+            let cached = state.imageContainer == nil
+                ? pipeline.cache.cachedImage(for: request, caches: .memory)
+                : nil
+            content(state.imageContainer?.image ?? cached?.image, state.error != nil)
+        }
+        .pipeline(pipeline)
+        .id(pipeline.cache.makeImageCacheKey(for: request))
     }
 }
 
@@ -1848,23 +1608,19 @@ struct FeedSourceCardView: View {
         let content = HStack(alignment: .top, spacing: OneDayMetrics.cardInnerGap) {
             if let imageUrl = card.imageUrl,
                let url = URL(string: imageUrl) {
-                // §418：同口径换 LazyImage；未成/失败显
-                // selectionFill 的旧回落由 else 分支保留
-                LazyImage(
+                FeedCachedImage(
                     request: RemoteImageRequestFactory
                         .publicRequest(
                             url: url, longEdgeCap: 160)
-                ) { state in
-                    if let image = state.image {
-                        image
+                ) { image, _ in
+                    if let image {
+                        Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
                     } else {
                         DesignTokens.cardSurface
                     }
                 }
-                .pipeline(OneDayImagePipelines.remote)
-                .id(url)
                 .frame(width: 40, height: 40)
                 .clipShape(Circle())
             }
@@ -2078,17 +1834,6 @@ struct FeedBriefEditorView: View {
                 }
                 initialized = true
             }
-            // pending 期轻轮询（§473 件一）：约 10s
-            // 回读一次、done/error 即停；只换基线，
-            // 编辑框跟随与否在 onChange(briefDoc)
-            // 按「未改字才跟随」口径处理
-            while !Task.isCancelled,
-                  let doc = store.briefDoc,
-                  Self.polishInFlight(doc) {
-                try? await Task.sleep(for: .seconds(10))
-                if Task.isCancelled { break }
-                await store.loadBrief(appState: appState)
-            }
         }
         .onAppear {
             // 面板落位触感（用户 2026-11-25 裁定）：
@@ -2101,9 +1846,7 @@ struct FeedBriefEditorView: View {
             // 基线（用户未改字）时跟随新全文；已改
             // 字只换基线、不覆盖编辑框
             guard initialized, let newDoc else { return }
-            let newServer = FeedBriefBoard.displayText(
-                FeedBriefBoard.effectiveText(newDoc)
-            )
+            let newServer = newDoc.interest
             if !FeedBriefBoard.textChanged(baselineText, text) {
                 text = newServer
             }
@@ -2139,7 +1882,7 @@ struct FeedBriefEditorView: View {
         VStack(alignment: .leading, spacing: 0) {
             FeedBriefPanelHeader(
                 briefError: store.briefError,
-                expandError: store.briefDoc?.expandError
+                expandError: nil
             )
             TextEditor(text: $text)
                 .font(.body)
@@ -2247,21 +1990,9 @@ struct FeedBriefEditorView: View {
     /// 服务端生效全文（store 回读口径；baselineText
     /// 是打开时定格的基线快照，本口只在初始化时用）
     private var serverText: String {
-        // S4：编辑器以剥标记形态打开与保存（基线、草稿
-        // 对账都在此形态内比较；存回仍是技能可读的偏
-        // 好文档，分段靠空行与条目行、不靠标记符号）
         store.briefDoc
-            .map(FeedBriefBoard.effectiveText)
-            .map(FeedBriefBoard.displayText) ?? ""
-    }
-
-    /// 润色在飞判定（新契约 pending／旧桥 idle 且
-    /// expanding 同义，§459 旧口径）：轮询口径
-    private static func polishInFlight(
-        _ doc: BridgeBriefDoc
-    ) -> Bool {
-        doc.polishState == .pending
-            || (doc.polishState == .idle && doc.expanding)
+            .map(\.interest)
+            ?? ""
     }
 
     private func save() async {
@@ -2291,12 +2022,10 @@ struct FeedBriefPanelHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("动态说明")
+            Text("关注话题")
                 .font(.title2.bold())
                 .foregroundStyle(DesignTokens.onAccent)
-            Text("你的动态版块由以下指示驱动。"
-                 + "你对此说明做出的任何编辑，"
-                 + "都将应用于今后的动态帖子。")
+            Text("写下你想持续了解的话题。有新内容时，动态会自动更新。")
                 .font(.subheadline)
                 .foregroundStyle(
                     TopPanelMetrics.textSecondary

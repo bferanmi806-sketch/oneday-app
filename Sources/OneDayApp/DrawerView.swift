@@ -206,7 +206,7 @@ struct DrawerView: View {
             drawerBackdrop
                 .ignoresSafeArea(edges: [.top, .bottom])
         }
-        .alert(L10n.string("重命名会话"), isPresented: Binding(
+        .blurScaleAlert(Text(L10n.string("重命名会话")), isPresented: Binding(
             get: { renamingThread != nil },
             set: { if !$0 { renamingThread = nil } }
         )) {
@@ -236,7 +236,7 @@ struct DrawerView: View {
                 performDeleteThread(thread)
             }
         }
-        .alert(L10n.string("没改成"), isPresented: Binding(
+        .blurScaleAlert(Text(L10n.string("没改成")), isPresented: Binding(
             get: { archiveFailureReason != nil },
             set: { if !$0 { archiveFailureReason = nil } }
         )) {
@@ -246,7 +246,7 @@ struct DrawerView: View {
         } message: {
             Text(archiveFailureReason ?? "")
         }
-        .alert(L10n.string("没改成"), isPresented: Binding(
+        .blurScaleAlert(Text(L10n.string("没改成")), isPresented: Binding(
             get: { pinFailureReason != nil },
             set: { if !$0 { pinFailureReason = nil } }
         )) {
@@ -1158,7 +1158,7 @@ struct DrawerView: View {
                 if isCurrent {
                     // 2026-11-21 样板对齐包：选中垫改全
                     // 圆角 Capsule（口径见频道行注）
-                    DesignTokens.cardSurface
+                    DesignTokens.selectionSurface
                         .clipShape(Capsule())
                 }
             }
@@ -1481,7 +1481,7 @@ struct DrawerView: View {
                 if selected {
                     // 2026-11-21 样板对齐包：选中垫改全
                     // 圆角 Capsule（口径见频道行注）
-                    DesignTokens.cardSurface
+                    DesignTokens.selectionSurface
                         .clipShape(Capsule())
                 }
             }

@@ -94,7 +94,10 @@ final class NativeFeedIdeasClient: OneDayBridgeClientProtocol, @unchecked Sendab
                 query: [URLQueryItem(name: "limit", value: "50")],
                 bearer: bearer
             )
-            return response.units.map(\.bridgePost)
+            let nativePosts = response.units.map(\.bridgePost)
+            let archivedPosts = (try? await workspace.feedPosts(config: config)) ?? []
+            let nativeTitles = Set(nativePosts.map { $0.title.lowercased() })
+            return nativePosts + archivedPosts.filter { !nativeTitles.contains($0.title.lowercased()) }
         }, fallback: { try await workspace.feedPosts(config: config) })
     }
 
@@ -134,19 +137,16 @@ final class NativeFeedIdeasClient: OneDayBridgeClientProtocol, @unchecked Sendab
         config: ServerConfig, text: String
     ) async throws -> BridgeBriefDoc {
         try await native(config, {
-            let _: NativeFeedBriefSaveResponse =
+            let receipt: NativeFeedBriefSaveResponse =
                 try await hermes.sendJSONDecoding(
                     config: config, path: "/api/feed/brief",
                     method: "PUT", endpoint: L10n.string("保存动态提示词"),
                     body: ["text": .string(text)], bearer: bearer
                 )
-            let brief: NativeFeedBrief = try await hermes.getJSON(
-                config: config, path: "/api/feed/brief",
-                endpoint: L10n.string("动态提示词"), bearer: bearer
-            )
-            return brief.bridgeDoc()
+            return receipt.brief?.bridgeDoc()
+                ?? BridgeBriefDoc(brief: text, interest: text, text: text)
         }, fallback: {
-            try await workspace.saveFeedText(config: config, text: text)
+            throw OneDayBridgeError.failed(L10n.string("未能确认服务器支持自动更新话题。请检查连接及服务器版本后重试。"))
         })
     }
 
@@ -276,7 +276,9 @@ final class NativeFeedIdeasClient: OneDayBridgeClientProtocol, @unchecked Sendab
                 query: [URLQueryItem(name: "include_done", value: "true")],
                 bearer: bearer
             )
-            return response.ideas.map(\.bridgeIdea)
+            let nativeIdeas = response.ideas.map(\.bridgeIdea)
+            let recordedIdeas = (try? await workspace.ideas(config: config)) ?? []
+            return nativeIdeas + recordedIdeas
         }, fallback: { try await workspace.ideas(config: config) })
     }
 

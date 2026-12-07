@@ -20,17 +20,38 @@ import SwiftUI
 @Observable
 @MainActor
 final class ChatLiveTurnStore {
+    var machine = RunTurnStateMachine()
+    var reasoningStartedAt: Date?
+    @ObservationIgnored var lastEventSeq = -1
+    @ObservationIgnored private var queue = StreamingSmoothQueue()
+    @ObservationIgnored private var queuedPartID: String?
+    @ObservationIgnored private var publishedStructure = -1
+    @ObservationIgnored private var sealedPresentation: [String: String] = [:]
     // MARK: 观察面
 
     /// 打开段已发布正文（逐字快照，呈现层平滑口径；
     /// 真值在部件数组的文本部件里）。**只许尾行文字视
     /// 图读**——列表 body 路径读它会让整页每拍重算
     /// （2026-12-06 卡顿主因），body 路径一律读下面的
-    /// hasPublishedText / publishedTextSnapshot
+    /// hasPublishedText / publishedSegmentsSnapshot
     private(set) var publishedText = ""
+    /// 按正文部件 id 发布的可见文本。独立气泡各自订阅
+    /// 对应段，思考/工具边界不会把多段拼回一个气泡。
+    private(set) var publishedSegments: [String: String] = [:]
     /// 有无正文（布尔观察面）：只在空↔非空翻转时通知，
     /// 列表 body 判「出不出气泡」只读它
     private(set) var hasPublishedText = false
+    private(set) var visibleTextPartIDs: Set<String> = []
+
+    var hasOpenPublishedText: Bool {
+        _ = structureGeneration
+        return structureParts.contains { $0.kind.isText && $0.isOpen && visibleTextPartIDs.contains($0.id) }
+    }
+
+    var hasRunningTool: Bool {
+        _ = structureGeneration
+        return structureParts.contains { ($0.kind == .tool || $0.kind == .interactive) && $0.isOpen }
+    }
     /// 发布代次（StreamingLiveText 入场计划用）
     private(set) var generation = 0
     private(set) var isFirstBatch = true
@@ -51,7 +72,7 @@ final class ChatLiveTurnStore {
     /// 已发布正文的非观察副本：行高估算等 body 路径
     /// 读它，读了不建立观察依赖（高度同步仍由外层的
     /// 高度桶 livePublishedBucket 驱动）
-    @ObservationIgnored private(set) var publishedTextSnapshot = ""
+    @ObservationIgnored private(set) var publishedSegmentsSnapshot: [String: String] = [:]
     @ObservationIgnored private(set) var turnParts = OrderedTurnParts()
     /// 结构快照：行构建与行高估算的输入，只在结构/
     /// 过程变化时整体拷贝，正文逐字增长不碰
@@ -74,14 +95,20 @@ final class ChatLiveTurnStore {
     func activity() -> TurnActivity {
         turnParts.activity(
             liveTitle: liveTitle,
-            hasPublishedText: hasPublishedText
+            hasPublishedText: hasOpenPublishedText
         )
     }
 
     func reset() {
         turnParts.reset()
         publishedText = ""
-        publishedTextSnapshot = ""
+        publishedSegments = [:]
+        queue.reset()
+        queuedPartID = nil
+        publishedStructure = -1
+        sealedPresentation = [:]
+        publishedSegmentsSnapshot = [:]
+        visibleTextPartIDs = []
         hasPublishedText = false
         generation = 0
         isFirstBatch = true
@@ -114,17 +141,50 @@ final class ChatLiveTurnStore {
         liveTitle = title
     }
 
-    /// 正文快照上屏：只动 `publishedText`／`generation`，
-    /// 不碰结构——读结构代次的视图不会因逐字而重绘
-    func publishText(_ snapshot: String, isFirstBatch: Bool) {
-        guard snapshot != publishedText
-                || isFirstBatch != self.isFirstBatch
-        else { return }
-        publishedText = snapshot
-        publishedTextSnapshot = snapshot
-        self.isFirstBatch = isFirstBatch
+    /// Smooth only the open text part. Sealed text is published in full once per structure change.
+    func publish(now: TimeInterval, flush: Bool = false, tick: Bool = false) {
+        let open = turnParts.parts.last { $0.kind.isText && $0.isOpen }
+        if queuedPartID != open?.id {
+            queuedPartID = open?.id
+            queue.reset()
+        }
+        let structureChanged = publishedStructure != structureGeneration
+        if structureChanged {
+            publishedStructure = structureGeneration
+            sealedPresentation = [:]
+            for part in turnParts.parts where part.kind.isText && !part.isOpen {
+                let cleaned = Self.displayText(part.text)
+                if !cleaned.isEmpty { sealedPresentation[part.id] = cleaned }
+            }
+        }
+        let snapshot: String?
+        if let open {
+            if tick, !flush {
+                snapshot = queue.tick(now: now)
+            } else {
+                let offered = queue.offer(open.text, now: now)
+                snapshot = flush ? queue.flush() ?? offered : offered
+            }
+        } else {
+            snapshot = nil
+        }
+        guard structureChanged || snapshot != nil else { return }
+        let openText = open == nil ? "" : Self.displayText(snapshot ?? queue.publishedText)
+        var segments = sealedPresentation
+        if let open, !openText.isEmpty { segments[open.id] = openText }
+        guard segments != publishedSegmentsSnapshot else { return }
+        publishedText = openText
+        publishedSegments = segments
+        publishedSegmentsSnapshot = segments
+        let visible = Set(segments.keys)
+        if visible != visibleTextPartIDs { visibleTextPartIDs = visible }
+        isFirstBatch = queue.publishCount <= 1
         generation += 1
         refreshTextFlag()
+    }
+
+    private static func displayText(_ text: String) -> String {
+        ChatCardCodec.strippingCardMarkers(from: CitationMarker.strip(in: text))
     }
 
     /// 结构指纹变了才刷新快照并抬结构代次——正文
@@ -150,7 +210,7 @@ final class ChatLiveTurnStore {
     /// Swift 6.2 起 @Observable 对 Equatable 同值赋值不
     /// 发通知，加守卫是为了兼容更早的编译器
     private func refreshTextFlag() {
-        let has = !publishedText.isEmpty
+        let has = !publishedSegmentsSnapshot.isEmpty
         if hasPublishedText != has { hasPublishedText = has }
     }
 
@@ -161,8 +221,8 @@ final class ChatLiveTurnStore {
 
     /// 正文增量：只写部件数组，不抬任何代次（新段首
     /// 字建部件时指纹变化、结构代次自抬）
-    func appendTextDelta(_ delta: String, now: TimeInterval) {
-        turnParts.appendTextDelta(delta, now: now)
+    func appendTextDelta(_ delta: String, now: TimeInterval, phase: TurnPartKind? = nil) {
+        turnParts.appendTextDelta(delta, now: now, phase: phase)
         syncStructure()
     }
 
@@ -310,11 +370,13 @@ final class ChatLiveTurnStore {
 /// 不因逐字增量失效
 struct StreamingLiveStoreView: View {
     let store: ChatLiveTurnStore
+    var partID: String? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         StreamingLiveText(
-            text: store.publishedText,
+            text: partID.map { store.publishedSegments[$0] ?? "" }
+                ?? store.publishedText,
             entrancePlan: StreamingEntrance.plan(
                 typewriterEnabled: true,
                 reduceMotion: reduceMotion,

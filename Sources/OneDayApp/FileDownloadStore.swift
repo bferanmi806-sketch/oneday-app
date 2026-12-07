@@ -35,6 +35,8 @@ final class FileDownloadStore: NSObject {
 
     private var session: URLSession!
     private var tasks: [String: URLSessionDownloadTask] = [:]
+    private var ticketRequests: [String: Task<Void, Never>] = [:]
+    private var ticketRenewals: [String: () async throws -> FilePart] = [:]
     private var metas: [String: FilePart] = [:]
     private var progressSeen: [String: Int64] = [:]
     private var pausedIDs: Set<String> = []
@@ -68,7 +70,7 @@ final class FileDownloadStore: NSObject {
     /// 已落盘的本地文件（大小已知时须吻合，防半截
     /// 文件冒充已下载，与 ChatFileStore 同口径）
     func localURL(for file: FilePart) -> URL? {
-        let url = Self.finalURL(for: file)
+        let url = Self.finalURL(for: metas[file.fileID] ?? file)
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { return nil }
         if let expected = file.fileSize,
@@ -81,6 +83,67 @@ final class FileDownloadStore: NSObject {
     }
 
     // MARK: - 开始／暂停／重试
+
+    func start(_ file: FilePart, appState: AppState) {
+        guard file.isCatalogFile else {
+            if let config = appState.config, let resolved = file.resolvingDownloadURL(using: config) {
+                start(resolved)
+            } else {
+                states[file.fileID] = .failed
+            }
+            return
+        }
+        let id = file.fileID
+        if let ready = localURL(for: file) {
+            states[id] = .downloaded(ready)
+            return
+        }
+        guard tasks[id] == nil, ticketRequests[id] == nil else { return }
+        ticketRenewals[id] = { [weak appState] in
+            guard let appState else { throw CancellationError() }
+            return try await appState.performGateway { client, config, key in
+                let ticket = try await client.fileCatalogTicket(config: config, apiKey: key, fileID: id)
+                guard ticket.fileID == id, let url = ticket.resolvedDownloadURL(using: config) else {
+                    throw FileDownloadError.invalidTicket
+                }
+                let resolved = FilePart(
+                    fileID: id, fileName: file.fileName, fileSize: file.fileSize ?? ticket.fileSize,
+                    mimeType: file.mimeType ?? ticket.mimeType, sha256: ticket.sha256,
+                    downloadURL: url, isCatalogFile: true
+                )
+                guard resolved.isFirstPartyTicketURL else { throw FileDownloadError.invalidTicket }
+                return resolved
+            }
+        }
+        if case .failed = state(for: id) {
+            renewTicket(for: file)
+        } else if let existing = metas[id], existing.isFirstPartyTicketURL {
+            start(existing)
+        } else {
+            renewTicket(for: file)
+        }
+    }
+
+    private func renewTicket(for file: FilePart) {
+        let id = file.fileID
+        guard let renew = ticketRenewals.removeValue(forKey: id) else {
+            states[id] = .failed
+            return
+        }
+        states[id] = .downloading(received: 0, expected: file.fileSize ?? -1)
+        ticketRequests[id] = Task {
+            do {
+                let renewed = try await renew()
+                try Task.checkCancellation()
+                ticketRequests[id] = nil
+                start(renewed)
+            } catch {
+                guard !Task.isCancelled else { return }
+                ticketRequests[id] = nil
+                states[id] = .failed
+            }
+        }
+    }
 
     /// 开始或续传：同 file_id 单飞；已落盘直接回
     /// downloaded；有续传数据走 `withResumeData`，
@@ -137,7 +200,13 @@ final class FileDownloadStore: NSObject {
     /// 暂停：取消并产出续传数据落盘（下次 start 续
     /// 传）；状态回 idle，不挂失败
     func pause(_ fileID: String) {
-        guard let task = tasks[fileID] else { return }
+        if let request = ticketRequests.removeValue(forKey: fileID) {
+            request.cancel()
+            states[fileID] = .idle
+            return
+        }
+        guard let task = tasks[fileID], !pausedIDs.contains(fileID),
+              task.state == .running else { return }
         pausedIDs.insert(fileID)
         task.cancel(byProducingResumeData: { [weak self] data in
             Task { @MainActor [weak self] in
@@ -145,7 +214,9 @@ final class FileDownloadStore: NSObject {
                 if let data, let file = self.metas[fileID] {
                     try? data.write(to: Self.resumeURL(for: file), options: .atomic)
                 }
+                guard self.tasks[fileID] === task else { return }
                 self.tasks[fileID] = nil
+                self.pausedIDs.remove(fileID)
                 self.states[fileID] = .idle
             }
         })
@@ -294,44 +365,61 @@ extension FileDownloadStore: URLSessionDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         guard let fileID = downloadTask.taskDescription, !fileID.isEmpty else { return }
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode
+        if status == 401 || status == 403 {
+            Task { @MainActor [weak self] in
+                guard let self, self.tasks[fileID] === downloadTask,
+                      let file = self.metas[fileID] else { return }
+                self.tasks[fileID] = nil
+                self.renewTicket(for: file)
+            }
+            return
+        }
+        // URLSession removes its temporary file as soon as this delegate returns.
+        let staged = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        do {
+            guard let status, (200...299).contains(status) else {
+                throw FileDownloadError.invalidTicket
+            }
+            try FileManager.default.moveItem(at: location, to: staged)
+        } catch {
+            Task { @MainActor [weak self] in
+                guard let self, self.tasks[fileID] === downloadTask else { return }
+                self.tasks[fileID] = nil
+                self.ticketRenewals[fileID] = nil
+                self.states[fileID] = .failed
+            }
+            return
+        }
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard let file = self.metas[fileID] else { return }
+            let fm = FileManager.default
+            defer { try? fm.removeItem(at: staged) }
+            guard let self, self.tasks[fileID] === downloadTask,
+                  let file = self.metas[fileID] else { return }
+            defer {
+                self.tasks[fileID] = nil
+                self.ticketRenewals[fileID] = nil
+            }
             do {
-                // 大小对账：服务端给过 file_size 的须吻
-                // 合，否则是半截文件、不冒充已下载
-                if let expected = file.fileSize,
-                   let attrs = try? FileManager.default.attributesOfItem(atPath: location.path),
-                   let actual = attrs[.size] as? Int64,
-                   actual != expected {
-                    throw FileDownloadError.sizeMismatch
-                }
-                // 摘要对账：服务端给过 sha256 的须吻
-                // 合（流式分块算，不整文件进内存）
-                if let sha = file.sha256, !sha.isEmpty {
-                    let actual = try Self.sha256Hex(of: location)
-                    guard actual.lowercased() == sha.lowercased() else {
+                try await Task.detached(priority: .utility) {
+                    if let expected = file.fileSize {
+                        let actual = try FileManager.default.attributesOfItem(atPath: staged.path)[.size] as? Int64
+                        guard actual == expected else { throw FileDownloadError.sizeMismatch }
+                    }
+                    if let sha = file.sha256, try Self.sha256Hex(of: staged).lowercased() != sha.lowercased() {
                         throw FileDownloadError.checksumMismatch
                     }
-                }
-                let fm = FileManager.default
+                }.value
                 let dest = Self.finalURL(for: file)
-                try fm.createDirectory(
-                    at: dest.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
+                try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if fm.fileExists(atPath: dest.path) {
-                    try fm.removeItem(at: dest)
+                    _ = try fm.replaceItemAt(dest, withItemAt: staged)
+                } else {
+                    try fm.moveItem(at: staged, to: dest)
                 }
-                try fm.moveItem(at: location, to: dest)
                 try? fm.removeItem(at: Self.resumeURL(for: file))
-                self.tasks[fileID] = nil
                 self.states[fileID] = .downloaded(dest)
             } catch {
-                try? FileManager.default.removeItem(
-                    at: Self.finalURL(for: file)
-                )
-                self.tasks[fileID] = nil
                 self.states[fileID] = .failed
             }
         }
@@ -344,13 +432,10 @@ extension FileDownloadStore: URLSessionDownloadDelegate {
     ) {
         guard let fileID = task.taskDescription, !fileID.isEmpty else { return }
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self, self.tasks[fileID] === task else { return }
             // 成功收尾走 didFinishDownloadingTo，此处
             // 只处理失败／取消；用户暂停不挂失败
             if self.pausedIDs.contains(fileID) {
-                self.pausedIDs.remove(fileID)
-                self.tasks[fileID] = nil
-                self.states[fileID] = .idle
                 return
             }
             guard let error else { return }
@@ -383,7 +468,7 @@ extension FileDownloadStore: URLSessionDownloadDelegate {
     }
 
     /// 流式 SHA-256（1MB 分块读，不整文件进内存）
-    private static func sha256Hex(of url: URL) throws -> String {
+    nonisolated private static func sha256Hex(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
@@ -399,4 +484,5 @@ extension FileDownloadStore: URLSessionDownloadDelegate {
 enum FileDownloadError: Error {
     case sizeMismatch
     case checksumMismatch
+    case invalidTicket
 }

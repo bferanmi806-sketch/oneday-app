@@ -41,14 +41,14 @@ final class VisualDirectionGateTests: XCTestCase {
         let expected: [TypeRole: (style: String, pt: CGFloat, weight: String)] = [
             .screenName: ("title", 28, "bold"),
             .drawerTitle: ("title2", 24, "bold"),
-            .pageTitle: ("title2", 24, "bold"),
+            .pageTitle: ("largeTitle", 34, "bold"),
             .groupHeader: ("title3", 20, "semibold"),
             .rowTitleL: ("body", 17, "regular"),
             .rowTitle: ("body", 17, "regular"),
             .bodyText: ("body", 17, "regular"),
             .rowSubtitle: ("subheadline", 15, "regular"),
             .meta: ("footnote", 13, "regular"),
-            .sectionLabel: ("footnote", 13, "regular"),
+            .sectionLabel: ("caption", 12, "regular"),
             .captionText: ("footnote", 13, "regular"),
             .badgeOnly: ("caption", 12, "regular"),
             .drawerNavTitle: ("body", 17, "medium"),
@@ -92,10 +92,8 @@ final class VisualDirectionGateTests: XCTestCase {
             ("drawerRowTitle", .drawerRowTitle),
             ("drawerRowTitleCurrent", .drawerRowTitleCurrent),
             ("contentListTitle", .contentListTitle),
-            // §485：groupHeader 有静态 Font、同入本
-            // 闸；pageTitle 与 drawerTitle 同因不设
-            // 静态值（@ScaledMetric 承载），不入本
-            // 列——其规格对账在 testTypeRoleTable
+            ("pageTitle", .pageTitle),
+            ("sectionLabel", .sectionLabel),
             ("groupHeader", .groupHeader),
         ]
         for (name, font) in roles {

@@ -15,28 +15,126 @@ final class LibraryLayoutPinUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testLoadedGridCardsStayWithinTheirColumns() throws {
+    func testPreviewReturnsToLibraryWithTabBar() {
         let app = XCUIApplication()
-        // 裸启动改 demo 启动（2026-12-05）：干净机裸启停在
-        // 连接面、本页永不出现；演示装配直达已连接态
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         let library = app.tabBars.firstMatch.buttons.element(boundBy: 4)
         XCTAssertTrue(library.waitForExistence(timeout: 15))
         library.tap()
+        let files = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library."))
+        let image = files.matching(NSPredicate(format: "identifier ENDSWITH[c] %@", ".png")).firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 15))
+        image.tap()
+        let close = app.buttons["imageViewer.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        XCTAssertFalse(library.isHittable)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(library.isHittable, "资源库出现时底栏应已回到屏内")
+        let window = app.windows.firstMatch
+        func swipeFromLeftEdge() {
+            window.coordinate(withNormalizedOffset: .init(dx: 0.015, dy: 0.48))
+                .press(forDuration: 0.08, thenDragTo: window.coordinate(withNormalizedOffset: .init(dx: 0.85, dy: 0.48)))
+        }
+        image.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        window.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.48))
+            .press(forDuration: 0.08, thenDragTo: window.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.48)))
+        XCTAssertTrue(close.isHittable, "图片中间的横滑不退出查看器")
+        swipeFromLeftEdge()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(library.isHittable)
+
+        let file = files.matching(NSPredicate(format: "identifier ENDSWITH[c] %@", ".md")).firstMatch
+        for _ in 0..<3 where !file.isHittable { app.swipeUp() }
+        XCTAssertTrue(file.isHittable)
+        let title = String(file.identifier.split(separator: "/").last ?? "")
+        file.tap()
+        let detail = app.navigationBars[title]
+        XCTAssertTrue(detail.waitForExistence(timeout: 6))
+        swipeFromLeftEdge()
+        XCTAssertTrue(detail.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(library.isHittable)
+    }
+
+    func testLoadedGridCardsStayWithinTheirColumns() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let library = app.tabBars.firstMatch.buttons.element(boundBy: 4)
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        XCTAssertFalse(app.buttons["网格视图"].exists)
+        XCTAssertFalse(app.buttons["列表视图"].exists)
+        selectLibraryMode("以网格显示", in: app)
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.grid.file."))
-        try XCTSkipUnless(cards.element(boundBy: 1).waitForExistence(timeout: 12), "需要两张可见的资源卡片")
-        let left = cards.element(boundBy: 0).frame
-        let right = cards.element(boundBy: 1).frame
+        XCTAssertTrue(cards.element(boundBy: 1).waitForExistence(timeout: 12))
+        let first = cards.element(boundBy: 0)
+        let second = cards.element(boundBy: 1)
+        let firstPath = String(first.identifier.dropFirst("library.grid.file.".count))
+        let secondPath = String(second.identifier.dropFirst("library.grid.file.".count))
+        let left = first.frame
+        let right = second.frame
         XCTAssertEqual(left.minY, right.minY, accuracy: 1)
         XCTAssertEqual(left.width, right.width, accuracy: 1)
         XCTAssertLessThan(left.maxX, right.minX)
         XCTAssertLessThanOrEqual(right.maxX, app.frame.maxX)
+
+        selectLibraryMode("显示为列表", in: app)
+        let firstRow = app.buttons["library.list.file." + firstPath].firstMatch
+        let secondRow = app.buttons["library.list.file." + secondPath].firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(firstRow.frame.minX, secondRow.frame.minX, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(secondRow.frame.minY, firstRow.frame.maxY - 1)
+
+        selectLibraryMode("以网格显示", in: app)
+        let restored = app.buttons["library.grid.file." + secondPath].firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+        XCTAssertEqual(restored.frame.minX, right.minX, accuracy: 1)
+        XCTAssertEqual(restored.frame.minY, right.minY, accuracy: 1)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "resource-grid"
         shot.lifetime = .keepAlways
         add(shot)
-        app.tabBars.buttons.element(boundBy: 0).tap()
+    }
+
+    func testFileSelectionSurvivesLayoutSwitch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let library = app.tabBars.firstMatch.buttons.element(boundBy: 4)
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        selectLibraryMode("以网格显示", in: app)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.grid.file.")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let path = String(card.identifier.dropFirst("library.grid.file.".count))
+        app.buttons["资源库菜单"].firstMatch.tap()
+        app.buttons["选择"].firstMatch.tap()
+        card.tap()
+        XCTAssertTrue(card.isSelected)
+
+        selectLibraryMode("显示为列表", in: app)
+        let row = app.buttons["library.list.file." + path].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.isSelected)
+        row.tap()
+        XCTAssertFalse(row.isSelected)
+    }
+
+    private func selectLibraryMode(_ label: String, in app: XCUIApplication) {
+        let menu = app.buttons["资源库菜单"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        let choice = app.buttons[label].firstMatch
+        if !choice.exists {
+            let display = app.buttons["显示"].firstMatch
+            XCTAssertTrue(display.waitForExistence(timeout: 3))
+            display.tap()
+        }
+        XCTAssertTrue(choice.waitForExistence(timeout: 3))
+        choice.tap()
     }
 
     func testVisibleChatBubbleHasNativeMenu() throws {

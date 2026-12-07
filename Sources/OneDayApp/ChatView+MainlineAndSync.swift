@@ -1379,9 +1379,10 @@ extension ChatView {
         }
     }
 
-    func send(vaultReceiptService: String? = nil) {
+    func send(vaultReceiptService: String? = nil, mode: BusyInputMode? = nil) {
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
         let draft = input
+        let requestedMode = mode ?? BusyModeStore.consumeOneShotOverride() ?? .default
         let files = attachments.map(\.id)
         let quote = pendingQuote
         let feed = pendingFeedQuote
@@ -1389,7 +1390,7 @@ extension ChatView {
         withChatBudget {
             guard draft == input, files == attachments.map(\.id), quote == pendingQuote,
                   feed == pendingFeedQuote, source == pendingSourceQuote else { return }
-            sendAfterBudgetCheck(vaultReceiptService: vaultReceiptService)
+            sendAfterBudgetCheck(vaultReceiptService: vaultReceiptService, mode: requestedMode)
         }
     }
 
@@ -1405,7 +1406,7 @@ extension ChatView {
         send(vaultReceiptService: service)
     }
 
-    private func sendAfterBudgetCheck(vaultReceiptService: String? = nil) {
+    private func sendAfterBudgetCheck(vaultReceiptService: String?, mode: BusyInputMode) {
         #if DEBUG
         let tapTime = ContinuousClock.now
         #endif
@@ -1592,7 +1593,10 @@ extension ChatView {
         ChatLagProbe.trackSend(id: newEntry.id, start: tapTime)
         #endif
         nativeHandle.beginOutgoingBubble(newEntry.id)
+        rememberOutgoingFiles(filePayloads, for: newEntry.id)
         modelContext.insert(newEntry)
+        newEntry.turnOwnerID = newEntry.id
+        BusyModeStore.setEntryMode(mode, for: newEntry.id)
         preparingSend = newEntry
         sendPinToken += 1
         sessionSentEntryIDs.insert(newEntry.id)
@@ -1604,6 +1608,7 @@ extension ChatView {
         // 发送触感（2026-11-14 定版）：消息落盘上屏
         // 同帧补最轻档 impact——「把球交出去」一下轻
         // 震；自动重发/队列补发不经本函数、不许响
+        composerStore.sendFlight.launch(entry: newEntry, reduceMotion: reduceMotion)
         Haptics.impact(.light)
         // 0.7.0（M3）：主线标题恒「主线」、不被首条消息
         // 派生覆盖——主线线程标题在钦定落位时即为「主线」
@@ -1843,8 +1848,25 @@ extension ChatView {
         // 忙时模式在发送时捕获并落账：重发沿用本条
         // 原模式，新发取输入区当前选择
         let busyMode = BusyModeStore.entryMode(userEntry.id)
-            ?? BusyModeStore.consumeOneShotOverride()
             ?? BusyInputMode.default
+        // Demo conversations use an in-memory store and a local client. The
+        // persistent submission pump deliberately skips them.
+        if appState.isDemo, let client = appState.client as? DemoHermesClient,
+           let config = appState.config {
+            Task {
+                do {
+                    _ = try await client.submitRun(
+                        config: config, apiKey: "", sessionID: thread.serverSessionID ?? "",
+                        input: .text(text), model: "", provider: nil,
+                        idempotencyKey: userEntry.id.uuidString, instructions: instructions, busyMode: busyMode
+                    )
+                    userEntry.markSendState(.delivered, in: modelContext)
+                } catch {
+                    userEntry.markSendState(.failed, in: modelContext)
+                }
+            }
+            return
+        }
         BusyModeStore.setEntryMode(busyMode, for: userEntry.id)
         submitJobs[userEntry.id] = SubmitJob(
             thread: thread, userEntry: userEntry, text: text,

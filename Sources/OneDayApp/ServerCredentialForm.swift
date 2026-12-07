@@ -11,11 +11,12 @@ import SwiftUI
 struct ServerAddressFieldRow: View {
     @Binding var text: String
     var placeholder: String = "https://hermes.example.com"
+    var errorMessage: String? = nil
 
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        FieldRow(label: "服务器地址", isActive: isFocused) {
+        FieldRow(label: "服务器地址", isActive: isFocused, errorMessage: errorMessage) {
             HStack(spacing: OneDayMetrics.spacingXS) {
                 TextField(placeholder, text: $text)
                     .keyboardType(.URL)

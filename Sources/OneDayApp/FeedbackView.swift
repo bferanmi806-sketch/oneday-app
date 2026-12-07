@@ -518,7 +518,7 @@ struct FeedbackView: View {
                     .fill(DesignTokens.success.opacity(0.14))
                     .frame(width: 96, height: 96)
                 Image(systemName: "checkmark.circle.fill")
-                    .font(DesignTokens.pageTitle)
+                    .font(DesignTokens.largeTitleBase)
                     .foregroundStyle(DesignTokens.success)
             }
             .accessibilityHidden(true)

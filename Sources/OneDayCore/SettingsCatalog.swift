@@ -187,6 +187,7 @@ public enum SettingsDestination: Equatable, Sendable {
     /// 登录设备与会话（账户安全管理）
     case authSessions
     /// 安全护栏策略
+    case appLock
     case securityGuardrails
     /// AI 设置审计
     case aiSettingsAudit
@@ -214,7 +215,7 @@ public enum SettingsDestination: Equatable, Sendable {
     case customEndpoints
     /// Agent 插件市场
     case plugins
-    case cloudComputers, proactiveAutomation, developerSettings
+    case cloudComputers, developerSettings
 }
 
 public struct SettingsCatalogEntry: Equatable, Sendable, Identifiable {
@@ -330,10 +331,17 @@ public enum SettingsCatalog {
         // 写）。收敛连带：重启网关行退役（S4，重启归
         // 网关页控制组）、语音行归偏好与权限组（S13））
         SettingsCatalogEntry(
+            id: "appLock", group: .serverAndWorkspace,
+            title: "应用锁",
+            summary: "打开有天时验证身份",
+            keywords: ["面容", "密码", "锁定", "Face ID", "Touch ID", "app lock"],
+            destination: .appLock
+        ),
+        SettingsCatalogEntry(
             id: "server", group: .serverAndWorkspace,
             title: "当前服务器",
-            summary: "地址、密码与连接状态",
-            keywords: ["服务器地址", "密码", "登录", "连接", "server"],
+            summary: "地址、登录凭据与网关状态",
+            keywords: ["服务器地址", "密码", "登录", "连接", "网关", "server", "gateway"],
             destination: .serverDetail, segment: .server
         ),
         // 官方原生 Hermes 不支持私有扫码认领（/v1/enrollment），已移除 addDevice 搜索项
@@ -352,10 +360,10 @@ public enum SettingsCatalog {
         ),
         SettingsCatalogEntry(
             id: "gateway", group: .serverAndWorkspace,
-            title: "网关状态",
+            title: "网关运维",
             summary: "网关运行状态与重启",
             keywords: ["网关", "重启", "gateway"],
-            destination: .gateway, segment: .server
+            destination: .gateway, showsInBrowse: false, segment: .server
         ),
         // 日志（§450 降级）：查看/导出是工具不是设
         // 置——移出根页浏览，仅搜索可达（功能不删）
@@ -465,10 +473,6 @@ public enum SettingsCatalog {
             summary: "已登记主机", keywords: ["电脑", "主机", "SSH"], destination: .cloudComputers, showsInBrowse: false
         ),
         SettingsCatalogEntry(
-            id: "proactiveAutomation", group: .agent, title: "主动提醒",
-            summary: "动态与点子", keywords: ["主动", "自动化"], destination: .proactiveAutomation, showsInBrowse: false
-        ),
-        SettingsCatalogEntry(
             id: "developerSettings", group: .serverAndWorkspace, title: "开发者",
             summary: "诊断、运行、安全与工作台", keywords: ["高级", "运维", "developer"], destination: .developerSettings, showsInBrowse: false
         ),
@@ -539,9 +543,9 @@ public enum SettingsCatalog {
         // 支持
         SettingsCatalogEntry(
             id: "help", group: .support,
-            title: "帮助与反馈",
-            summary: "连接帮助与问题反馈",
-            keywords: ["反馈", "问题", "帮助", "help"],
+            title: "支持",
+            summary: "问题反馈、诊断与自助排查",
+            keywords: ["反馈", "问题", "帮助", "支持", "诊断", "help", "support", "diagnostics"],
             destination: .help
         ),
         SettingsCatalogEntry(

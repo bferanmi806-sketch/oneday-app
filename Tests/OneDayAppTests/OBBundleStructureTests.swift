@@ -58,7 +58,8 @@ final class OBBundleStructureTests: XCTestCase {
         let about = String(support[aboutStart...])
         XCTAssertFalse(help.contains("ReleaseNotes.entries"))
         XCTAssertFalse(help.contains("ReleaseEvidenceCardView"))
-        XCTAssertTrue(about.contains("ReleaseEvidenceCardView()"))
+        XCTAssertFalse(about.contains("ReleaseEvidenceCardView"))
+        XCTAssertTrue(about.contains("oneday-app/releases"))
         XCTAssertTrue(about.contains("OneDayVersionLabel.hero"))
     }
 

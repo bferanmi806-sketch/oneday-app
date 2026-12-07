@@ -269,13 +269,13 @@ final class FullscreenPopBridgeTests: XCTestCase {
                 "\(file) 不许再 push 入中枢"
             )
             XCTAssertTrue(
-                code.contains("ContentPageHeader(showHub: $showHub)"),
+                code.contains("ContentPageHeader(title:") && code.contains("showHub: $showHub)"),
                 "\(file) 须通过共同页头打开中枢"
             )
         }
         let header = try codeLines(source("Sources/OneDayApp/ContentPageHeader.swift"))
         XCTAssertTrue(header.contains(".hubCover(isPresented: $showHub, namespace: hubZoomNamespace)"))
-        XCTAssertTrue(header.contains("hubZoomNamespace: hubZoomNamespace"))
+        XCTAssertTrue(header.contains("hubZoomNamespace: hubZoomNamespace,"))
     }
 
     /// H1：卡片宿主的关卡手势须过让行裁决（深度

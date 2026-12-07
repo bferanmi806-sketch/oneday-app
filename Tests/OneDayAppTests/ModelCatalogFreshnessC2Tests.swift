@@ -192,3 +192,35 @@ final class ModelCatalogFreshnessC2Tests: XCTestCase {
         XCTAssertNil(state.modelCatalogLoadedAt)
     }
 }
+
+@MainActor
+final class ProviderConnectionContractTests: XCTestCase {
+    func testOAuthCatalogAndDeviceApproval() throws {
+        let decoder = JSONDecoder()
+        let raw = #"{"providers":[{"id":"xai-oauth","name":"xAI","flow":"device_code","status":{"logged_in":true}},{"id":"cli","flow":"external","disconnectable":false,"status":{"logged_in":false}}]}"#
+        let providers = try decoder.decode(OAuthProvidersListResponse.self, from: Data(raw.utf8)).providers
+        XCTAssertEqual(providers.map(\.connected), [true, false])
+        XCTAssertEqual(providers[1].flowType, "external")
+        XCTAssertFalse(providers[1].disconnectable)
+        let start = #"{"session_id":"s","verification_url":"https://example.com/device","user_code":"ABC","poll_interval":5,"expires_in":180}"#
+        let pending = try decoder.decode(OAuthSessionResponse.self, from: Data(start.utf8))
+        XCTAssertEqual(pending.verificationURI, "https://example.com/device")
+        XCTAssertEqual(pending.pollInterval, 5)
+        XCTAssertFalse(pending.connected)
+        let approved = try decoder.decode(OAuthSessionResponse.self, from: Data(#"{"session_id":"s","status":"approved"}"#.utf8))
+        XCTAssertTrue(approved.connected)
+    }
+
+    func testProviderIdentitySurvivesChineseNamesAndDictionaryCatalogs() {
+        let id = ModelManagementStore.newEndpointID("星河")
+        XCTAssertEqual(id, ModelManagementStore.newEndpointID("星河"))
+        XCTAssertNotEqual(id, ModelManagementStore.newEndpointID("另一家"))
+        let provider = ProviderRegistry.entries(from: .object([id: .object([
+            "name": .string("星河"), "model": .string("b"),
+            "models": .object(["a": .object([:]), "b": .object([:])])
+        ])])).first
+        XCTAssertEqual(provider?.displayName, "星河")
+        XCTAssertEqual(provider?.models, ["b", "a"])
+        XCTAssertEqual(provider?.id, id)
+    }
+}

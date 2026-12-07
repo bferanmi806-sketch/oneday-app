@@ -6,70 +6,242 @@ import UIKit
 // MARK: - 1. 服务商 OAuth 登录、Nous Portal 与密钥一键验证
 
 struct ProviderOAuthPortalView: View {
+    let provider: OAuthProviderItem
+    var onChange: () async -> Void
     @Environment(AppState.self) private var appState
+    @Environment(\.settingsRowSurface) private var settingsRowSurface
     @Environment(\.openURL) private var openURL
-
-    @State private var accountArea = 0
+    @State private var updated: OAuthProviderItem?
     @State private var portal: NousPortalStatus?
-    @State private var providers: [OAuthProviderItem] = []
-    @State private var loading = false
-    @State private var busyProviderID: String?
-    @State private var activeSession: (providerID: String, session: OAuthSessionResponse)?
+    @State private var session: OAuthSessionResponse?
     @State private var manualCode = ""
-    @State private var pollTask: Task<Void, Never>?
-
-    // Key 连通性一键验证
-    @State private var validateProvider = "openai"
-    @State private var validateAPIKey = ""
-    @State private var validateBaseURL = ""
-    @State private var validating = false
-    @State private var validateResult: ProviderValidateResult?
-
-    @State private var feedbackMessage: String?
+    @State private var loading = false
+    @State private var confirmingDisconnect = false
     @State private var errorMessage: String?
+    private var account: OAuthProviderItem { updated ?? provider }
 
     var body: some View {
         List {
-            if let feedbackMessage {
-                Section {
-                    SettingsInlineBanner(symbol: "checkmark.circle.fill", message: feedbackMessage, tone: .healthy)
+            Section {
+                LabeledContent {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        Image(systemName: account.connected ? "checkmark.circle.fill" : "circle")
+                            .accessibilityHidden(true)
+                        Text(account.connected ? L10n.string("已授权") : L10n.string("尚未授权"))
+                    }
+                    .font(.rowSubtitle)
+                    .foregroundStyle(account.connected ? DesignTokens.successText : DesignTokens.secondaryText)
+                } label: { Text("账号状态").font(.rowTitleL) }
+                .settingsSeparatorToIconEdge()
+                if let identity = account.account {
+                    LabeledContent {
+                        Text(identity).font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText)
+                    } label: { Text("账号").font(.rowTitleL) }
+                    .settingsSeparatorToIconEdge()
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                if let session {
+                    if let code = session.userCode {
+                        LabeledContent("设备验证码") {
+                            Button {
+                                UIPasteboard.general.string = code
+                                Haptics.selection()
+                            } label: {
+                                Label(code, systemImage: "doc.on.doc").font(.headline.monospaced())
+                            }
+                            .accessibilityLabel("复制设备验证码 \(code)")
+                            .frame(minHeight: 44)
+                        }
+                    }
+                    if let url = authorizationURL(session) {
+                        Link(destination: url) { Label("打开服务商授权页", systemImage: "safari") }
+                    }
+                    if account.flowType == "pkce" {
+                        TextField("粘贴授权回调", text: $manualCode)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("提交授权码") { Task { await submit(session) } }
+                            .disabled(loading || manualCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Label("等待服务商确认", systemImage: "clock")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button("取消本次授权", role: .cancel) { Task { await cancel(session) } }.disabled(loading)
+                } else if account.connected {
+                    if account.disconnectable {
+                        Button("断开账号", role: .destructive) { confirmingDisconnect = true }
+                    }
+                } else if account.flowType == "external" {
+                    Text("在 Hermes 服务器完成登录后，刷新账号状态。").font(.subheadline)
+                    if let command = account.cliCommand {
+                        Text(command).font(.body.monospaced()).textSelection(.enabled)
+                    }
+                    Button("刷新账号状态") { Task { await refresh(); await onChange() } }
+                } else {
+                    Button { Task { await start() } } label: {
+                        Label("前往服务商授权", systemImage: "arrow.up.right.square")
+                    }.disabled(loading)
+                }
+                if loading { ProgressView() }
+            } footer: {
+                if !account.connected && account.flowType != "external" {
+                    Text("在服务商页面确认账号和授权范围，完成后返回 OneDay。")
+                }
             }
-
-            if let active = activeSession {
-                activeOAuthSessionSection(providerID: active.providerID, session: active.session)
+            .settingsSectionRows(settingsRowSurface)
+            if account.connected, let group = appState.chatModelGroups.first(where: {
+                $0.choices.contains { $0.providerField == account.id }
+            }) {
+                Section {
+                    ForEach(group.choices) { choice in
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            Text(choice.model).font(.rowTitleL).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: OneDayMetrics.spacingS)
+                            if choice.isDefault {
+                                Text("默认").font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText)
+                            }
+                        }
+                        .settingsSeparatorToIconEdge()
+                    }
+                } header: { SettingsSectionHeader(L10n.string("账号模型目录")) }
+                .settingsSectionRows(settingsRowSurface)
             }
-            Picker("账号授权", selection: $accountArea) {
-                Text("服务商").tag(0)
-                Text("Nous Portal").tag(1)
-                Text("密钥测试").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-            switch accountArea {
-            case 1: portalSection
-            case 2: keyValidationSection
-            default: oauthProvidersSection
-            }
+            if account.id == "nous" { portalSection }
             if let errorMessage {
-                Section {
-                    SettingsInlineBanner(symbol: "exclamationmark.triangle.fill", message: errorMessage, tone: .error)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                Section { InlineError(errorMessage) }
+                    .settingsSectionRows(settingsRowSurface)
             }
-
         }
-        .settingsListLayout()
-        .pageSelectionMotion(accountArea)
-        .navigationTitle("账号授权")
+        .settingsListLayout(minimumRowHeight: OneDayMetrics.settingsNavigationRowHeight)
+        .navigationTitle(account.displayName)
         .modifier(SettingsDetailTitle())
-        .refreshable { await loadAll() }
-        .task { await loadAll() }
-        .onDisappear { pollTask?.cancel() }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    ProviderBrandMark(id: account.id, fallback: "person.crop.circle", size: 20)
+                    Text(account.displayName).font(.headline)
+                }
+                .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .task { await refresh() }
+        .refreshable { await refresh(); await onChange() }
+        .task(id: session?.sessionID) { if let session { await poll(session) } }
+        .confirmationDialog("断开这个账号？", isPresented: $confirmingDisconnect) {
+            Button("断开账号", role: .destructive) { Task { await disconnect() } }
+        } message: { Text("通过这个账号调用模型的对话将需要重新授权。") }
+    }
+
+    private func authorizationURL(_ session: OAuthSessionResponse) -> URL? {
+        guard let raw = session.authURL ?? session.verificationURI,
+              let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host != nil
+        else { return nil }
+        return url
+    }
+
+    private func refresh() async {
+        guard !appState.isDemo else { return }
+        do {
+            let items = try await appState.performAdmin { client, config in
+                try await client.oauthProviders(config: config)
+            }
+            updated = items.first { $0.id == provider.id }
+            if provider.id == "nous" {
+                portal = try await appState.performAdmin { client, config in
+                    try await client.nousPortalStatus(config: config)
+                }
+            }
+        } catch { if !Task.isCancelled { errorMessage = error.localizedDescription } }
+    }
+
+    private func start() async {
+        guard !loading, session == nil else { return }
+        loading = true
+        defer { loading = false }
+        errorMessage = nil
+        do {
+            let next = try await appState.performAdmin { client, config in
+                try await client.startOAuthLogin(config: config, providerID: provider.id)
+            }
+            guard next.sessionID != nil, let url = authorizationURL(next) else {
+                errorMessage = L10n.string("服务商未返回有效的授权链接，请重试。")
+                return
+            }
+            manualCode = ""
+            session = next
+            openURL(url)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func poll(_ pending: OAuthSessionResponse) async {
+        guard let id = pending.sessionID else { return }
+        let deadline = Date().addingTimeInterval(Double(pending.expiresIn))
+        while Date() < deadline {
+            do { try await Task.sleep(for: .seconds(pending.pollInterval)) } catch { return }
+            guard session?.sessionID == id else { return }
+            do {
+                let state = try await appState.performAdmin { client, config in
+                    try await client.pollOAuthSession(config: config, providerID: provider.id, sessionID: id)
+                }
+                guard !Task.isCancelled, session?.sessionID == id else { return }
+                if state.connected {
+                    await completed()
+                    return
+                }
+                if state.status != "pending" || state.error != nil {
+                    errorMessage = state.error ?? L10n.string("授权已结束，请重新发起。")
+                    session = nil
+                    return
+                }
+                errorMessage = nil
+            } catch {
+                if Task.isCancelled { return }
+                errorMessage = error.localizedDescription
+            }
+        }
+        guard session?.sessionID == id else { return }
+        errorMessage = L10n.string("授权已过期，请重新发起。")
+        session = nil
+    }
+
+    private func completed() async {
+        // Keep the polling task alive until both account and model readbacks finish.
+        errorMessage = nil
+        await refresh()
+        await onChange()
+        manualCode = ""
+        session = nil
+    }
+
+    private func submit(_ pending: OAuthSessionResponse) async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let state = try await appState.performAdmin { client, config in
+                try await client.submitOAuthCode(config: config, providerID: provider.id,
+                    sessionID: pending.sessionID, code: manualCode.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            if state.connected { await completed() } else { errorMessage = state.error }
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func cancel(_ pending: OAuthSessionResponse) async {
+        guard let id = pending.sessionID else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            try await appState.performAdmin { client, config in try await client.cancelOAuthSession(config: config, sessionID: id) }
+            session = nil
+            manualCode = ""
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func disconnect() async {
+        loading = true
+        defer { loading = false }
+        do {
+            try await appState.performAdmin { client, config in try await client.disconnectOAuthProvider(config: config, providerID: provider.id) }
+            await completed()
+        } catch { errorMessage = error.localizedDescription }
     }
 
     private var portalSection: some View {
@@ -109,130 +281,26 @@ struct ProviderOAuthPortalView: View {
         } header: {
             SettingsSectionHeader("Nous Portal")
         }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .settingsSectionRows(settingsRowSurface)
     }
 
-    private var oauthProvidersSection: some View {
-        Section {
-            if loading && providers.isEmpty {
-                SettingsInlineLoadingRow(message: "正在读取 OAuth 服务商…")
-            } else if providers.isEmpty {
-                SettingsEmptyStateCard(
-                    symbol: "key.horizontal",
-                    title: "暂无可授权服务商",
-                    message: "当前服务端未返回 OAuth 服务商列表，可切换到「密钥测试」。"
-                )
-            } else {
-                ForEach(providers) { item in
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: item.connected ? "checkmark.seal" : "person.badge.key")
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(item.name)
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(DesignTokens.primaryText)
-                                SettingsStatusPill(
-                                    text: item.connected ? "已授权" : "未连接",
-                                    tone: item.connected ? .healthy : .neutral
-                                )
-                            }
-                            if let account = item.account, !account.isEmpty {
-                                Text(account)
-                                    .font(.caption)
-                                    .foregroundStyle(DesignTokens.secondaryText)
-                                    .lineLimit(1)
-                            } else if let desc = item.description, !desc.isEmpty {
-                                Text(desc)
-                                    .font(.caption)
-                                    .foregroundStyle(DesignTokens.secondaryText)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer()
-                        if busyProviderID == item.id {
-                            ProgressView().controlSize(.small)
-                        } else if item.connected {
-                            Button("断开", role: .destructive) {
-                                Task { await disconnect(providerID: item.id) }
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .buttonStyle(.bordered)
-                        } else {
-                            Button("去授权") {
-                                Task { await startLogin(providerID: item.id) }
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .buttonStyle(.bordered)
-                        }
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-            }
-        } header: {
-            SettingsSectionHeader("服务商授权")
-        }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
+}
 
-    private func activeOAuthSessionSection(providerID: String, session: OAuthSessionResponse) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("正在授权：\(providerID)")
-                        .font(.headline)
-                        .foregroundStyle(DesignTokens.primaryText)
-                    Spacer()
-                    SettingsStatusPill(text: session.status, tone: session.connected ? .healthy : .warning)
-                }
-                if let code = session.userCode, !code.isEmpty {
-                    HStack {
-                        Text("设备验证码")
-                            .font(.footnote)
-                            .foregroundStyle(DesignTokens.secondaryText)
-                        Spacer()
-                        Text(code)
-                            .font(.title3.monospaced().bold())
-                            .foregroundStyle(DesignTokens.accent)
-                        Button {
-                            UIPasteboard.general.string = code
-                            Haptics.success()
-                            feedbackMessage = "已复制验证码 \(code)"
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .foregroundStyle(DesignTokens.accent)
-                        }
-                        .accessibilityLabel(L10n.string("复制"))
-                        .buttonStyle(.plain)
-                        .frame(minWidth: 36, minHeight: 36)
-                    }
-                }
-                if let rawURL = session.authURL ?? session.verificationURI,
-                   let url = URL(string: rawURL) {
-                    SettingsPrimaryCapsuleButton(title: "在浏览器打开授权页", symbol: "safari") {
-                        openURL(url)
-                    }
-                }
-                HStack(spacing: 8) {
-                    TextField("或粘贴回调授权码…", text: $manualCode)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.footnote.monospaced())
-                    Button("提交") {
-                        Task { await submitManualCode(providerID: providerID, sessionID: session.sessionID) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(manualCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                Button("取消本次授权", role: .destructive) {
-                    Task { await cancelSession(session.sessionID) }
-                }
-                .font(.footnote)
-            }
-            .padding(.vertical, 8)
-        } header: {
-            SettingsSectionHeader("进行中的授权")
+struct ProviderKeyValidationView: View {
+    @Environment(AppState.self) private var appState
+    @State private var validateProvider = "openai"
+    @State private var validateAPIKey = ""
+    @State private var validateBaseURL = ""
+    @State private var validating = false
+    @State private var validateResult: ProviderValidateResult?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        List {
+            keyValidationSection
+            if let errorMessage { Section { InlineError(errorMessage) } }
         }
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .settingsListLayout().navigationTitle("密钥测试").modifier(SettingsDetailTitle())
     }
 
     private var keyValidationSection: some View {
@@ -272,7 +340,7 @@ struct ProviderOAuthPortalView: View {
             if let res = validateResult {
                 SettingsInlineBanner(
                     symbol: res.valid ? "checkmark.circle.fill" : "xmark.octagon.fill",
-                    message: res.modelCount.map { "\(res.message)（可用模型 \($0) 个）" } ?? res.message,
+                    message: res.modelCount.map { "\(res.message)（目录中有 \($0) 个模型）" } ?? res.message,
                     tone: res.valid ? .healthy : .error
                 )
             }
@@ -280,123 +348,6 @@ struct ProviderOAuthPortalView: View {
             SettingsSectionHeader("密钥测试")
         }
         .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private func loadAll() async {
-        loading = true
-        errorMessage = nil
-        defer { loading = false }
-        do {
-            let fresh = try await appState.performAdmin { client, config in
-                try await client.nousPortalStatus(config: config)
-            }
-            guard !Task.isCancelled else { return }
-            portal = fresh
-        } catch {
-            guard !Task.isCancelled else { return }
-            if portal != nil || accountArea == 1 { errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription }
-        }
-        do {
-            providers = try await appState.performAdmin { client, config in
-                try await client.oauthProviders(config: config)
-            }
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription
-        }
-    }
-
-    private func startLogin(providerID: String) async {
-        busyProviderID = providerID
-        errorMessage = nil
-        feedbackMessage = nil
-        defer { busyProviderID = nil }
-        do {
-            let session = try await appState.performAdmin { client, config in
-                try await client.startOAuthLogin(config: config, providerID: providerID)
-            }
-            activeSession = (providerID, session)
-            if let raw = session.authURL ?? session.verificationURI, let url = URL(string: raw) {
-                openURL(url)
-            }
-            if let sid = session.sessionID, !sid.isEmpty {
-                startPolling(providerID: providerID, sessionID: sid)
-            }
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription
-        }
-    }
-
-    private func startPolling(providerID: String, sessionID: String) {
-        pollTask?.cancel()
-        pollTask = Task {
-            for _ in 0..<60 {
-                try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled else { return }
-                if let res = try? await appState.performAdmin({ client, config in
-                    try await client.pollOAuthSession(config: config, providerID: providerID, sessionID: sessionID)
-                }) {
-                    activeSession = (providerID, res)
-                    if res.connected {
-                        Haptics.success()
-                        feedbackMessage = "\(providerID) OAuth 授权成功"
-                        activeSession = nil
-                        await loadAll()
-                        return
-                    }
-                    if let err = res.error, !err.isEmpty {
-                        errorMessage = err
-                        return
-                    }
-                }
-            }
-        }
-    }
-
-    private func submitManualCode(providerID: String, sessionID: String?) async {
-        let code = manualCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { return }
-        do {
-            let res = try await appState.performAdmin { client, config in
-                try await client.submitOAuthCode(config: config, providerID: providerID, sessionID: sessionID, code: code)
-            }
-            if res.connected {
-                Haptics.success()
-                feedbackMessage = "\(providerID) 授权已完成"
-                manualCode = ""
-                activeSession = nil
-                pollTask?.cancel()
-                await loadAll()
-            } else {
-                activeSession = (providerID, res)
-            }
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription
-        }
-    }
-
-    private func cancelSession(_ sessionID: String?) async {
-        pollTask?.cancel()
-        activeSession = nil
-        if let sid = sessionID, !sid.isEmpty {
-            try? await appState.performAdmin { client, config in
-                try await client.cancelOAuthSession(config: config, sessionID: sid)
-            }
-        }
-    }
-
-    private func disconnect(providerID: String) async {
-        busyProviderID = providerID
-        defer { busyProviderID = nil }
-        do {
-            try await appState.performAdmin { client, config in
-                try await client.disconnectOAuthProvider(config: config, providerID: providerID)
-            }
-            Haptics.success()
-            feedbackMessage = "已断开 \(providerID) 授权"
-            await loadAll()
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription
-        }
     }
 
     private func runKeyValidation() async {

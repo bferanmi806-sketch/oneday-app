@@ -27,6 +27,7 @@ enum LiveTitlePolling {
         while !Task.isCancelled {
             do {
                 let response = try await fetch()
+                guard !Task.isCancelled else { return }
                 switch gate.ingest(response) {
                 case .ignore:
                     break

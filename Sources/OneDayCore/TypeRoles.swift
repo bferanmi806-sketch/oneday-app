@@ -59,7 +59,8 @@ import Foundation
 /// 只许一级页页题消费）；groupHeader（目标页
 /// 分组头，Title3 20 semibold：照段头量测
 /// ≈18–20 semibold 深色字，只许目标页分组头
-/// 消费）。两角色均为局部例外、不许外溢
+/// 消费）。后续目标、动态、点子页题统一为 largeTitle bold；
+/// 24pt 相对缩放只保留给 drawerTitle。分区头改用 caption。
 public enum TypeRole: String, CaseIterable {
     case screenName
     case rowTitleL
@@ -79,19 +80,24 @@ public enum TypeRole: String, CaseIterable {
     case groupHeader
 
     /// SwiftUI 文本样式名（与 FontRoles 落法同名对账）
-    public var textStyleName: String {
+    public enum TextStyle: String {
+        case largeTitle, title, title2, title3, body, subheadline, footnote, caption
+    }
+
+    public var textStyleName: String { textStyle.rawValue }
+
+    public var textStyle: TextStyle {
         switch self {
-        case .screenName: return "title"
-        case .drawerTitle: return "title2"
-        case .pageTitle: return "title2"
-        case .contentListTitle: return "title3"
-        case .groupHeader: return "title3"
+        case .screenName: return .title
+        case .drawerTitle: return .title2
+        case .pageTitle: return .largeTitle
+        case .contentListTitle, .groupHeader: return .title3
         case .rowTitleL, .rowTitle, .bodyText,
              .drawerNavTitle, .drawerRowTitle,
-             .drawerRowTitleCurrent: return "body"
-        case .rowSubtitle: return "subheadline"
-        case .meta, .sectionLabel, .captionText: return "footnote"
-        case .badgeOnly: return "caption"
+             .drawerRowTitleCurrent: return .body
+        case .rowSubtitle: return .subheadline
+        case .meta, .captionText: return .footnote
+        case .sectionLabel, .badgeOnly: return .caption
         }
     }
 
@@ -100,15 +106,15 @@ public enum TypeRole: String, CaseIterable {
         switch self {
         case .screenName: return 28
         case .drawerTitle: return 24
-        case .pageTitle: return 24
+        case .pageTitle: return 34
         case .contentListTitle: return 20
         case .groupHeader: return 20
         case .rowTitleL, .rowTitle, .bodyText,
              .drawerNavTitle, .drawerRowTitle,
              .drawerRowTitleCurrent: return 17
         case .rowSubtitle: return 15
-        case .meta, .sectionLabel, .captionText: return 13
-        case .badgeOnly: return 12
+        case .meta, .captionText: return 13
+        case .sectionLabel, .badgeOnly: return 12
         }
     }
 
@@ -125,7 +131,7 @@ public enum TypeRole: String, CaseIterable {
         case .screenName: return "bold"
         case .drawerTitle: return "bold"
         // §485：bold 配额增 pageTitle 一席——同为
-        // 大标题类（一级页页题、Title2 锚），仍属
+        // 大标题类（一级页页题），仍属
         // 大标题配额内、不外溢行题；groupHeader
         // 的 semibold 与 contentListTitle 同档（局
         // 部例外、只许目标页分组头）
@@ -145,6 +151,11 @@ public enum TypeRole: String, CaseIterable {
 /// 2.75:1／4.84:1／5.2:1 皆出自此式，单测以同式复算
 /// Palette 角色对，防令牌值漂移后文字对比静默跌破线。
 public enum WCAGContrast {
+    public static let minimumBodyTextRatio = 4.5
+
+    public static func automaticText(on background: UInt32) -> UInt32 {
+        ratio(hexForeground: 0, hexBackground: background) >= ratio(hexForeground: 0xFFFFFF, hexBackground: background) ? 0 : 0xFFFFFF
+    }
     public static func relativeLuminance(
         red: Double, green: Double, blue: Double
     ) -> Double {

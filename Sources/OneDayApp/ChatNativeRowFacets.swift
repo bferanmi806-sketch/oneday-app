@@ -28,6 +28,7 @@ struct ChatEntryHeightSnapshot {
     let toolCard: ToolCard?
     let remoteImagePaths: [String]
     let remoteFilePaths: [String]
+    let pendingFileNames: [String]
     let imageDatas: [Data]
     let echoKey: String?
     let approvalKey: String?
@@ -61,6 +62,7 @@ struct ChatEntryHeightSnapshot {
 
     init(
         _ entry: ChatEntry, sources: [MessageSource] = [],
+        pendingFileNames: [String] = [],
         aiSelfReactionsEnabled: Bool
             = ChatReactionsAISelfFeature.isEnabled()
     ) {
@@ -78,6 +80,7 @@ struct ChatEntryHeightSnapshot {
         toolCard = entry.toolCard
         remoteImagePaths = entry.additionalRemoteImages(local: entry.allImageDatas)
         remoteFilePaths = entry.remoteFilePaths
+        self.pendingFileNames = pendingFileNames
         imageDatas = entry.allImageDatas
         echoKey = entry.echoKey
         approvalKey = entry.approvalKey

@@ -18,6 +18,7 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
     public let mimeType: String?
     public let sha256: String?
     public let downloadURL: URL?
+    public let isCatalogFile: Bool
 
     public init(
         fileID: String,
@@ -25,7 +26,8 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         fileSize: Int64? = nil,
         mimeType: String? = nil,
         sha256: String? = nil,
-        downloadURL: URL? = nil
+        downloadURL: URL? = nil,
+        isCatalogFile: Bool = false
     ) {
         self.fileID = fileID
         self.fileName = fileName
@@ -33,6 +35,7 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         self.mimeType = mimeType
         self.sha256 = sha256
         self.downloadURL = downloadURL
+        self.isCatalogFile = isCatalogFile
     }
 
     enum CodingKeys: String, CodingKey {
@@ -42,6 +45,7 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         case mimeType = "mime_type"
         case sha256
         case downloadURL = "download_url"
+        case isCatalogFile = "catalog_file"
     }
 
     /// 宽容解码：服务端字段缺失/类型抖动（file_size
@@ -61,6 +65,7 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         }
         mimeType = try container.decodeIfPresent(String.self, forKey: .mimeType)
         sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
+        isCatalogFile = try container.decodeIfPresent(Bool.self, forKey: .isCatalogFile) ?? false
         let urlString = try container.decodeIfPresent(String.self, forKey: .downloadURL)
         if let urlString, !urlString.isEmpty {
             downloadURL = URL(string: urlString)
@@ -77,13 +82,11 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         try container.encodeIfPresent(mimeType, forKey: .mimeType)
         try container.encodeIfPresent(sha256, forKey: .sha256)
         try container.encodeIfPresent(downloadURL?.absoluteString, forKey: .downloadURL)
+        if isCatalogFile { try container.encode(true, forKey: .isCatalogFile) }
     }
 
-    /// 可渲染的最低门：有 id 且有可下载地址。缺一
-    /// 项不成卡（调用方直接跳过该块，不露原文、不
-    /// 占位），与 §136「未确证不出图」同口径。
     public var isValid: Bool {
-        !fileID.isEmpty && !fileName.isEmpty && downloadURL != nil
+        !fileID.isEmpty && !fileName.isEmpty && (downloadURL != nil || isCatalogFile)
     }
 
     public var fileExtension: String {
@@ -132,7 +135,7 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         guard let url = resolvedDownloadURL(using: config) else { return nil }
         return FilePart(
             fileID: fileID, fileName: fileName, fileSize: fileSize,
-            mimeType: mimeType, sha256: sha256, downloadURL: url
+            mimeType: mimeType, sha256: sha256, downloadURL: url, isCatalogFile: isCatalogFile
         )
     }
 }

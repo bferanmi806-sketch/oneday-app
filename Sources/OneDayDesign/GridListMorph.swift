@@ -6,8 +6,7 @@ import SwiftUI
 /// t=0.2s 为 2×2 网格，t=2.7s 为索引列表，封面/标题/副题/编号四件逐件飞位）。
 /// 机制照搬参考，配色走项目 Palette（抄形不抄色）；程序化封面美术（陶罐/潮汐/山脊/金片）是参考演示内容，不搬——
 /// 演示封面改用项目令牌渐变＋SF Symbol。
-/// 结构性差异（见 PARAMS.md）：参考是双骨架常驻＋浮动件飞位；本组件同构，但生产接线面（资源库 1500 行懒加载列表）
-/// 不走全量 MGE 飞位，改走同弹簧＋同错峰的入场过渡，防懒加载回收抖动。
+/// 资源库按可见文件错峰，在懒加载的双列行内复用相同的四个浮动元素。
 
 // MARK: - Motion（参考 Motion 枚举逐值保留）
 
@@ -184,7 +183,7 @@ public struct GridListModeSwitch: View {
         .frame(width: segW, height: segH)
         .contentShape(Rectangle())
         .accessibilityLabel(L10n.string(list ? "列表视图" : "网格视图"))
-        .accessibilityAddTraits(active ? [.isSelected] : [])
+        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
         .onTapGesture {
             if list != isList {
                 onSelect?(list)
@@ -580,7 +579,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
 
 // MARK: - Floating item（参考 FloatingItem 照搬：四件各飞各的弧）
 
-private struct GridListMorphFloatingItem<Item, Cover, Title, Detail, Tag>: View
+public struct GridListMorphFloatingItem<Item, Cover, Title, Detail, Tag>: View
 where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: View, Tag: View {
     let item: Item
     let index: Int
@@ -593,10 +592,35 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
     let detail: (Item, Bool) -> Detail
     let tag: (Item, Bool) -> Tag
 
+    let typeScale: CGFloat
+    let titleLines: Int
+
+    public init(
+        item: Item, index: Int, isList: Bool, isPressed: Bool, isSelected: Bool,
+        ns: Namespace.ID, typeScale: CGFloat = 1, titleLines: Int = 1,
+        @ViewBuilder cover: @escaping (Item, Bool) -> Cover,
+        @ViewBuilder titleView: @escaping (Item, Bool) -> Title,
+        @ViewBuilder detail: @escaping (Item, Bool) -> Detail,
+        @ViewBuilder tag: @escaping (Item, Bool) -> Tag
+    ) {
+        self.item = item
+        self.index = index
+        self.isList = isList
+        self.isPressed = isPressed
+        self.isSelected = isSelected
+        self.ns = ns
+        self.typeScale = typeScale
+        self.titleLines = titleLines
+        self.cover = cover
+        self.titleView = titleView
+        self.detail = detail
+        self.tag = tag
+    }
+
     private var p: CGFloat { isList ? 1 : 0 }
     private var dir: CGFloat { index % 2 == 0 ? 1 : -1 }
 
-    var body: some View {
+    public var body: some View {
         ZStack {
             coverPart
             titlePart
@@ -623,10 +647,10 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
 
     private var titlePart: some View {
         titleView(item, isList)
-            .lineLimit(1)
+            .lineLimit(titleLines)
             .minimumScaleFactor(0.8)
             .foregroundStyle(DesignTokens.primaryText)
-            .modifier(GridListMorphTypeMorph(progress: p, from: 13.5, to: 16, weight: .semibold, trackFrom: 0, trackTo: -0.2))
+            .modifier(GridListMorphTypeMorph(progress: p, from: 13.5 * typeScale, to: 16 * typeScale, weight: .semibold, trackFrom: 0, trackTo: -0.2))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .opacity(isPressed ? 0.7 : 1)
             .modifier(GridListMorphArcFlight(progress: p, side: dir * 15, lift: -7, tilt: 0, swell: 0))
@@ -638,7 +662,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .foregroundStyle(DesignTokens.secondaryText)
-            .modifier(GridListMorphTypeMorph(progress: p, from: 11, to: 12.5, weight: .regular, trackFrom: 0.1, trackTo: 0))
+            .modifier(GridListMorphTypeMorph(progress: p, from: 11 * typeScale, to: 12.5 * typeScale, weight: .regular, trackFrom: 0.1, trackTo: 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .opacity(isPressed ? 0.7 : 1)
             .modifier(GridListMorphArcFlight(progress: p, side: dir * 19, lift: -5, tilt: 0, swell: 0))
@@ -649,7 +673,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
         tag(item, isList)
             .lineLimit(1)
             .foregroundStyle(isSelected ? DesignTokens.accent : DesignTokens.tertiaryText)
-            .modifier(GridListMorphTypeMorph(progress: p, from: 10.5, to: 11.5, weight: .medium, trackFrom: 0.3, trackTo: 0.5))
+            .modifier(GridListMorphTypeMorph(progress: p, from: 10.5 * typeScale, to: 11.5 * typeScale, weight: .medium, trackFrom: 0.3, trackTo: 0.5))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .modifier(GridListMorphArcFlight(progress: p, side: dir * 23, lift: -4, tilt: 0, swell: 0))
             .matchedGeometryEffect(id: slot(.tag), in: ns, isSource: false)

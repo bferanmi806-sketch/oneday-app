@@ -74,17 +74,22 @@ final class OrderedTurnPartsTests: XCTestCase {
             turn.parts.map(\.kind),
             [.thinking, .narration, .tool, .interactive, .final])
         let items = turn.renderItems()
-        XCTAssertEqual(items.count, 3)
+        guard items.count == 5 else { return XCTFail("意外的部件顺序：\(items)") }
         guard case .processFold(let folded, let expanded) = items[0]
         else { return XCTFail("过程应收 fold，实得 \(items)") }
         XCTAssertFalse(expanded)
         XCTAssertEqual(
-            folded.map(\.kind), [.thinking, .narration, .tool])
-        guard case .part(let interactive) = items[1],
-              case .part(let final) = items[2]
+            folded.map(\.kind), [.thinking])
+        guard case .part(let narration) = items[1],
+              case .processFold(let tools, _) = items[2],
+              case .part(let interactive) = items[3],
+              case .part(let final) = items[4]
         else { return XCTFail("交互卡与终条应在折叠外") }
+        XCTAssertEqual(narration.text, "我先查")
+        XCTAssertEqual(tools.map(\.kind), [.tool])
         XCTAssertEqual(interactive.kind, .interactive)
         XCTAssertEqual(final.kind, .final)
+        XCTAssertEqual(final.text, "查完了")
         // 用户展开过不强行折：投影带 expanded
         guard case .processFold(_, let expandedAgain) =
             turn.renderItems(userExpandedProcess: true)[0]
@@ -99,7 +104,9 @@ final class OrderedTurnPartsTests: XCTestCase {
         turn.appendTextDelta("第二段", now: 2)
         turn.settle(now: 3)
         let items = turn.renderItems()
-        XCTAssertEqual(items.count, 2)
+        guard items.count == 2, case .part(let first) = items[0], case .part(let answer) = items[1]
+        else { return XCTFail("Missing segment") }
+        XCTAssertEqual([first.text, answer.text], ["第一段", "第二段"])
         XCTAssertFalse(items.contains {
             if case .processFold = $0 { return true }
             return false
@@ -118,6 +125,16 @@ final class OrderedTurnPartsTests: XCTestCase {
         XCTAssertFalse(
             turn.applyCumulativeSnapshot("分叉文本", now: 4))
         XCTAssertEqual(turn.currentText, "第二段全文")
+    }
+
+    func testFinalStepOnlyTranscriptKeepsEarlierVisibleTextAndServerAnchor() {
+        var turn = SettledRunTurn(found: true, toolCards: [], reasoning: nil, finalText: "choose B", failed: false, failureText: nil, assistantRowID: 42)
+        let observed = ["A cannot work offline", "choose"]
+        turn.retainObservedPrefix(observed, fallbackDate: Date())
+        XCTAssertEqual(turn.displayTexts, ["A cannot work offline", "choose B"])
+        XCTAssertEqual(turn.textOrigins.map(\.rowID), [nil, 42])
+        turn.retainObservedPrefix(observed, fallbackDate: Date())
+        XCTAssertEqual(turn.displayTexts.count, 2)
     }
 
     func testHistoryMappingPromotesLastTextToFinal() {
@@ -143,11 +160,11 @@ final class OrderedTurnPartsTests: XCTestCase {
             [.thinking, .narration, .tool, .final])
         XCTAssertEqual(turn.parts.last?.serverRowID, 14)
         let items = turn.renderItems()
-        XCTAssertEqual(items.count, 2)
-        guard case .processFold = items[0],
-              case .part(let final) = items[1]
+        guard items.count == 4, case .processFold = items[0],
+              case .part(let first) = items[1], case .processFold = items[2],
+              case .part(let final) = items[3]
         else { return XCTFail("历史应同 fold 口径：\(items)") }
-        XCTAssertEqual(final.text, "查完了")
+        XCTAssertEqual([first.text, final.text], ["我先查", "查完了"])
     }
 
     func testRestoreKeepsArrivalOrder() {

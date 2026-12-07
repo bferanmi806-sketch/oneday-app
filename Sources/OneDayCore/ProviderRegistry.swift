@@ -13,6 +13,9 @@ public enum ProviderRegistry {
     /// 一条具名提供商（自 /api/config 的 providers 字典解出）
     public struct Entry: Equatable, Identifiable, Sendable {
         public var name: String
+        public var discoverModels: Bool = true
+        public var label: String?
+        public var displayName: String { label ?? name }
         public var baseURL: String?
         /// 配置里引用的 env 变量名（只存引用、不存值）
         public var keyEnv: String?
@@ -23,9 +26,11 @@ public enum ProviderRegistry {
 
         public init(
             name: String, baseURL: String?, keyEnv: String?,
-            models: [String]
+            models: [String], label: String? = nil, discoverModels: Bool = true
         ) {
             self.name = name
+            self.label = label
+            self.discoverModels = discoverModels
             self.baseURL = baseURL
             self.keyEnv = keyEnv
             self.models = models
@@ -48,13 +53,38 @@ public enum ProviderRegistry {
                 models = items.compactMap { $0.stringValue }
                     .filter { !$0.isEmpty }
             }
+            if case .object(let catalog) = fields["models"] {
+                models = catalog.keys.sorted()
+            }
+            if let main = fields["model"]?.stringValue, !main.isEmpty {
+                models.removeAll { $0 == main }
+                models.insert(main, at: 0)
+            }
             return Entry(
                 name: name,
                 baseURL: fields["base_url"]?.stringValue,
                 keyEnv: fields["key_env"]?.stringValue,
-                models: models
+                models: models, label: fields["name"]?.stringValue,
+                discoverModels: fields["discover_models"] != .bool(false)
             )
         }
+    }
+
+    /// The endpoint list also contains legacy custom_providers that still route.
+    /// A bare custom main slot is represented by the gateway group.
+    public static func entries(from config: JSONValue?, endpoints: [CustomModelEndpoint]) -> [Entry] {
+        var entries = entries(from: config)
+        for endpoint in endpoints where endpoint.source != "direct-config" {
+            if let i = entries.firstIndex(where: { $0.id == endpoint.id }) {
+                entries[i].label = endpoint.name
+                entries[i].models = endpoint.models
+                entries[i].discoverModels = endpoint.discoverModels
+            } else {
+                entries.append(Entry(name: endpoint.id, baseURL: endpoint.baseURL, keyEnv: nil,
+                                     models: endpoint.models, label: endpoint.name, discoverModels: endpoint.discoverModels))
+            }
+        }
+        return entries
     }
 
     /// 条目 → 配置 JSONValue（写回 providers 字典用）。
@@ -120,7 +150,7 @@ public enum ProviderRegistry {
     public static func validateDraft(
         name: String, baseURL: String, apiKey: String,
         models: [String], existingNames: [String],
-        existingEnvKeys: [String] = []
+        existingEnvKeys: [String] = [], allowKeyless: Bool = false
     ) -> DraftProblem? {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         if trimmedName.isEmpty { return .emptyName }
@@ -131,7 +161,7 @@ public enum ProviderRegistry {
         let url = baseURL.trimmingCharacters(in: .whitespaces)
         guard url.hasPrefix("http://") || url.hasPrefix("https://"),
               url.count > 8 else { return .badBaseURL }
-        if apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
+        if !allowKeyless && apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
             return .emptyKey
         }
         if models.allSatisfy({

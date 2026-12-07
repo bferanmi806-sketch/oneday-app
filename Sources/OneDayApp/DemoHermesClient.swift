@@ -734,7 +734,7 @@ struct DemoHermesClient: HermesClientProtocol {
     func voiceLiveStatus(config: ServerConfig) async throws -> VoiceLiveStatus { throw HermesError.demoLimitReached }
     func transcribeAudio(config: ServerConfig, dataURL: String, mimeType: String?) async throws -> AudioTranscribeReceipt { throw HermesError.demoLimitReached }
     func customEndpoints(config: ServerConfig) async throws -> CustomEndpointsResponse { throw HermesError.demoLimitReached }
-    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String?, makeDefault: Bool) async throws { throw HermesError.demoLimitReached }
+    func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String, models: [String], discoverModels: Bool, makeDefault: Bool) async throws -> CustomEndpointsResponse { throw HermesError.demoLimitReached }
     func activateCustomEndpoint(config: ServerConfig, endpointID: String) async throws { throw HermesError.demoLimitReached }
     func deleteCustomEndpoint(config: ServerConfig, endpointID: String) async throws { throw HermesError.demoLimitReached }
     func validateCustomEndpoint(config: ServerConfig, baseURL: String, apiKey: String?, model: String?) async throws -> CustomEndpointValidationResult { throw HermesError.demoLimitReached }
@@ -786,7 +786,27 @@ struct DemoHermesClient: HermesClientProtocol {
 
     // MARK: - 用量与日志
 
-    func usageAnalytics(config: ServerConfig, days: Int) async throws -> UsageAnalytics { throw HermesError.demoLimitReached }
+    func usageAnalytics(config: ServerConfig, days: Int) async throws -> UsageAnalytics {
+        guard ProcessInfo.processInfo.arguments.contains("-odDemoUsage") else { throw HermesError.demoLimitReached }
+        let calendar = Calendar(identifier: .gregorian)
+        let end = Date()
+        let start = calendar.date(byAdding: .day, value: 1 - days, to: end) ?? end
+        let daily = (0..<min(days, 365)).compactMap { index -> [String: Any]? in
+            guard let date = calendar.date(byAdding: .day, value: index, to: start) else { return nil }
+            let calls = 5 + (index * 17 % 23)
+            return [
+                "day": UsageAnalytics.dayKey(date, calendar: calendar),
+                "input_tokens": calls * 1_620,
+                "output_tokens": calls * 490,
+                "sessions": calls / 3,
+                "api_calls": calls,
+                "estimated_cost": Double(calls) * 0.0034,
+            ]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["daily": daily])
+        return try JSONDecoder().decode(UsageAnalytics.self, from: data)
+            .restricted(to: UsageAnalytics.dayKey(start, calendar: calendar)...UsageAnalytics.dayKey(end, calendar: calendar))
+    }
 
     func modelAnalytics(config: ServerConfig, days: Int) async throws -> ModelAnalytics { throw HermesError.demoLimitReached }
 

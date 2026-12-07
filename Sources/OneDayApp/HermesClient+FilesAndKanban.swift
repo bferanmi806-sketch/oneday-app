@@ -117,6 +117,13 @@ extension HermesClient {
         )
     }
 
+    func inboxReceipts(config: ServerConfig, lookup: [String], read: [String], removed: [String]) async throws -> InboxReceipts {
+        try await sendJSONDecoding(config: config, path: "/api/notifications/receipts", method: "POST", endpoint: "通知同步", body: [
+            "lookup": .array(lookup.map(JSONValue.string)), "read": .array(read.map(JSONValue.string)),
+            "removed": .array(removed.map(JSONValue.string))
+        ])
+    }
+
     func markServerNotificationsRead(
         config: ServerConfig, ids: [Int]
     ) async throws {
@@ -837,3 +844,88 @@ extension HermesClient {
 /// 在此列）。busy 耗尽抛 HermesError.sessionBusy、
 /// 其余未定性失败抛 HermesError.unexpectedStatus，
 /// 均不在本枚举
+
+struct FileCatalogPage: Decodable, Sendable {
+    let data: [Item]
+    let nextCursor: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case data
+        case nextCursor = "next_cursor"
+    }
+
+    struct Item: Decodable, Sendable {
+        let part: FilePart
+        let createdAt: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case createdAt = "created_at"
+        }
+
+        init(from decoder: Decoder) throws {
+            part = try FilePart(from: decoder)
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            createdAt = try fields.decode(Double.self, forKey: .createdAt)
+        }
+    }
+}
+
+extension HermesClientProtocol {
+    func fileCatalog(config: ServerConfig, apiKey: String, before: Int64?) async throws -> FileCatalogPage {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("资源库"), status: 404)
+    }
+
+    func fileCatalogTicket(config: ServerConfig, apiKey: String, fileID: String) async throws -> FilePart {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("下载"), status: 404)
+    }
+
+    func hideCatalogFile(config: ServerConfig, apiKey: String, fileID: String) async throws {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("资源库"), status: 404)
+    }
+}
+
+extension HermesClient {
+    func fileCatalog(config: ServerConfig, apiKey: String, before: Int64?) async throws -> FileCatalogPage {
+        let endpoint = config.gatewayEndpoint("/api/files/catalog")
+        var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
+        if let before { url?.queryItems = [URLQueryItem(name: "before", value: String(before))] }
+        return try await fileCatalogJSON(url: url?.url ?? endpoint, apiKey: apiKey, method: "GET")
+    }
+
+    func fileCatalogTicket(config: ServerConfig, apiKey: String, fileID: String) async throws -> FilePart {
+        let path = try Self.fileCatalogPath(fileID)
+        return try await fileCatalogJSON(
+            url: config.gatewayEndpoint(path + "/ticket"), apiKey: apiKey, method: "POST"
+        )
+    }
+
+    func hideCatalogFile(config: ServerConfig, apiKey: String, fileID: String) async throws {
+        try await sendJSON(
+            config: config, path: Self.fileCatalogPath(fileID), method: "DELETE",
+            endpoint: L10n.string("资源库"), bearer: apiKey, gatewaySurface: true
+        )
+    }
+
+    private static func fileCatalogPath(_ fileID: String) throws -> String {
+        guard fileID.utf8.count == 64,
+              fileID.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw HermesError.unexpectedStatus(endpoint: L10n.string("资源库"), status: 404) }
+        return "/api/files/catalog/" + fileID
+    }
+
+    private func fileCatalogJSON<T: Decodable>(url: URL, apiKey: String, method: String) async throws -> T {
+        let endpoint = L10n.string("资源库")
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        let (data, http) = try await dataRequest(request)
+        guard http.statusCode == 200 else {
+            throw HermesError.fromHTTPResponse(endpoint: endpoint, status: http.statusCode, data: data)
+        }
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw HermesError.decodingFailed(endpoint: endpoint)
+        }
+    }
+}

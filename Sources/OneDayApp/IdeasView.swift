@@ -43,6 +43,7 @@ struct IdeasView: View {
     private var kanban: KanbanStore {
         appState.sharedKanbanStore()
     }
+    @State private var swipeRemoval = SpringSwipeRemoval()
     @State private var deleteCandidate: BridgeIdea?
     /// 页头身份簇开中枢（§486：与动态页同件接入，
     /// 落点本栈推 AgentHubView）
@@ -56,8 +57,7 @@ struct IdeasView: View {
     /// 详情 sheet 当前档位（§470）：每次打开回默认
     /// 档 .medium（onChange 于 selectedIdeaID 落定），
     /// 用户上拖到 .large 只管本次呈现
-    @State private var detailDetent: PresentationDetent =
-        IdeaDetailSheet.defaultDetent
+    @State private var detailDetent = IdeaDetailSheet.defaultDetent
     /// §219：聊天里点点子引用块回跳的待决请求——名
     /// 单未就绪时挂起、就绪后由 resolveIdeaOpen 落
     /// 定（FeedView resolveFeedOpen 同式）
@@ -65,13 +65,6 @@ struct IdeasView: View {
     /// §219：回跳的点子已不在名单（删除/过期）时的
     /// 诚实提示——引用块快照仍可读，不假定位
     @State private var ideaGoneNotice = false
-    /// 胶囊底部液态水滴下拉刷新控制器（work/pull-refresh-fix；
-    /// 与聊天页已摘的挂载同口径）
-    @StateObject private var capsuleDripController = CapsuleDripController()
-    /// 点子列表滚动视图句柄（标题块里的登记锚喂入，供水滴控制器读越界量）
-    @State private var listScrollHandle = ChatListScrollViewHandle()
-    /// 顶簇（ContentPageHeader 身份胶囊）底缘 Y（页坐标系，实测回写）
-    @State private var topHeaderBottomY: CGFloat = 0
 
     /// 点子加载态内容（自 body 抽出——整段单表达式令
     /// 类型检查器超时，拆段各自求解）。
@@ -109,55 +102,33 @@ struct IdeasView: View {
     }
 
     /// 点子页顶栏（safeAreaBar 内）：自 body 抽出。
-    private func ideasTopBar(dripActive: Bool) -> some View {
+    private func ideasTopBar() -> some View {
         VStack(spacing: 0) {
             ideasTopHeader
-            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: dripActive)
+            ContentRefreshNotice(feedback: store.refreshFeedback, onRetry: { store.startPullRefresh(appState: appState) }, suppressInProgress: true)
         }
     }
 
     var body: some View {
         // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
         // 类型检查器超时（FeedView 同式），拆段各自求解。
-        let dripActive = capsuleDripController.isActive
         return NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                if store.loadState != .ready {
-                    Text("点子")
-                        .font(.pageTitle)
-                        .foregroundStyle(DesignTokens.primaryText)
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
-                        .padding(.vertical, OneDayMetrics.spacingS)
-                }
                 ideasLoadStateContent()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaBar(edge: .top, spacing: 0) { ideasTopBar(dripActive: dripActive) }
-            .coordinateSpace(name: "ideasPage")
-            .overlay(alignment: .topLeading) {
-                // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
-                // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
-                // 藏进胶囊底缘之后；不接命中。
-                CapsuleDripOverlay(
-                    controller: capsuleDripController,
-                    capsuleBottomY: topHeaderBottomY,
-                    scrollHandle: listScrollHandle,
-                    onRefresh: { await capsuleRefresh() }
-                )
-            }
+            .safeAreaBar(edge: .top, spacing: 0) { ideasTopBar() }
+            .refreshable { await refreshContent() }
             .background {
                 ThemedPageBackground()
             }
-            .themeRefresh()
             // §486.5：页头整簇改页内自持（ContentPage-
             // Header＋大标题，见 ideasPageHead）——本
             // 页此前整簇缺失（状态栏下 87.7pt 空白直
             // 达标题，审计 §2.2），系统导航栏在根隐藏
             .toolbar(.hidden, for: .navigationBar)
             .task {
-                async let ideasTask: Void = store.loadIfNeeded(appState: appState)
-                async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
-                _ = await (ideasTask, proactiveTask)
+                await store.loadIfNeeded(appState: appState)
                 // §177：底栏角标退役后进页不再推进
                 // 「已见」水位（水位制整套随角标下线）
                 if !store.adoptedIdeas.isEmpty {
@@ -202,14 +173,10 @@ struct IdeasView: View {
                     Task { await store.delete(appState: appState, idea: idea) }
                 }
             }
-            // §470：详情每次打开回默认档（上一回拖到
-            // 大档不带进下一回，默认半屏是裁定口径）
             .onChange(of: selectedIdeaID) { _, newValue in
                 if newValue != nil {
                     detailDetent = IdeaDetailSheet.defaultDetent
                 } else {
-                    // sheet 关了：why 起跳旗清零，下回
-                    // 点行开详情不再误滚
                     detailStartAtWhy = false
                 }
             }
@@ -224,13 +191,13 @@ struct IdeasView: View {
                     resolveIdeaOpen()
                 }
             }
-            .onChange(of: store.ideas) { oldIdeas, newIdeas in
-                if newIdeas.count > oldIdeas.count {
-                    ProactiveAutomationStore.shared.markGenerationCompleted(for: .ideas)
-                }
+            .onChange(of: appState.accountGeneration) { _, _ in
+                swipeRemoval.undo(animated: false)
+            }
+            .onChange(of: store.ideas) { _, _ in
                 resolveIdeaOpen()
             }
-            .alert("这个点子已不在了", isPresented: $ideaGoneNotice) {
+            .blurScaleAlert(Text("这个点子已不在了"), isPresented: $ideaGoneNotice) {
                 Button("好", role: .cancel) {}
             }
         }
@@ -253,54 +220,21 @@ struct IdeasView: View {
         }
     }
 
-    /// 胶囊水滴刷新（与三处原生 .refreshable 同口径）：
-    /// 生成中空态只重拉（不另起一轮生成）；其余态走
-    /// startPullRefresh，并等本轮落点再收指示（店侧
-    /// 生成上限 30 秒＋重拉，指示最长约 30 秒必消失）。
-    private func capsuleRefresh() async {
-        let proactive = ProactiveAutomationStore.shared
-        if !store.hasVisibleIdeas, proactive.isGenerating(.ideas),
-           store.refreshFeedback.phase == nil {
-            await store.load(appState: appState)
-        } else {
-            store.startPullRefresh(appState: appState)
-            await store.refreshFeedback.waitUntilSettled()
-        }
+    private func refreshContent() async {
+        store.startPullRefresh(appState: appState)
+        await store.refreshFeedback.waitUntilSettled()
     }
 
     /// 顶部固定身份簇：只固定圆钮、头像与身份胶囊
     private var ideasTopHeader: some View {
-        ContentPageHeader(showHub: $showHub) {
+        ContentPageHeader(title: "点子", showHub: $showHub) {
             EmptyView()
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.frame(in: .named("ideasPage")).maxY
-        } action: { _, newValue in
-            // 布局拍内同步写状态会撞警告，下一拍写、变化 >0.5 才写（顶栏宿主同纪律）
-            DispatchQueue.main.async {
-                if abs(topHeaderBottomY - newValue) > 0.5 {
-                    topHeaderBottomY = newValue
-                }
-            }
         }
     }
 
     /// 随列表滑动的大标题
     private var ideasTitleBlock: some View {
-        Text("点子")
-            .font(.pageTitle)
-            .foregroundStyle(DesignTokens.primaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingS)
-            .padding(.bottom, OneDayMetrics.spacingM)
-            // 滚动视图登记锚：三分支（生成中空态／空态／列表）
-            // 都以本块为首行／首子，锚坐内容里沿祖先链把列表
-            // 本体登记进句柄，供水滴控制器读越界量。
-            .background(
-                ScrollViewAnchorRegistration(handle: listScrollHandle)
-                    .frame(width: 0, height: 0)
-            )
+        Color.clear.frame(height: 0)
             .id("ideas-top")
     }
 
@@ -325,7 +259,9 @@ struct IdeasView: View {
         // 删了哪条；列表与空态两形态都够得着，留痕
         // （失败原因）仍走卡面 notes 不走这里
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let notice = store.deleteNotice {
+            if swipeRemoval.canUndo {
+                SpringSwipeUndoBar { swipeRemoval.undo(animated: !reduceMotion) }
+            } else if let notice = store.deleteNotice {
                 Text(notice)
                     .font(.footnote)
                     .foregroundStyle(DesignTokens.secondaryText)
@@ -339,92 +275,31 @@ struct IdeasView: View {
 
     @ViewBuilder
     private var readyContentBody: some View {
-        let proactive = ProactiveAutomationStore.shared
-        let isIdeasGenerating = proactive.isGenerating(.ideas)
-        let isIdeasEnabled = proactive.isEnabled(.ideas)
-
-        if !store.hasVisibleIdeas, isIdeasGenerating && store.refreshFeedback.phase == nil {
+        if !store.hasVisibleIdeas {
             ScrollView {
-                VStack(spacing: 0) {
+                VStack(spacing: OneDayMetrics.spacingL) {
                     ideasTitleBlock
-                    ProactiveGeneratingEmptyCard(
-                        kind: .ideas,
-                        isRefreshing: store.loadState == .loading,
-                        onRefresh: { Task { await store.load(appState: appState) } },
-                        onManage: {
-                            appState.router.pendingSettingsRoute = .proactiveAutomation
-                            appState.router.settingsSheetRequested = true
+                    if store.emptyKind == .cleared {
+                        ODEmptyState(
+                            "这一轮的点子都处理完了",
+                            systemImage: "checkmark.circle",
+                            description: "有新的点子时会出现在这里。"
+                        )
+                    } else {
+                        ODEmptyState(
+                            "还没有点子",
+                            systemImage: "lightbulb",
+                            description: "有值得推进的想法时，天天会在这里给你建议。"
+                        )
+                        Button("设置关注话题") {
+                            appState.router.requestsFeedTopics = true
+                            appState.router.mainTabSwitchRequest = .feed
                         }
-                    )
-                    .padding(.top, OneDayMetrics.spacingM)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !store.hasVisibleIdeas {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ideasTitleBlock
-                    VStack(spacing: OneDayMetrics.spacingL) {
-                        if isIdeasEnabled {
-                            ODEmptyState(
-                                "每日点子提炼已开启",
-                                systemImage: "sparkles",
-                                description: "将按计划（\(proactive.scheduleSummary(for: .ideas))）自动提炼；也可以现在立即生成一轮。"
-                            )
-                        } else {
-                            switch store.emptyKind {
-                            case .neverProduced:
-                                ODEmptyState(
-                                    "还没有点子",
-                                    systemImage: "lightbulb",
-                                    description: "开启「每日点子提炼」，让天天结合目标与对话每天为你整理灵感；下拉随时刷新最新记录。"
-                                )
-                            case .cleared:
-                                ODEmptyState(
-                                    "这一轮的点子都处理完了",
-                                    systemImage: "checkmark.circle",
-                                    description: "下拉可刷新工作区最新点子，或前往偏好设置调整每日提炼时间。"
-                                )
-                            }
-                        }
-                        VStack(spacing: OneDayMetrics.spacingS) {
-                            if isIdeasEnabled {
-                                Button {
-                                    Task { await proactive.triggerNow(kind: .ideas, appState: appState) }
-                                } label: {
-                                    Label("立即生成一轮", systemImage: "bolt.fill")
-                                        .font(.callout.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.odPrimary)
-
-                                Button {
-                                    appState.router.pendingSettingsRoute = .proactiveAutomation
-                                    appState.router.settingsSheetRequested = true
-                                } label: {
-                                    Text("管理定时计划")
-                                        .font(.callout.weight(.medium))
-                                        .foregroundStyle(DesignTokens.accent)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(minHeight: OneDayMetrics.minTapTarget)
-                                }
-                                .buttonStyle(.odPressable)
-                            } else {
-                                Button {
-                                    appState.router.pendingSettingsRoute = .proactiveAutomation
-                                    appState.router.settingsSheetRequested = true
-                                } label: {
-                                    Label("开启每日点子提炼", systemImage: "sparkles")
-                                        .font(.callout.weight(.semibold))
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.odPrimary)
-                            }
-                        }
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
+                        .buttonStyle(.odPressable)
                     }
-                    .padding(.top, OneDayMetrics.spacingL)
                 }
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .padding(.top, OneDayMetrics.spacingL)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -433,15 +308,7 @@ struct IdeasView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(DesignTokens.rowBackground)
                     .listRowSeparator(.hidden)
-                if isIdeasGenerating {
-                    ProactiveGeneratingBanner(kind: .ideas) {
-                        Task { await store.load(appState: appState) }
-                    }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(DesignTokens.rowBackground)
-                    .listRowSeparator(.hidden)
-                }
-                ForEach(store.categorySections) { section in
+                ForEach(visibleIdeaSections) { section in
                     groupHeader(section)
                         .listRowBackground(DesignTokens.rowBackground)
                         .listRowSeparator(.hidden)
@@ -511,11 +378,17 @@ struct IdeasView: View {
         .padding(.bottom, OneDayMetrics.spacingS)
     }
 
-    /// §177：左滑与长按共用动作；「忽略」（放下）只给未动手过的
-    /// pending 卡，已转任务的卡放下语义归桥侧状态机，行上不给此
-    /// 动作，长按菜单同口径。pending 全滑直达首个「忽略」，保留
-    /// 已定版的快捷放下手势；非 pending 仅有删除，禁全滑以免误触，
-    /// 删除仍须经 deleteCandidate 确认。
+    private var visibleIdeaSections: [IdeaCategorySection] {
+        let hiddenIDs = swipeRemoval.hiddenIDs
+        guard !hiddenIDs.isEmpty else { return store.categorySections }
+        return store.categorySections.compactMap { section in
+            let ideas = section.ideas.filter { !hiddenIDs.contains($0.id) }
+            guard !ideas.isEmpty else { return nil }
+            return IdeaCategorySection(category: section.category, ideas: ideas)
+        }
+    }
+
+    /// 待阅点子同时提供忽略和删除。
     private func ideaRow(_ idea: BridgeIdea) -> some View {
         VStack(
             alignment: .leading,
@@ -543,8 +416,7 @@ struct IdeasView: View {
             }
         }
         .springSwipeActions(
-            trailing: swipeActions(for: idea),
-            allowsFullSwipe: idea.status == .pending
+            trailing: swipeActions(for: idea)
         )
     }
 
@@ -560,6 +432,7 @@ struct IdeasView: View {
             )
         }
         .accessibilityHint(Text("查看详情"))
+        .accessibilityIdentifier("ideas.row." + idea.id)
         // 手感 A 档（全 App 普查 B1a）：整行补按压
         // 反馈——与目标页同式走公用按压件；行点击
         // 按表 D 防腻清单不配触感
@@ -570,8 +443,6 @@ struct IdeasView: View {
         }
     }
 
-    /// 弹性侧滑（与长按菜单 rowActions 同动作同序；全滑直达
-    /// 首个「忽略」，删除走 deleteCandidate 确认故不涨满）
     private func swipeActions(for idea: BridgeIdea) -> [SpringSwipeAction] {
         var actions: [SpringSwipeAction] = []
         if idea.status == .pending {
@@ -581,20 +452,16 @@ struct IdeasView: View {
             ) {
                 Task { await store.dismiss(appState: appState, idea: idea) }
             })
-            if idea.source == .generated {
-                actions.append(SpringSwipeAction(
-                    "太泛了", systemImage: "hand.thumbsdown.fill",
-                    tint: DesignTokens.secondaryText, doneTitle: "已忽略"
-                ) {
-                    Task {
-                        await store.dismiss(
-                            appState: appState, idea: idea, tooGeneric: true
-                        )
-                    }
-                })
-            }
         }
-        actions.append(.destructive { deleteCandidate = idea })
+        let generation = appState.accountGeneration
+        actions.append(.destructive(doneTitle: "已删除", isEnabled: !store.actingIDs.contains(idea.id)) {
+            guard appState.accountGeneration == generation else { return }
+            swipeRemoval.stage(id: idea.id) {
+                guard appState.accountGeneration == generation,
+                      store.ideas.contains(where: { $0.id == idea.id }) else { return }
+                await store.delete(appState: appState, idea: idea)
+            }
+        })
         return actions
     }
 

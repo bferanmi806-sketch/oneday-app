@@ -146,6 +146,14 @@ final class AdminWriteReadbackTests: XCTestCase {
         XCTAssertEqual(verdict, .unconfirmed)
     }
 
+    func testCancelDrainRequiresRunningState() {
+        let running = gatewayStatus(running: true, state: "running")
+        let draining = gatewayStatus(running: true, state: "draining")
+        XCTAssertEqual(GatewayActionReadback.verdict(action: .cancelDrain, status: running), .delivered)
+        XCTAssertEqual(GatewayActionReadback.verdict(action: .cancelDrain, status: draining), .notApplied)
+        XCTAssertEqual(GatewayActionReadback.verdict(action: .cancelDrain, status: nil), .unconfirmed)
+    }
+
     func testGatewayDrainStates() {
         XCTAssertEqual(
             GatewayActionReadback.verdict(

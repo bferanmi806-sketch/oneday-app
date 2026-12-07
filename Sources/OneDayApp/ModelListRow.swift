@@ -30,8 +30,8 @@ struct ModelListRow: View {
                 Haptics.selection()
                 onSelect()
             } label: { content }
-            .accessibilityLabel(L10n.string("确认"))
-                .buttonStyle(.odPressable)
+            .accessibilityElement(children: .combine)
+            .buttonStyle(.odPressable)
 
         } else {
             content.accessibilityAddTraits(isCurrent ? .isSelected : [])

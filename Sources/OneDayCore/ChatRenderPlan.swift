@@ -24,13 +24,22 @@ public struct ChatRenderPlanKey: Equatable {
         public let id: UUID
         public let hasToolCardData: Bool
         public let createdAt: Date
+        public let serverRowID: Int?
+        public let owner: UUID?
+        public let partRole: String?
+        public let startsTurn: Bool
 
         public init(
-            id: UUID, hasToolCardData: Bool, createdAt: Date
+            id: UUID, hasToolCardData: Bool, createdAt: Date, serverRowID: Int? = nil, owner: UUID? = nil,
+            partRole: String? = nil, startsTurn: Bool = false
         ) {
             self.id = id
             self.hasToolCardData = hasToolCardData
             self.createdAt = createdAt
+            self.serverRowID = serverRowID
+            self.owner = owner
+            self.partRole = partRole
+            self.startsTurn = startsTurn
         }
     }
 
@@ -53,6 +62,10 @@ public struct ChatRenderPlanKey: Equatable {
             hasher.combine(stub.id)
             hasher.combine(stub.hasToolCardData)
             hasher.combine(stub.createdAt)
+            hasher.combine(stub.serverRowID)
+            hasher.combine(stub.owner)
+            hasher.combine(stub.partRole)
+            hasher.combine(stub.startsTurn)
             fingerprint &+= hasher.finalize()
         }
         return ChatRenderPlanKey(
@@ -61,5 +74,55 @@ public struct ChatRenderPlanKey: Equatable {
             entryCount: entries.count,
             dayStamp: dayStamp
         )
+    }
+}
+
+public enum ChatTimelineOrder {
+    /// Explicit children follow their root even when a later question arrived first.
+    /// Legacy rows use transcript adjacency; missing roots never hide a message.
+    public static func grouped<T>(_ rows: [T], id: (T) -> UUID, owner: (T) -> UUID?, startsTurn: (T) -> Bool, followsAnswer: (T) -> Bool = { _ in false }) -> [T] {
+        let roots = Set(rows.filter(startsTurn).map(id))
+        var children: [UUID: [T]] = [:]
+        var followUps: [UUID: [T]] = [:]
+        var anchors: [T] = []
+        var legacyRoot: UUID?
+        for row in rows {
+            if startsTurn(row) {
+                legacyRoot = id(row)
+                anchors.append(row)
+            } else if let parent = owner(row) ?? legacyRoot, roots.contains(parent) {
+                if followsAnswer(row) { followUps[parent, default: []].append(row) }
+                else { children[parent, default: []].append(row) }
+            } else {
+                anchors.append(row)
+            }
+        }
+        var result: [T] = []
+        result.reserveCapacity(rows.count)
+        for row in anchors {
+            result.append(row)
+            if let items = children[id(row)] { result.append(contentsOf: items) }
+            if let items = followUps[id(row)] { result.append(contentsOf: items) }
+        }
+        return result
+    }
+    // Local rows keep their chronological slots. Server rows fill the remaining
+    // slots in transcript order, even if timestamps disagree with row IDs.
+    public static func ordered<T>(_ rows: [(entry: T, id: UUID, row: Int?, date: Date)]) -> [T] {
+        let slots = rows.sorted { a, b in
+            a.date != b.date ? a.date < b.date : a.id < b.id
+        }
+        var pinned = slots.compactMap { item in item.row.map { ($0, item) } }
+        pinned.sort { a, b in
+            if a.0 != b.0 { return a.0 < b.0 }
+            if a.1.date != b.1.date { return a.1.date < b.1.date }
+            return a.1.id < b.1.id
+        }
+        var index = 0
+        return slots.map { item in
+            guard item.row != nil else { return item.entry }
+            defer { index += 1 }
+            return pinned[index].1.entry
+        }
     }
 }

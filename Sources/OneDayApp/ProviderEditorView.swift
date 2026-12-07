@@ -11,6 +11,7 @@ import SwiftUI
 struct ProviderEditorView: View {
     var store: ModelManagementStore
     /// 非 nil＝编辑这家既有服务商；nil＝添加新服务商
+    var makeDefaultOnAdd: Bool
     var editing: ProviderRegistry.Entry?
     /// 保存成功回调（父页据此重拉）
     var onDone: (Bool) -> Void
@@ -34,12 +35,14 @@ struct ProviderEditorView: View {
     init(
         store: ModelManagementStore,
         editing: ProviderRegistry.Entry? = nil,
+        makeDefaultOnAdd: Bool = false,
         onDone: @escaping (Bool) -> Void
     ) {
         self.store = store
+        self.makeDefaultOnAdd = makeDefaultOnAdd
         self.editing = editing
         self.onDone = onDone
-        _name = State(initialValue: editing?.name ?? "")
+        _name = State(initialValue: editing?.displayName ?? "")
         _baseURL = State(initialValue: editing?.baseURL ?? "")
         _fetchedModels = State(initialValue: editing?.models ?? [])
         _selectedModels = State(initialValue: editing?.models ?? [])
@@ -48,7 +51,7 @@ struct ProviderEditorView: View {
     private var isEditing: Bool { editing != nil }
 
     private var requiresNewKey: Bool {
-        guard let editing, apiKey.isEmpty, let old = URLComponents(string: editing.baseURL ?? ""),
+        guard let editing, editing.keyEnv != nil, apiKey.isEmpty, let old = URLComponents(string: editing.baseURL ?? ""),
               let new = URLComponents(string: baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return false }
         return old.scheme?.lowercased() != new.scheme?.lowercased()
@@ -72,7 +75,7 @@ struct ProviderEditorView: View {
                 }
                 Section {
                     SecureField(
-                        isEditing ? "新密钥（留空表示不改）" : "密钥",
+                        isEditing ? "新密钥（留空表示不改）" : "API Key（可选）",
                         text: $apiKey
                     )
                 } header: {
@@ -95,8 +98,7 @@ struct ProviderEditorView: View {
                             }
                         }
                     }
-                    .disabled(isSaving || isProbing || baseURL.isEmpty
-                        || (!isEditing && apiKey.isEmpty))
+                    .disabled(isSaving || isProbing || baseURL.isEmpty)
                     if let probeOutcome {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text(probeOutcome.headline())
@@ -143,12 +145,6 @@ struct ProviderEditorView: View {
                             .disabled(manualModel.trimmingCharacters(
                                 in: .whitespaces).isEmpty)
                     }
-                    if probeOutcome?.canSaveAnyway == true {
-                        Button("仍然保存") {
-                            Task { await save(anyway: true) }
-                        }
-                        .disabled(isSaving)
-                    }
                 } header: {
                     Text("模型")
                 } footer: {
@@ -175,7 +171,7 @@ struct ProviderEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSaving ? "正在保存…" : "保存") {
-                        Task { await save(anyway: false) }
+                        Task { await save() }
                     }
                     .disabled(isSaving || isProbing)
                 }
@@ -241,7 +237,7 @@ struct ProviderEditorView: View {
         }
         do {
             let models = try await store.probeProviderModels(
-                baseURL: baseURL, apiKey: apiKey
+                baseURL: baseURL, apiKey: apiKey, appState: appState
             )
             acceptCatalog(models)
             probeOutcome = .connected(modelCount: models.count)
@@ -254,7 +250,7 @@ struct ProviderEditorView: View {
         }
     }
 
-    private func save(anyway: Bool) async {
+    private func save() async {
         guard !isSaving, !isProbing else { return }
         isSaving = true
         defer { isSaving = false }
@@ -266,20 +262,19 @@ struct ProviderEditorView: View {
         let problem = isEditing
             ? ProviderRegistry.validateEditDraft(baseURL: baseURL, apiKey: apiKey, models: selectedModels)
             : ProviderRegistry.validateDraft(name: name, baseURL: baseURL, apiKey: apiKey,
-                models: selectedModels, existingNames: store.providers.map(\.name),
-                existingEnvKeys: store.providers.compactMap(\.keyEnv))
+                models: selectedModels, existingNames: store.providers.map(\.displayName), allowKeyless: true)
         if let problem, problem != .noModels {
             formProblem = problem.message
             return
         }
-        if problem == .noModels, !anyway, fetchedModels.isEmpty {
+        if problem == .noModels, fetchedModels.isEmpty {
             await probe()
             guard !selectedModels.isEmpty else {
                 formProblem = probeOutcome?.headline()
                 return
             }
         }
-        if selectedModels.isEmpty && !(anyway && probeOutcome?.canSaveAnyway == true) {
+        if selectedModels.isEmpty {
             formProblem = ProviderRegistry.DraftProblem.noModels.message
             return
         }
@@ -291,7 +286,7 @@ struct ProviderEditorView: View {
                                             models: selectedModels, appState: appState)
         } else {
             ok = await store.addProvider(name: name.trimmingCharacters(in: .whitespaces), baseURL: address,
-                                         apiKey: apiKey, models: selectedModels, appState: appState)
+                                         apiKey: apiKey, models: selectedModels, makeDefault: makeDefaultOnAdd, appState: appState)
         }
         if ok {
             onDone(true)

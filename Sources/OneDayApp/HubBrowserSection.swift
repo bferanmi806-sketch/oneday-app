@@ -274,7 +274,7 @@ struct HubBrowserSection: View {
         VStack(spacing: OneDayMetrics.spacingM) {
             Spacer(minLength: 24)
             Image(systemName: "desktopcomputer.trianglebadge.exclamationmark")
-                .font(DesignTokens.pageTitle.weight(.light))
+                .font(DesignTokens.largeTitleBase.weight(.light))
                 .foregroundStyle(DesignTokens.tertiaryText)
             Text(title)
                 .font(.headline)

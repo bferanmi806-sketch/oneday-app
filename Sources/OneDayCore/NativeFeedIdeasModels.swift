@@ -101,9 +101,11 @@ public struct NativeFeedUnit: Decodable, Equatable, Sendable {
     public let kicker: String?
     public let category: String?
     public let title: String?
+    public let summary: String?
     public let bodyMD: String?
     public let why: String?
     public let sources: [NativeFeedSource]
+    public let images: [BridgeFeedImage]
     public let loved: Bool
     public let seen: Bool
     public let deadlineAt: String?
@@ -113,8 +115,8 @@ public struct NativeFeedUnit: Decodable, Equatable, Sendable {
     public let createdAt: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, kicker, category, title, why, sources
-        case loved, seen
+        case id, kind, kicker, category, title, summary, why, sources
+        case loved, seen, images
         case bodyMD = "body_md"
         case deadlineAt = "deadline_at"
         case actionRequired = "action_required"
@@ -130,8 +132,10 @@ public struct NativeFeedUnit: Decodable, Equatable, Sendable {
         kicker = try c.decodeIfPresent(String.self, forKey: .kicker)
         category = try c.decodeIfPresent(String.self, forKey: .category)
         title = try c.decodeIfPresent(String.self, forKey: .title)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
         bodyMD = try c.decodeIfPresent(String.self, forKey: .bodyMD)
         why = try c.decodeIfPresent(String.self, forKey: .why)
+        images = try c.decodeIfPresent([BridgeFeedImage].self, forKey: .images) ?? []
         sources = try c.decodeIfPresent(
             [NativeFeedSource].self, forKey: .sources
         ) ?? []
@@ -169,6 +173,7 @@ public struct NativeFeedUnit: Decodable, Equatable, Sendable {
             refs: refs,
             links: sources.compactMap(\.bridgeLink),
             why: why,
+            images: images,
             direction: label,
             createdAt: created,
             expiresAt: NativeFeedIdeasDate.epoch(deadlineAt),
@@ -180,7 +185,7 @@ public struct NativeFeedUnit: Decodable, Equatable, Sendable {
             likedAt: loved ? created : nil,
             category: label,
             usefulness: nil,
-            eventKind: rawKind == "idea" ? "idea" : nil
+            eventKind: rawKind == "idea" ? "idea" : nil, summary: summary
         )
     }
 }
@@ -225,7 +230,7 @@ public struct NativeFeedBrief: Decodable, Sendable {
         let epoch = NativeFeedIdeasDate.epoch(updatedAt)
         return BridgeBriefDoc(
             brief: text,
-            interest: text,
+            interest: edited ? text : "",
             briefUpdatedAt: epoch,
             interestUpdatedAt: epoch,
             expanding: false,
@@ -239,13 +244,15 @@ public struct NativeFeedBrief: Decodable, Sendable {
 
 public struct NativeFeedBriefSaveResponse: Decodable, Sendable {
     public let changed: Bool
+    public let brief: NativeFeedBrief?
     public let generation: NativeGenerationReceipt?
 
-    private enum CodingKeys: String, CodingKey { case changed, generation }
+    private enum CodingKeys: String, CodingKey { case changed, generation, brief }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         changed = try c.decodeIfPresent(Bool.self, forKey: .changed) ?? false
+        brief = try c.decodeIfPresent(NativeFeedBrief.self, forKey: .brief)
         generation = try c.decodeIfPresent(
             NativeGenerationReceipt.self, forKey: .generation
         )

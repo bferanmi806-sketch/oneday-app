@@ -32,8 +32,8 @@ import SwiftUI
 /// 目出（一句话一条、续接由服务端扣下），详情步
 /// 区按回执 segments 分段呈现（回合段＋委派段，
 /// 段内步名仍走 274 解析链）；无段/单段回落平铺。
-/// Muse Activity 点击：枢纽工作行改半屏 sheet
-/// （HubLedgerDetailSheet），本页用 chrome 区分推
+/// Muse Activity 点击：枢纽工作行打开大档底部面板，
+/// 本页用 chrome 区分推
 /// 页与底部弹层——弹层无「工作详情」题、右上 X。
 enum LedgerDetailChrome {
     case pushed
@@ -64,7 +64,6 @@ struct LedgerDetailView: View {
     @Environment(\.dismiss) private var dismiss
     /// 审批记录的只读改动查看（与聊天卡同一 HubDiffView）
     @State private var diffTarget: WriteGateRecord?
-    /// Muse：默认收起较早完成步，点开「显示之前的步骤」
     @State private var showEarlierSteps = false
     @State private var isRetryingSteps = false
     /// 台账真步空时：从会话 transcript 抽工具卡当步骤
@@ -80,6 +79,8 @@ struct LedgerDetailView: View {
     /// 桥台账 404 对会话条目毫无意义（它从来不在桥里）
     @State private var sessionQA: [SessionQAEntry] = []
     @State private var sessionGone = false
+
+    private var showsAllSteps: Bool { chrome == .bottomSheet || showEarlierSteps }
 
     /// 详情回执（id 对得上才用）优先，缺失回落列表快照
     private var current: LedgerItem {
@@ -141,10 +142,7 @@ struct LedgerDetailView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(
-            chrome == .bottomSheet
-                ? DesignTokens.pageBackground : DesignTokens.pageBackground
-        )
+        .background(DesignTokens.pageBackground)
         .navigationTitle(
             chrome == .bottomSheet ? "" : "工作详情"
         )
@@ -665,9 +663,9 @@ struct LedgerDetailView: View {
             .listRowInsets(
                 EdgeInsets(
                     top: OneDayMetrics.spacingS,
-                    leading: OneDayMetrics.spacingL - 4,
+                    leading: 20,
                     bottom: OneDayMetrics.spacingS,
-                    trailing: OneDayMetrics.spacingL - 4
+                    trailing: 20
                 )
             )
             .listRowBackground(Color.clear)
@@ -687,12 +685,12 @@ struct LedgerDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let subtitle = displaySubtitle {
                     Text(subtitle)
-                        .font(.subheadline)
+                        .font(.body)
                         .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(detailClockTime)
-                    .font(.caption)
+                    .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(DesignTokens.secondaryText)
                 // Muse Activity：总结是卡首正文段落，无底色盒
@@ -723,7 +721,7 @@ struct LedgerDetailView: View {
                 }
             }
             Divider()
-            if let progress = ActivityStepPresentation.progressLine(
+            if chrome != .bottomSheet, let progress = ActivityStepPresentation.progressLine(
                 visibleMainSteps + childStepGroups.flatMap(\.steps),
                 running: current.status.isActive
             ) {
@@ -838,20 +836,20 @@ struct LedgerDetailView: View {
 
     private func segmentLabel(_ text: String) -> some View {
         Text(text)
-            .font(.caption2.weight(.bold))
-            .tracking(0.8)
-            .foregroundStyle(DesignTokens.secondaryText)
+            .font(.footnote.monospaced().weight(.semibold))
+            .foregroundStyle(DesignTokens.primaryText)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func sessionStepsContent(_ cards: [ToolCard]) -> some View {
         let keepTail = 4
         let hidden = max(0, cards.count - keepTail)
         let shown: [ToolCard] = {
-            if showEarlierSteps || hidden == 0 { return cards }
+            if showsAllSteps || hidden == 0 { return cards }
             return Array(cards.suffix(keepTail))
         }()
         return VStack(alignment: .leading, spacing: 0) {
-            if hidden > 0, !showEarlierSteps {
+            if hidden > 0, !showsAllSteps {
                 earlierStepsButton(count: hidden)
             }
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, card in
@@ -870,6 +868,7 @@ struct LedgerDetailView: View {
             segmentLabel(visibleMainSteps.contains { $0.parentSessionID != nil } ? L10n.string("执行步骤") : "MAIN")
             activityMainSteps
             ForEach(childStepGroups) { group in
+                Divider().padding(.vertical, OneDayMetrics.spacingS)
                 segmentLabel(group.label)
                 if group.steps.isEmpty {
                     stepsFallbackNote("这个分身会话暂无工具步骤。")
@@ -899,9 +898,9 @@ struct LedgerDetailView: View {
                 && !ActivityStepPresentation.isRoutineDirectoryChange($0)
         }
         let hidden = steps.count - compact.count
-        let shown = showEarlierSteps ? steps : compact
+        let shown = showsAllSteps ? steps : compact
         return VStack(alignment: .leading, spacing: 0) {
-            if hidden > 0, !showEarlierSteps {
+            if hidden > 0, !showsAllSteps {
                 earlierStepsButton(count: hidden)
             }
             ForEach(
@@ -922,8 +921,9 @@ struct LedgerDetailView: View {
         } label: {
             HStack(alignment: .top) {
                 ActivityStepRowView(record: record, isLast: isLast, showsRail: true,
-                    bottomSpacing: isLast ? 0 : OneDayMetrics.spacingSM)
+                    bottomSpacing: isLast ? 0 : OneDayMetrics.spacingM)
                 DisclosureChevron(font: .caption)
+                    .padding(.top, 3)
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
@@ -1059,11 +1059,11 @@ struct LedgerDetailView: View {
     ) -> some View {
         // 展开口径按整条线程算（跨段），与 Muse「显示之前的步骤」同构
         let visible = disclosedThreadRows(rows)
-        let shown = showEarlierSteps ? rows : visible.rows
+        let shown = showsAllSteps ? rows : visible.rows
         let shownIDs = Set(shown.map(\.id))
 
         VStack(alignment: .leading, spacing: 0) {
-            if visible.hiddenCount > 0, !showEarlierSteps {
+            if visible.hiddenCount > 0, !showsAllSteps {
                 earlierStepsButton(count: visible.hiddenCount)
             }
             if let grouped = groupedThreadRows(rows) {
@@ -1103,10 +1103,10 @@ struct LedgerDetailView: View {
     ) -> some View {
         let visible = disclosedHistorySteps(steps)
         return VStack(alignment: .leading, spacing: 0) {
-            if visible.hiddenCount > 0, !showEarlierSteps {
+            if visible.hiddenCount > 0, !showsAllSteps {
                 earlierStepsButton(count: visible.hiddenCount)
             }
-            let source = showEarlierSteps ? steps : visible.rows
+            let source = showsAllSteps ? steps : visible.rows
             ForEach(source) { step in
                 stepRow(
                     step,

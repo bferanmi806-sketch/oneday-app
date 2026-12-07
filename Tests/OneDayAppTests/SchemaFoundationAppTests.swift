@@ -275,12 +275,13 @@ final class SchemaFoundationAppTests: XCTestCase {
         // 逐属性一致、全集＝V3＋vaultReceiptService
         let plain = Schema([ChatThread.self, ChatEntry.self])
         let v4 = Schema(versionedSchema: ChatSchemaV4.self)
+        let v5 = Schema(versionedSchema: CurrentChatSchema.self)
         XCTAssertEqual(
             Set(plain.entities.map(\.name)),
             Set(v4.entities.map(\.name))
         )
         for entity in plain.entities {
-            let counterpart = v4.entities.first {
+            let counterpart = v5.entities.first {
                 $0.name == entity.name
             }
             XCTAssertNotNil(counterpart, entity.name)
@@ -304,8 +305,9 @@ final class SchemaFoundationAppTests: XCTestCase {
         )
 
         // 迁移链：四版在册、V1→V2→V3→V4 三段轻量迁移
-        XCTAssertEqual(ChatMigrationPlan.schemas.count, 4)
-        XCTAssertEqual(ChatMigrationPlan.stages.count, 3)
+        assertStoredSet(v5, entity: "ChatEntry", expected: expectedEntryV4.union(["turnOwnerID", "turnPartRole", "steerTargetRunID"]), allowedExtras: allowedExtras)
+        XCTAssertEqual(ChatMigrationPlan.schemas.count, 5)
+        XCTAssertEqual(ChatMigrationPlan.stages.count, 4)
     }
 
     /// 存储属性全集断言（两版共用）：期望集须全在、
@@ -414,7 +416,7 @@ final class SchemaFoundationAppTests: XCTestCase {
         )
         XCTAssertTrue(
             backupURL.lastPathComponent
-                .contains("drill.store.backup-4.0.0-")
+                .contains("drill.store.backup-\(CurrentChatSchema.versionTag)-")
         )
         let backupContainer = try ModelContainer(
             for: v1Schema,
@@ -509,7 +511,7 @@ final class SchemaFoundationAppTests: XCTestCase {
         let backupURL = try XCTUnwrap(bootstrap.backupStoreURL)
         XCTAssertTrue(
             backupURL.lastPathComponent
-                .contains("drill2.store.backup-4.0.0-")
+                .contains("drill2.store.backup-\(CurrentChatSchema.versionTag)-")
         )
         let backupContainer = try ModelContainer(
             for: v2Schema,
@@ -525,6 +527,36 @@ final class SchemaFoundationAppTests: XCTestCase {
             ).count,
             2
         )
+    }
+
+    func testV4MigrationPreservesMessagesAndAllowsPersistentTurnOwnership() throws {
+        let dir = try tempDir()
+        let source = dir.appendingPathComponent("v4.store")
+        let schema = Schema(versionedSchema: ChatSchemaV4.self)
+        let writer = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: source)])
+        swiftDataMount.retain(writer)
+        let old = ChatSchemaV4.ChatThread(title: "legacy")
+        let question = ChatSchemaV4.ChatEntry(role: "user", content: "A", thread: old)
+        let answer = ChatSchemaV4.ChatEntry(role: "assistant", content: "answer", thread: old)
+        let ctx = ModelContext(writer)
+        ctx.insert(old); ctx.insert(question); ctx.insert(answer)
+        try ctx.save()
+        let url = dir.appendingPathComponent("upgrade.store")
+        try copyStoreSet(from: source, to: url)
+        let migrated = ChatModelContainerBootstrapFactory.makePersistent(storeURL: url)
+        XCTAssertFalse(migrated.usesFallback)
+        let container = try XCTUnwrap(migrated.container)
+        swiftDataMount.retain(container)
+        let context = ModelContext(container)
+        let records = try context.fetch(FetchDescriptor<ChatEntry>())
+        XCTAssertEqual(Set(records.map(\.id)), [question.id, answer.id])
+        let reply = try XCTUnwrap(records.first { $0.id == answer.id })
+        XCTAssertNil(reply.turnOwnerID)
+        reply.turnOwnerID = question.id
+        reply.turnPartRole = "answer"
+        try context.save()
+        let reloaded = try ModelContext(container).fetch(FetchDescriptor<ChatEntry>()).first { $0.id == answer.id }
+        XCTAssertEqual(reloaded?.answerRowKey, StreamingRowIdentity.streamRowKey(userEntryID: question.id.uuidString))
     }
 
     func testV3StoreOpensThroughMigrationChainWithZeroLoss()
@@ -595,7 +627,7 @@ final class SchemaFoundationAppTests: XCTestCase {
         let backupURL = try XCTUnwrap(bootstrap.backupStoreURL)
         XCTAssertTrue(
             backupURL.lastPathComponent
-                .contains("drill3.store.backup-4.0.0-")
+                .contains("drill3.store.backup-\(CurrentChatSchema.versionTag)-")
         )
         let backupContainer = try ModelContainer(
             for: v3Schema,

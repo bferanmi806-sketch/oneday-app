@@ -733,6 +733,7 @@ struct ChatNativeRowHeightComposer {
         sources: [MessageSource] = [],
         optionsCard: OptionsCardHeightInput? = nil,
         vaultCards: [VaultCardHeightInput] = [],
+        pendingFileNames: [String] = [],
         memoKey: String, rowKey: String
     ) -> ChatNativeRowMeasureJob {
         let facets: ChatNativeRowFacets
@@ -753,7 +754,7 @@ struct ChatNativeRowHeightComposer {
             facets = empty
         }
         let snapshot = ChatEntryHeightSnapshot(
-            entry, sources: sources
+            entry, sources: sources, pendingFileNames: pendingFileNames
         )
         return makeJob(
             memoKey: memoKey, rowKey: rowKey,
@@ -3811,22 +3812,14 @@ struct ChatNativeRowHeightComposer {
                     + OneDayMetrics.bubblePaddingV * 2
             )
         }
-        if !entry.remoteFilePaths.isEmpty {
-            var chips: CGFloat = 0
-            for rawPath in entry.remoteFilePaths {
-                let split = FileLineAnchor.split(
-                    pathWithAnchor: rawPath
-                )
-                chips += fileChipHeight(
-                    path: split.path,
-                    width: columnWidth
-                )
+        let fileNames = entry.remoteFilePaths.isEmpty ? entry.pendingFileNames : entry.remoteFilePaths.map {
+            FileLineAnchor.split(pathWithAnchor: $0).path
+        }
+        if !fileNames.isEmpty {
+            let chips = fileNames.reduce(CGFloat.zero) {
+                $0 + fileChipHeight(path: $1, width: columnWidth)
             }
-            chips += OneDayMetrics.spacingXS
-                * CGFloat(
-                    entry.remoteFilePaths.count - 1
-                )
-            slots.append(chips)
+            slots.append(chips + OneDayMetrics.spacingXS * CGFloat(fileNames.count - 1))
         }
         if entry.sendFailed {
             let kind = facetFailureKind(for: entry.id)

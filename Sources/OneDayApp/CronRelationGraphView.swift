@@ -14,7 +14,7 @@ struct CronRelationGraphView: View {
     @State private var selectedTargetID: String?
 
     private var store: CronStore { appState.sharedCronStore() }
-    private var jobs: [CronJob] { store.jobs }
+    private var jobs: [CronJob] { store.userJobs }
     private var graph: CronRelationGraph {
         CronRelationGraph.build(jobs: jobs)
     }

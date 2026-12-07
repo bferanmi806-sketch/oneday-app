@@ -15,6 +15,7 @@ struct FileTypeIconView: View {
     var isDirectory: Bool = false
     /// 图标高（文档形宽 = 高 × 0.78）
     var height: CGFloat = 40
+    var usesGenericDocumentSymbol = false
 
     private var style: DeliverableIconStyle {
         DeliverableIconStyle.style(
@@ -29,6 +30,10 @@ struct FileTypeIconView: View {
         Group {
             if slug == "folder" || slug == "folder-open" {
                 folderBody
+            } else if slug == "unknown" && usesGenericDocumentSymbol {
+                Image(systemName: "doc")
+                    .font(.system(size: height * 0.55, weight: .medium))
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 docBody(slug: slug)
             }

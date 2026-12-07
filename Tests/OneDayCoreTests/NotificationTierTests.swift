@@ -70,6 +70,8 @@ final class NotificationTierTests: XCTestCase {
     // MARK: - 矩阵
 
     func testTierMatrix() {
+        XCTAssertEqual(NotificationTier.category(for: item(id: "feedback:1", kind: "feedback_reply")), .feedback)
+        XCTAssertEqual(NotificationTier.tier(for: .feedback), .inbox)
         XCTAssertEqual(
             NotificationTier.tier(for: .approval), .interrupt
         )

@@ -374,7 +374,7 @@ struct ContentView: View {
                 appState.router.drawerPresented = false
             }
         }
-        // 设置页禁用 .blurScaleSheet：它是居中浮卡（宽 92%／圆角 36），不是页式 sheet，314 因此变形。
+        // 设置主页面用原生页式呈现，整张设置导航栈共用。
         .sheet(
             isPresented: $showSettings,
             onDismiss: {
@@ -412,11 +412,15 @@ struct ContentView: View {
             // 的设置 sheet——满高页式 sheet，底层页
             // 缩后露出卡片层叠，下拉仍可关；iPad 走
             // .page 尺寸而非窄表单
+            .blurScaleStage()
             .presentationDetents([.large])
             .presentationSizing(.page)
             .presentationDragIndicator(.visible)
             .presentationContentInteraction(.scrolls)
             .presentationBackgroundInteraction(.disabled)
+            .presentationBackground(DesignTokens.pageBackground)
+            .tint(DesignTokens.accent)
+            .themeRefresh()
         }
         // 0.6.0：总览桥前台轮询（30 秒一轮，OverviewBridge-
         // Store.poll）：以 scenePhase 为 task id——回前台
@@ -425,23 +429,6 @@ struct ContentView: View {
         .task(id: scenePhase) {
             if scenePhase == .active {
                 await overviewStore.poll(appState: appState)
-            }
-        }
-        // 应用锁（设置 → 服务与安全 → 应用锁）：冷启动上锁见下方 .task；
-        // 回后台即上锁，回前台门面自动弹面容。门面盖在根视图上；设置
-        // sheet 打开时回后台，门面在 sheet 收起后才露出来——sheet
-        // 本身已盖住内容，不漏信息。
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                AppLockStore.shared.noteWentBackground()
-            }
-        }
-        .task {
-            AppLockStore.shared.lockOnLaunch()
-        }
-        .overlay {
-            if AppLockStore.shared.isLocked {
-                AppLockGateView()
             }
         }
         // 0.36.20（§86.2）：业务成功信号一到即把在线判

@@ -28,7 +28,7 @@ struct CronJobsView: View {
     /// R4/D2）：与枢纽定时段、状态页摘录同一份取数
     /// 与缓存，本页不再自拉自存
     private var store: CronStore { appState.sharedCronStore() }
-    private var jobs: [CronJob] { store.jobs }
+    private var jobs: [CronJob] { store.userJobs }
 
     private var trimmedQuery: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
