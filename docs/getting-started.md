@@ -14,19 +14,16 @@ Server-side install and networking details: [deploy.md](deploy.md).
 
 | Path | How |
 | :--- | :--- |
-| From source | `tuist generate` → open the workspace → scheme `OneDayApp` → Run. See [deploy.md § Build the iOS app](deploy.md#build-the-ios-app). |
+| From source | `tuist install && tuist generate` → open the workspace → scheme `OneDayApp` → Run. See [deploy.md § Build the iOS app](deploy.md#2-build-the-ios-app). |
 | TestFlight / IPA | Use a signed build from your release channel when available. |
 
 ## First launch
 
-1. Finish the three-act **一日伴** welcome (or skip).
-2. Tap **连接我的 Hermes**.
-3. Enter your server URL (HTTPS preferred; LAN HTTP is allowed for self-host).
-4. Choose auth:
-   - **Password** — Dashboard account; the app signs in and keeps the session in Keychain. Two server tracks exist during transition, and the app auto-detects which one yours is via `/v1/capabilities` — nothing to choose:
-     - **Hodie server (modified Hermes)** — password manages everything: the session authorizes both dashboard and gateway, no key handoff.
-     - **Stock Hermes** — same password sign-in, then the app receives the gateway key through the legacy key handoff. This path retires once the modified server becomes the release.
-5. Connect. On success you land in chat.
+On the login screen, choose **先体验一下（无需服务器）** for a local demo, or connect your own agent:
+
+1. Choose **密码登录** and enter the HTTPS server address and your Hermes dashboard username and password.
+2. Tap **验证并连接**. Compatible servers authorize chat and management with the password session. The **高级** tab offers additional connection options.
+3. Open chat and send a message or select a suggested conversation starter.
 
 Credentials never leave the device Keychain for a third-party cloud — see [PRIVACY-POLICY.md](PRIVACY-POLICY.md).
 
@@ -34,8 +31,8 @@ Credentials never leave the device Keychain for a third-party cloud — see [PRI
 
 - Send a short message and confirm streaming replies.
 - If the agent asks for a dangerous action, use the in-chat **approval** card.
-- Open **资料 / Files** to confirm the workspace is reachable.
-- Optional CN bootstrap: **Settings → Personalization → 快速部署配置包** (ships `hermes-kit-cn-v3.5`). Full steps in [deploy.md § Quick Deploy kit](deploy.md#quick-deploy-kit).
+- Open **资源库 / File library** to confirm the workspace is reachable.
+- In **Settings**, check monthly token usage or manage connectors, device permissions and skills. To install the optional Chinese kit, search Settings for **部署包**. See the [deployment guide](deploy.md#3-quick-deploy-kit-optional-chinese-bootstrap).
 
 ## Languages
 

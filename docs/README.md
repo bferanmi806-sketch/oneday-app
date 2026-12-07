@@ -30,7 +30,6 @@ English is the default for the repository front door ([`README.md`](../README.md
 | [API-PATHS.txt](API-PATHS.txt) | Path inventory |
 | [version-compatibility-contract.md](version-compatibility-contract.md) | App / Hermes / companion version gates |
 | [hub-activity-retention.md](hub-activity-retention.md) | Hub activity retention rules |
-| [mac-parity.md](mac-parity.md) | macOS parity notes |
 
 ## Operations
 
@@ -47,7 +46,7 @@ English is the default for the repository front door ([`README.md`](../README.md
 | [../hermes-native-skills-cn/README.md](../hermes-native-skills-cn/README.md) | Chinese native skills / workspace pack |
 | [../hermes-native-skills-cn/QUICKSTART-新用户5分钟上手.md](../hermes-native-skills-cn/QUICKSTART-新用户5分钟上手.md) | 5-minute kit bootstrap (Chinese) |
 
-App ships a packaged zip as `App/Resources/hermes-kit-cn-v4.0.zip` (mother files in `hermes-native-skills-cn/`, kit v4.1.x). In-app path: **Settings → Personalization → 快速部署配置包**.
+App ships a packaged zip as `App/Resources/hermes-kit-cn-v4.0.zip` (mother files in `hermes-native-skills-cn/`, 16 core skills and 46 optional skills). In-app path: **Settings → search for 部署包**.
 
 ## Design records (archive)
 

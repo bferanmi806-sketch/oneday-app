@@ -14,15 +14,17 @@
 
 品牌标记是蓝色几何环标：环没有合拢，像一句没说完的「有天……」，缺口旁一点是落下的句号。视觉角色**一日伴**（胸口日轮的毛毡角色）用于头像与空态，不作 App 图标。品牌故事与权利边界见 [`BRAND.md`](BRAND.md)。
 
-> **状态：** 1.0.5，build 309。MIT。欢迎 issue、PR 与共同维护者。
+> **状态：** 1.0.6，build 341。MIT。欢迎 issue、PR 与共同维护者。
 
 ## 截图
 
 <p>
-  <img src="docs/shots/login.png" width="250" alt="登录">
-  <img src="docs/shots/home.png" width="250" alt="主页">
-  <img src="docs/shots/settings.png" width="250" alt="设置">
+  <img src="docs/shots/login.jpg" width="250" alt="密码登录与免服务器体验入口">
+  <img src="docs/shots/home.jpg" width="250" alt="天天聊天首页与会话建议">
+  <img src="docs/shots/settings.jpg" width="250" alt="设置中的本月用量、估算费用和连接器">
 </p>
+
+从左到右依次是登录、聊天和设置。可以先体验演示，再连接自己的 Hermes；在聊天首页接着上次的话题聊，在设置中查看本月 Token 用量、估算费用和连接器。
 
 ## 功能
 
@@ -30,8 +32,8 @@
 - **主线聊天＋旁聊**：抽屉里旁聊按时间分组；动态、点子、目标、资源库各自成页。
 - **中枢**：点头像打开审批与活动记录。
 - **密码登录**：Hodie 服务端（改本体版）密码管全部，面板密码会话直接授权网关、不交接 API 钥匙；原装 Hermes 仍走旧钥匙交接，App 自动探测分流，过渡期双轨（见「服务端契约」）。
-- **快速部署包**：内置中文技能/模板/定时任务（`hermes-native-skills-cn/`，kit v4.1.x），App 内一键部署。
-- 自带模型与提供商、语音听写、设备连接器（按数据集隐私开关）、8 个备用图标、iOS 26 Liquid Glass、EN / 简 / 繁 / FR。
+- **快速部署包**：内置中文技能/模板/定时任务（`hermes-native-skills-cn/`，16 项核心技能、46 项按需启用），App 内一键部署。
+- 自带模型与提供商、语音听写、设备连接器（按数据集隐私开关）、备用 App 图标、iOS 26 Liquid Glass、EN / 简 / 繁 / FR。
 
 ## 架构
 
@@ -63,8 +65,8 @@ Hermes 服务器（自托管）网关 :8642、仪表盘 :9119
 
 1. 部署 **Hermes**——[官方仓库](https://github.com/NousResearch/hermes-agent)，冒烟：`curl -fsS https://YOUR_HOST/health`
 2. 构建 Hodie（有天）：`tuist install && tuist generate`（Xcode 26＋Tuist，方案 OneDayApp）
-3. 用面板密码登录 → 开聊。
-4. 可选：**设置 → 快速部署配置包**装中文 kit。
+3. 在「密码登录」中填写服务器地址、面板账号和密码，点「验证并连接」。也可以先点「先体验一下（无需服务器）」。
+4. 可选：**设置 → 搜索「部署包」**装中文 kit。
 
 **完整路径：** [Getting started](docs/getting-started.md) · [Deploy](docs/deploy.md)
 

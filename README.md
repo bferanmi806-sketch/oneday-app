@@ -14,15 +14,17 @@ Hodie is a native iOS app developed against Hermes Agent 0.23.5. The assistant i
 
 The brand mark is a blue geometric ring — a circle left open, like an unfinished “one day…”, with a single dot beside the gap: the full stop. The product character is **一日伴 (Day Companion)**, a felt character with a sun disk on the chest, used for avatars and empty states, not the app icon. Brand story and brand rights: [`BRAND.md`](BRAND.md).
 
-> **Status:** 1.0.5, build 309. MIT. Issues, PRs, and co-maintainers welcome.
+> **Status:** 1.0.6, build 341. MIT. Issues, PRs, and co-maintainers welcome.
 
 ## Screenshots
 
 <p>
-  <img src="docs/shots/login.png" width="250" alt="Login">
-  <img src="docs/shots/home.png" width="250" alt="Home">
-  <img src="docs/shots/settings.png" width="250" alt="Settings">
+  <img src="docs/shots/login.jpg" width="250" alt="Password sign-in and offline demo">
+  <img src="docs/shots/home.jpg" width="250" alt="Chat with Tiantian and conversation starters">
+  <img src="docs/shots/settings.jpg" width="250" alt="Monthly token usage, estimated cost and connectors">
 </p>
+
+From left to right: connect to Hermes or try the demo, continue a conversation with Tiantian, and check monthly token usage or manage connections in Settings.
 
 ## What it does
 
@@ -30,7 +32,7 @@ The brand mark is a blue geometric ring — a circle left open, like an unfinish
 - **Main chat + side chats** — one main conversation, side chats grouped by time in the drawer; feed （动态）, ideas （点子）, goals, and a file library as first-class pages.
 - **Hub** — tap the avatar for approvals and the activity ledger.
 - **Password sign-in** — on the Hodie server (modified Hermes) the dashboard password session authorizes the gateway directly, no API-key handoff; stock Hermes still uses the legacy key handoff, auto-detected by the app during transition (see *Server contract*).
-- **Quick Deploy kit** — bundled Chinese skills / templates / cron (`hermes-native-skills-cn/`, kit v4.1.x) installable in-app.
+- **Quick Deploy kit** — bundled Chinese skills / templates / cron (`hermes-native-skills-cn/`, 16 core skills, 46 on demand) installable in-app.
 - BYO models & providers, voice dictation, on-device connectors with per-dataset privacy switches, alternate app icons, iOS 26 Liquid Glass, EN / 简 / 繁 / FR.
 
 ## Architecture
@@ -73,8 +75,8 @@ The client targets Hermes 0.23.5. The full surface is in [`docs/API-SURFACE.md`]
 tuist install && tuist generate   # Xcode 26 + Tuist; scheme OneDayApp
 ```
 
-3. Sign in with the dashboard password → chat.
-4. Optional: **Settings → 快速部署配置包** for the CN kit.
+3. Choose **Password login**, enter the server URL and dashboard credentials, then connect. Choose the demo on the login screen to explore without a server.
+4. Optional: **Settings → search for 部署包** for the CN kit.
 
 **Full path:** [Getting started](docs/getting-started.md) · [Deploy](docs/deploy.md)
 

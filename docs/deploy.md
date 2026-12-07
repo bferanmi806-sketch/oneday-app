@@ -13,7 +13,7 @@ Official upstream: [NousResearch/hermes-agent](https://github.com/NousResearch/h
 | Surface | Typical role | Auth |
 | :--- | :--- | :--- |
 | Dashboard (`/` , `/api/*`, `/auth/password-login`) | Status, config, channels, admin | Session cookie after password login |
-| API (`/v1/*`, `/health`) | Chat completions, models, capabilities | Bearer API key |
+| API (`/v1/*`, `/health`) | Chat completions, models, capabilities | Password-session access token on compatible servers, or a gateway API key |
 
 Same-origin reverse proxy (nginx etc.) with API under `/v1/` and Dashboard under `/` matches the client’s probe path. See [API-SURFACE.md](API-SURFACE.md).
 
@@ -42,14 +42,19 @@ App / Hermes / companion gates and capability flags: [version-compatibility-cont
 
 ```sh
 cd oneday
+tuist install
 tuist generate
 # open OneDay.xcworkspace (or the generated xcodeproj)
 # scheme: OneDayApp
 ```
 
-Unit tests: target `OneDayCoreTests`.
+Unit tests include the target `OneDayCoreTests`.
 
-### Release / signed IPA
+### Release builds
+
+For an unsigned IPA, run the [iOS build workflow](../.github/workflows/ios-native.yml) manually and download the `oneday-unsigned-ipa` artifact. Installing an unsigned build on a device requires signing.
+
+For a signed distribution archive:
 
 1. Archive with your distribution signing team.
 2. Keep the **IPA + git tag/commit + dSYM** triad for every store / TestFlight build.
@@ -59,17 +64,16 @@ CI reference in-repo: `.github/workflows/` and `codemagic.yaml` (native build ch
 
 ### First connect after install
 
-1. Welcome → **连接我的 Hermes**
-2. Server URL + password **or** API key
-3. Credentials → device Keychain only
+1. Choose **密码登录** and enter the server URL and dashboard credentials.
+2. Tap **验证并连接**. To explore the demo, choose **先体验一下（无需服务器）**.
 
 Details: [getting-started.md](getting-started.md).
 
 ## 3. Quick Deploy kit (optional, Chinese bootstrap)
 
-Bundled resource: `App/Resources/hermes-kit-cn-v3.5.zip`  
-In-app: **Settings → Personalization → 快速部署配置包**  
-Source tree for authors: [`hermes-native-skills-cn/`](../hermes-native-skills-cn/)
+- Bundled resource: `App/Resources/hermes-kit-cn-v4.0.zip`
+- In-app: **Settings → search for 部署包**
+- Source tree for authors: [`hermes-native-skills-cn/`](../hermes-native-skills-cn/)
 
 The kit installs Chinese skills, standing-context templates, and cron presets onto **your** Hermes workspace. It does not replace Hermes itself.
 
@@ -88,7 +92,7 @@ From a checkout of the kit (or unzipped zip on the host):
 
 ```sh
 chmod +x install-to-hermes.sh
-./install-to-hermes.sh          # skills + workspace templates; never overwrites existing files
+./install-to-hermes.sh          # skills + workspace templates; preserves user-edited templates
 ./install-to-hermes.sh --dry-run
 ```
 

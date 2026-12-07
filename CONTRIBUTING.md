@@ -10,7 +10,7 @@ You need Xcode 26 and [Tuist](https://tuist.dev):
 tuist install && tuist generate   # generates the workspace
 ```
 
-Open `OneDay.xcodeproj`, run the `OneDayApp` scheme on an iOS 26 simulator or device.
+Open `OneDay.xcworkspace`, run the `OneDayApp` scheme on an iOS 26 simulator or device.
 Unit tests: `OneDayCoreTests` and `OneDayAppTests` targets. The full suite runs on a regular cadence; per-package shipping is merge + build (see `docs/MAINTENANCE.md`). Count test results from xcresult bundles, not log lines.
 
 To try the app end-to-end you need a Hermes server (v0.23.5) reachable from the device.
